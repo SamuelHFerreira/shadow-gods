@@ -1,0 +1,6 @@
+Name,UnlockConditionID,Type,TargetID,RequiredLevel,UnlockHintText
+UC_BeastHunt_Complete,UC_BeastHunt_Complete,QuestComplete,Quest_BeastHunt,0,Complete the beast hunt.
+UC_FaithTrial_Complete,UC_FaithTrial_Complete,QuestComplete,Quest_FaithTrial,0,Complete the Cleric's trial of faith.
+UC_ArcaneCircleTier3_Reached,UC_ArcaneCircleTier3_Reached,LevelReached,,10,Reach character level 10.
+UC_ForbiddenTome_Found,UC_ForbiddenTome_Found,WorldEventComplete,Event_ForbiddenTomeFound,0,Find the forbidden-magic tome hidden in the world.
+UC_EricAudience_Complete,UC_EricAudience_Complete,QuestComplete,Quest_EricAudience,0,Gain an audience with King Eric and learn of his curse.

@@ -1,0 +1,100 @@
+# `Continent_Valcrest` — Valcrest Reach
+
+**Status: Playable (vertical slice).** Valcrest Reach is the last human kingdom on
+Tera, ruled by King Eric from **Corvane Keep**. This phase's playable content is a
+single rural borderland region south of the capital, **Emberfall Vale** — small
+enough to fully hand-place, large enough to carry the vertical slice's three
+enemies, a dungeon, a vendor hub, and the game's opening narrative hook.
+
+## Regional identity
+
+Emberfall Vale takes its name from the way its farmland turns rust-red and ember-
+orange in autumn — a deliberately warm, lived-in contrast to the "last war"
+scars underneath it. It is a working border region: tenant farms, a single trade
+village, and a scatter of old battlefield remains from the Last War Against the
+Gods (`cosmology.md`), which was fought across ground not far from here. Corvane
+Keep itself is visible on the northern horizon as a distant skyline landmark —
+narratively close, but not part of the explorable vertical slice this phase.
+
+The eclipse that will end King Eric's life and his curse (`cosmology.md`, "The
+Present Day") is meant to be a constant, quiet presence in this region: a
+visibly waning/building celestial event in the sky, framing every conversation
+NPCs have about the king without anyone saying so outright yet.
+
+## Points of interest
+
+| Location | Type | Notes |
+|---|---|---|
+| **Millhaven** | Vendor hub / village | Small trade village at the Vale's center; home to `Shop_Vale_General` and `npc_eric_herald` |
+| **The Sunken Field** | Enemy encounter area | Open battlefield scarred by the Last War; `Enemy_Undead_Wight` incursions |
+| **Thornhollow Wood** | Enemy encounter area | Dense woodland bordering the Vale; territory of `Enemy_Beastkin_Alpha` and the `Quest_BeastHunt` questline |
+| **Duskwatch Tower** | Enemy encounter area | A half-collapsed old signal tower repurposed as a ritual site; `Enemy_Cultist_Warlock` reads the coming eclipse here |
+| **Ashgrave Barrow** | Dungeon | Burial mounds beneath the Sunken Field; the vertical slice's one full dungeon |
+
+### Millhaven
+
+The Vale's only real settlement: a mill, a handful of farmsteads, and a market
+square that doubles as `Shop_Vale_General`'s storefront (see
+`items-and-economy.md` for its stock). Millhaven is deliberately small and
+undefended — a reminder that Valcrest Reach's real military strength is
+concentrated at Corvane Keep, and that the Vale survives day to day on the
+goodwill of a king who is running out of time. `npc_eric_herald` is posted in
+Millhaven's square, and is the game's primary early-game story gateway.
+
+### The Sunken Field
+
+An open battlefield, still faintly sunken and scorched from the Last War Against
+the Gods, now overgrown with the same rust-colored autumn growth that gives the
+Vale its name. `Enemy_Undead_Wight`s surface here in incursions rather than as a
+constant population — restless dead stirred by the eclipse drawing closer,
+implying (without yet stating outright) that whatever seals kept them down are
+tied to the same failing magic protecting the kingdom from the gods Eric
+imprisoned.
+
+### Thornhollow Wood
+
+A dense forest at the Vale's edge, home to a Beastkin population living openly
+apart from human settlement. `Enemy_Beastkin_Alpha` rules the wood's deepest
+territory; hunting it down is the `Quest_BeastHunt` questline, and defeating it is
+what unlocks `Talent_War_BeastformShift` (see `classes-and-talents.md` and
+`bestiary.md`). This is the vertical slice's clearest example of the game's quest-
+gated talent design in action.
+
+### Duskwatch Tower
+
+A ruined watchtower on high ground overlooking the Vale, originally built to
+signal Corvane Keep of incoming threats. It has been quietly repurposed by a
+forbidden-magic cult that reads the coming eclipse as opportunity rather than
+warning. `Enemy_Cultist_Warlock` operates from here — the Vale's clearest early
+window into what the Sorcerer's own gated forbidden-magic talents
+(`Tree_Sorcerer`, tier 3+) look like in unfriendly hands.
+
+### Ashgrave Barrow
+
+The vertical slice's one dungeon: a burial complex beneath the Sunken Field,
+predating even the Last War, repurposed as a mass grave for soldiers on both
+sides once the fighting ended there. It is the Vale's most concentrated
+`Enemy_Undead_Wight` density and its climax encounter, and doubles as an
+environmental-storytelling space — fragments of Antiga Alexandria heraldry
+(`cosmology.md`; the emblem worn by soldiers who fought under Eric's banner) are
+scattered through the barrow's deeper chambers, seeding the player's curiosity
+about Eric's war before they ever reach him directly.
+
+## `npc_eric_herald` and the Eric/curse/eclipse plot
+
+`npc_eric_herald` is Eric's Herald — an authored NPC (via the LLM-driven Control
+Plane, `npcs.origin='authored'`) stationed in Millhaven. The Herald is the
+player's entry point into the main plot: they reference Eric's curse and the
+approaching eclipse in conversation without ever laying out the full picture at
+once, by design — the Herald knows more than they say, consistent with a royal
+messenger who has been instructed to gauge a stranger's character before
+vouching for them. Mechanically and narratively, satisfying the Herald's
+unstated expectations (explored through dialogue, and later through actions like
+clearing the Sunken Field or Thornhollow Wood) is what leads toward
+`Quest_EricAudience` — the quest that, on completion, unlocks both
+`Talent_Shared_ShadowMantle` (any class) and `Talent_Cle_InvokeDeva` (Cleric).
+
+The Herald also serves a second, non-narrative purpose noted in the data
+dictionary: validating the end-to-end LLM-driven NPC pipeline. As the only
+`authored`-origin NPC in the vertical slice, every other system that depends on
+LLM-driven dialogue should be smoke-tested against this character first.

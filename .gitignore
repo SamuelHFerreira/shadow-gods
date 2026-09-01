@@ -1,0 +1,30 @@
+# --- Lore reference (local-only, not versioned: ~640MB of images) ---
+.sources/
+
+# --- Unreal Engine 5 (Game/) ---
+Game/Binaries/
+Game/Intermediate/
+Game/Saved/
+Game/DerivedDataCache/
+Game/.vs/
+Game/.vscode/
+Game/.idea/
+*.pdb
+*.sln
+*.VC.db
+*.opensdf
+*.sdf
+*.opendb
+
+# --- Node / Control Plane ---
+ControlPlane/node_modules/
+ControlPlane/dist/
+ControlPlane/web/node_modules/
+ControlPlane/web/dist/
+ControlPlane/data/*.sqlite3
+ControlPlane/.env
+ControlPlane/npm-debug.log*
+
+# --- OS ---
+.DS_Store
+Thumbs.db

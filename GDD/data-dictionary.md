@@ -1,0 +1,119 @@
+# Shadow Gods — Data Dictionary (canonical IDs)
+
+Source of truth for the IDs used in the UE5 DataTables (`Game/Content/Data/*.csv`), the `/GDD` documents, and the Control Plane's NPC `loreTags`. Any new content (race, class, talent, item, continent) must get an entry here first.
+
+World: the planet is called **Tera** (kept from the original tabletop cosmology: a devoured world/being, now anchored by a titan-built shield). King Eric's mortal realm sits on the one playable continent in this phase.
+
+Note on language: this game's source lore material (in `.sources/`) is written in Brazilian Portuguese by the project owner. All repo documentation, code, comments and IDs are in English per project convention; in-game text/dialogue language (pt-BR, English, or both) is a separate, later product decision and is out of scope for this phase.
+
+## Races (`RaceID`)
+| RaceID | Name | Mechanical trait |
+|---|---|---|
+| `Race_Human` | Human | Balanced, no racial bonus/penalty (lore: the one race with no divine patron, historically hunted by the gods) |
+| `Race_Dwarf` | Dwarf | +Poise / -Move speed, sturdier capsule |
+| `Race_Halfling` | Halfling | +Move speed / -Max health, smaller capsule |
+| `Race_Elf` | Elf | +Max mana / -Poise |
+
+## Classes (`ClassID`)
+| ClassID | Name | Status this phase |
+|---|---|---|
+| `Class_Warrior` | Warrior/Knight | Fully playable |
+| `Class_Cleric` | Cleric | Fully playable |
+| `Class_Sorcerer` | Sorcerer | Full data rows + 1 stub ability |
+| `Class_Rogue` | Rogue | Full data rows + 1 stub ability |
+
+(Blacksmith/artificer crafting and other advanced classes are documented in `classes-and-talents.md` as future expansion, with no data row this phase.)
+
+## Talent trees and talents (`TalentID`)
+Tier mirrors the original talent system's levels 01–05. Talents with no `UnlockConditionID` are available as soon as their tier/prerequisite is met; those marked "gated" require completing a quest/event.
+
+### `Tree_Warrior`
+| TalentID | Tier | Prerequisite | Gated by | Effect |
+|---|---|---|---|---|
+| `Talent_War_HeavySlash` | 1 | — | — | Heavy strike, bonus damage vs. poise |
+| `Talent_War_ShieldBlock` | 1 | — | — | Shield block |
+| `Talent_War_ShieldBash` | 2 | ShieldBlock | — | Staggering shield charge |
+| `Talent_War_Acceleration` | 2 | — | — | +Dodge/initiative/move speed (source lore: "Aceleração") |
+| `Talent_War_AuraOfFire` | 3 | — | — | Combat aura: bonus damage on own attacks for N turns |
+| `Talent_War_SpecialWeapon` | 3 | HeavySlash | — | Grants a special weapon with scaling damage |
+| `Talent_War_Unstoppable` | 4 | ShieldBash | — | Reduces stagger taken |
+| `Talent_War_BeastformShift` | 5 | Unstoppable | `UC_BeastHunt_Complete` | Temporary beast form (source lore: "modo god mallar") |
+
+### `Tree_Cleric`
+| TalentID | Tier | Prerequisite | Gated by | Effect |
+|---|---|---|---|---|
+| `Talent_Cle_LayOnHands` | 1 | — | — | Direct heal |
+| `Talent_Cle_SmiteEcho` | 1 | — | — | Melee radiant damage |
+| `Talent_Cle_AuraOfWater` | 2 | — | — | Continuous regeneration aura |
+| `Talent_Cle_Wings` | 3 | LayOnHands | `UC_FaithTrial_Complete` | Temporary flight (source lore: "Asas") |
+| `Talent_Cle_DivineIntervention` | 4 | SmiteEcho | — | Area damage shield |
+| `Talent_Cle_InvokeDeva` | 5 | DivineIntervention | `UC_EricAudience_Complete` | Summons a temporary divine ally |
+
+### `Tree_Sorcerer`
+| TalentID | Tier | Prerequisite | Gated by | Effect |
+|---|---|---|---|---|
+| `Talent_Sor_ArcaneBolt` | 1 | — | — | Basic arcane bolt (the only one fully implemented) |
+| `Talent_Sor_Vortex` | 3 | ArcaneBolt | `UC_ArcaneCircleTier3_Reached` | Paralyzing vortex (source lore: "Magias proibidas") — data only |
+| `Talent_Sor_Frenzy` | 3 | ArcaneBolt | `UC_ArcaneCircleTier3_Reached` | Enrages targets in an area — data only |
+| `Talent_Sor_ForgottenArmor` | 4 | Vortex | — | Crystal armor, damage reduction — data only |
+| `Talent_Sor_Inferno` | 5 | ForgottenArmor | `UC_ForbiddenTome_Found` | Max-level forbidden spell — data only |
+| `Talent_Sor_MeteorOfAslir` | 5 | ForgottenArmor | `UC_ForbiddenTome_Found` | Area impact meteor — data only |
+
+### `Tree_Rogue`
+| TalentID | Tier | Prerequisite | Gated by | Effect |
+|---|---|---|---|---|
+| `Talent_Rog_ShadowStep` | 1 | — | — | Short dash with brief stealth (the only one fully implemented) |
+| `Talent_Rog_Backstab` | 2 | ShadowStep | — | Bonus critical from behind — data only |
+| `Talent_Rog_PoisonBlade` | 3 | Backstab | — | Stacking poison — data only |
+
+### `Tree_ShadowPath` (shared talent, outside the class trees)
+| TalentID | Tier | Prerequisite | Gated by | Effect |
+|---|---|---|---|---|
+| `Talent_Shared_ShadowMantle` | Special | — | `UC_EricAudience_Complete` | Marks the player as a candidate to succeed the Shadow God; grants a light passive resistance to darkness damage. Available to any class — the mechanical hook for the main golden path. |
+
+## Unlock conditions (`UnlockConditionID`)
+| UnlockConditionID | Type | Target | Description |
+|---|---|---|---|
+| `UC_BeastHunt_Complete` | QuestComplete | `Quest_BeastHunt` | Complete the beast-hunt quest |
+| `UC_FaithTrial_Complete` | QuestComplete | `Quest_FaithTrial` | Complete the Cleric's trial of faith |
+| `UC_ArcaneCircleTier3_Reached` | LevelReached | — (RequiredLevel=10) | Reach character level 10 |
+| `UC_ForbiddenTome_Found` | WorldEventComplete | `Event_ForbiddenTomeFound` | Find the forbidden-magic tome in the world |
+| `UC_EricAudience_Complete` | QuestComplete | `Quest_EricAudience` | Gain an audience with King Eric and learn of his curse |
+
+## Starting items (`ItemID`) and shop (`Shop_Vale_General`)
+| ItemID | Type | Restricted to | Price |
+|---|---|---|---|
+| `Item_ShortSword` | Weapon | — | 25 |
+| `Item_Longsword` | Weapon | `Class_Warrior` | 60 |
+| `Item_KiteShield` | Weapon (offhand) | `Class_Warrior` | 50 |
+| `Item_ClericMace` | Weapon | `Class_Cleric` | 55 |
+| `Item_HolySymbol` | Armor (accessory) | `Class_Cleric` | 40 |
+| `Item_ApprenticeStaff` | Weapon | `Class_Sorcerer` | 55 |
+| `Item_SpellbookTome` | Armor (accessory) | `Class_Sorcerer` | 45 |
+| `Item_RogueDaggers` | Weapon | `Class_Rogue` | 45 |
+| `Item_LeatherArmor` | Armor | — | 30 |
+| `Item_ChainmailArmor` | Armor | `Class_Warrior`,`Class_Cleric` | 70 |
+| `Item_ClothArmor` | Armor | `Class_Sorcerer`,`Class_Rogue` | 25 |
+| `Item_HealingPotion` | Consumable | — | 10 |
+| `Item_StaminaTonic` | Consumable | — | 8 |
+
+## Continents (`ContinentID`) — the world of Tera
+| ContinentID | Name | Status | Summary |
+|---|---|---|---|
+| `Continent_Valcrest` | Valcrest Reach | **Playable (vertical slice)** | The last human kingdom, King Eric's domain; playable region: Emberfall Vale, a rural borderland near the capital, Corvane Keep. |
+| `Continent_Duskmere` | Duskmere | Stub | Haunted moors and swamps, an old domain tied to the Shadow God; undead. |
+| `Continent_Ashveil` | Ashveil Peaks | Stub | Volcanic peaks, dwarven forge-cities, steampunk aesthetic. |
+| `Continent_Thistlewind` | Thistlewind Isles | Stub | Jungle archipelago, halflings and elves, druidic traditions. |
+| `Continent_Kharsad` | Kharsad Dunes | Stub | Deserts, Beastkin tribes, and forbidden-magic cultists. |
+
+## Enemies (`EnemyID`, vertical-slice bestiary)
+| EnemyID | Archetype | Continent | Lore note |
+|---|---|---|---|
+| `Enemy_Undead_Wight` | Undead, slow, high poise | Valcrest (incursion) | Remnants of the last war against the gods |
+| `Enemy_Beastkin_Alpha` | Elite with phase transition (~50% HP) | Valcrest | In-fiction origin of the player's `Talent_War_BeastformShift` |
+| `Enemy_Cultist_Warlock` | Ranged caster | Valcrest | Practitioner of forbidden magic (source: "Magias proibidas") |
+
+## Example LLM-driven NPC (Control Plane, `npcs.origin='authored'`)
+| NPC id | Name | Role |
+|---|---|---|
+| `npc_eric_herald` | Eric's Herald | Authored NPC in the playable region; entry point to the main plot, references Eric's curse and the eclipse without revealing everything at once; used to validate the end-to-end LLM pipeline. |

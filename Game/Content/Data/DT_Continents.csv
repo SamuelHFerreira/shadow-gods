@@ -1,0 +1,6 @@
+Name,ContinentID,DisplayName,LevelAsset,bPlayable,GDDSummary,TravelMapPosition
+Continent_Valcrest,Continent_Valcrest,Valcrest Reach,/Game/Maps/Continent_01/Continent_01_P.Continent_01_P,true,The last human kingdom - King Eric's domain.,"(X=0.500000,Y=0.500000)"
+Continent_Duskmere,Continent_Duskmere,Duskmere,,false,Haunted moors and swamps tied to the Shadow God.,"(X=0.300000,Y=0.250000)"
+Continent_Ashveil,Continent_Ashveil,Ashveil Peaks,,false,Volcanic peaks and dwarven forge-cities.,"(X=0.700000,Y=0.200000)"
+Continent_Thistlewind,Continent_Thistlewind,Thistlewind Isles,,false,Jungle archipelago of halflings and elves.,"(X=0.200000,Y=0.750000)"
+Continent_Kharsad,Continent_Kharsad,Kharsad Dunes,,false,Deserts of the Beastkin tribes and forbidden-magic cultists.,"(X=0.750000,Y=0.700000)"
