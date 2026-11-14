@@ -1,0 +1,25 @@
+services:
+  control-plane:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: shadow-gods-control-plane:local
+    container_name: shadow-gods-control-plane
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8787}:8787"
+    env_file:
+      # Copy .env.example to .env and fill in real secrets before first run -
+      # see README.md. GAME_SERVER_SHARED_SECRET/ADMIN_TOKEN/SESSION_SECRET
+      # are required (the process refuses to boot without them);
+      # ANTHROPIC_API_KEY is optional (dialogue falls back to a canned line
+      # without it).
+      - .env
+    environment:
+      # Fixed by this compose file's port mapping/volume, regardless of
+      # whatever .env happens to say - env_file values are overridden by
+      # explicit `environment` entries in Docker Compose.
+      PORT: "8787"
+      DB_PATH: /app/data/control-plane.sqlite3
+    volumes:
+      - ./data:/app/data

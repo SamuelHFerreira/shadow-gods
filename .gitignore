@@ -21,7 +21,7 @@ ControlPlane/node_modules/
 ControlPlane/dist/
 ControlPlane/web/node_modules/
 ControlPlane/web/dist/
-ControlPlane/data/*.sqlite3
+ControlPlane/data/*.sqlite3*
 ControlPlane/.env
 ControlPlane/npm-debug.log*
 

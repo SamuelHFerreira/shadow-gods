@@ -27,6 +27,36 @@ Without a real `ANTHROPIC_API_KEY`, `/api/npcs/:id/dialogue` still responds succ
 generic fallback line rather than failing - useful for testing the full pipeline before you have
 a key.
 
+## Running with Docker
+
+```
+cd ControlPlane
+cp .env.example .env   # fill in real secrets first - the container refuses to boot without them
+mkdir -p data           # bind-mounted for the SQLite file; must be writable by uid/gid 1000
+docker compose up -d --build
+curl http://localhost:8787/api/health
+```
+
+Notes on the image (`Dockerfile`):
+- Multi-stage build: the backend and the admin web UI (`web/`) are compiled in separate stages,
+  then only their production output + production `node_modules` are copied into a slim
+  `node:20-bookworm-slim` runtime image - `better-sqlite3`'s native addon is compiled in a
+  full `node:20-bookworm` stage sharing the same glibc/Debian release as the runtime image, so
+  the compiled binary stays valid without shipping the compiler toolchain.
+- Runs as the image's built-in `node` user (uid/gid 1000, matching the default first user on
+  most Linux dev machines) rather than root, so a bind-mounted `./data` directory owned by a
+  typical dev account is writable out of the box - if your host user has a different uid/gid,
+  either `chown` the `data/` directory to match, or add a `user:` override in
+  `docker-compose.yml`.
+- `docker-compose.yml` pins `PORT` and `DB_PATH` explicitly (overriding whatever `.env` says) so
+  they always agree with the port mapping and the `./data` volume.
+- A `HEALTHCHECK` hits `/api/health` every 30s using Node's built-in `fetch` (no extra `curl`
+  package needed in the slim image) - `docker compose ps` shows `healthy`/`unhealthy` accordingly.
+
+`docker compose logs -f`, `docker compose restart`, `docker compose down` work as usual. The
+SQLite file lives on the host at `ControlPlane/data/control-plane.sqlite3` and survives container
+restarts/rebuilds since it's a bind mount, not stored inside the container.
+
 ## Two separate secrets - do not reuse one for the other
 
 - `GAME_SERVER_SHARED_SECRET`: sent by the UE5 dedicated server as the `X-Server-Secret` header on
