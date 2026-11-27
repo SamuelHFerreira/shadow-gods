@@ -48,8 +48,8 @@ void UExecCalc_Damage::Execute_Implementation(const FGameplayEffectCustomExecuti
 	float Defense = 0.f;
 	ExecutionParams.AttemptCalculateCapturedAttributeMagnitude(GetShadowGodsDamageCaptures().DefenseDef, EvaluationParameters, Defense);
 
-	const float BaseDamage = Spec.GetSetByCallerMagnitude(FGameplayTag::RequestGameplayTag(FName("Data.Damage.Base")), false, 0.f);
-	const float BasePoiseDamage = Spec.GetSetByCallerMagnitude(FGameplayTag::RequestGameplayTag(FName("Data.Damage.PoiseBase")), false, 0.f);
+	const float BaseDamage = Spec.GetSetByCallerMagnitude(ShadowGodsGameplayTags::Data_Damage_Base, false, 0.f);
+	const float BasePoiseDamage = Spec.GetSetByCallerMagnitude(ShadowGodsGameplayTags::Data_Damage_PoiseBase, false, 0.f);
 
 	const float MitigatedDamage = FMath::Max(0.f, (BaseDamage + AttackPower) - Defense);
 	if (MitigatedDamage > 0.f)

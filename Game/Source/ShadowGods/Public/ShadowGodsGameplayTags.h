@@ -24,6 +24,10 @@ namespace ShadowGodsGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Combat_AggroState_Suspicious);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Combat_AggroState_Engaged);
 
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage_Base);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage_PoiseBase);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Heal_Base);
+
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(World_Eric_Cursed);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(World_Eclipse_Approaching);
 }

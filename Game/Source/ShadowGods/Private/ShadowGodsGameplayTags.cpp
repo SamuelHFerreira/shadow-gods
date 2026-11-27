@@ -14,6 +14,12 @@ namespace ShadowGodsGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Combat_AggroState_Suspicious, "Combat.AggroState.Suspicious", "AI has partially perceived a target.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Combat_AggroState_Engaged, "Combat.AggroState.Engaged", "AI is actively fighting a target.");
 
+	// Set-by-Caller magnitude tags. These must be registered: RequestGameplayTag on an unknown
+	// tag returns an invalid tag (and ensures), which silently zeroed all damage and healing.
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage_Base, "Data.Damage.Base", "Set-by-Caller: base health damage passed from an ability to ExecCalc_Damage.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage_PoiseBase, "Data.Damage.PoiseBase", "Set-by-Caller: base poise damage passed from an ability to ExecCalc_Damage.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Heal_Base, "Data.Heal.Base", "Set-by-Caller: heal amount passed from GA_TargetedHeal to its heal GameplayEffect.");
+
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(World_Eric_Cursed, "World.Eric.Cursed", "Set once the player learns King Eric carries a hidden curse from the last war against the gods.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(World_Eclipse_Approaching, "World.Eclipse.Approaching", "Set once the main-story eclipse countdown has been triggered.");
 }

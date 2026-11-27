@@ -1,4 +1,5 @@
 #include "Abilities/GA_ShadowGodsBase.h"
+#include "ShadowGodsGameplayTags.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemBlueprintLibrary.h"
 
@@ -31,8 +32,8 @@ void UGA_ShadowGodsBase::ApplyDamageToTarget(AActor* TargetActor, float BaseDama
 		return;
 	}
 
-	SpecHandle.Data->SetSetByCallerMagnitude(FGameplayTag::RequestGameplayTag(FName("Data.Damage.Base")), BaseDamage);
-	SpecHandle.Data->SetSetByCallerMagnitude(FGameplayTag::RequestGameplayTag(FName("Data.Damage.PoiseBase")), BasePoiseDamage);
+	SpecHandle.Data->SetSetByCallerMagnitude(ShadowGodsGameplayTags::Data_Damage_Base, BaseDamage);
+	SpecHandle.Data->SetSetByCallerMagnitude(ShadowGodsGameplayTags::Data_Damage_PoiseBase, BasePoiseDamage);
 
 	SourceASC->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data.Get(), TargetASC);
 }
