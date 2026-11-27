@@ -4,6 +4,8 @@
 #include "AI/Enemies/ShadowGodsEnemyCharacterBase.h"
 #include "ShadowGodsEnemy_Beastkin.generated.h"
 
+class UGameplayEffect;
+
 struct FOnAttributeChangeData;
 
 /**

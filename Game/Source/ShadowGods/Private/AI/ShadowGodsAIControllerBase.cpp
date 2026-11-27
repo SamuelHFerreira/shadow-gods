@@ -43,39 +43,53 @@ void AShadowGodsAIControllerBase::OnPossess(APawn* InPawn)
 
 void AShadowGodsAIControllerBase::OnTargetPerceptionUpdated(AActor* Actor, FAIStimulus Stimulus)
 {
-	if (!Actor)
+	// Only player-controlled pawns are aggro targets; enemies otherwise "see" each other because
+	// there is no team setup yet and every affiliation is enabled on the sight config.
+	const APawn* SensedPawn = Cast<APawn>(Actor);
+	if (!SensedPawn || !SensedPawn->IsPlayerControlled())
 	{
 		return;
 	}
 
-	const bool bSensed = Stimulus.WasSuccessfullySensed();
+	if (Stimulus.WasSuccessfullySensed())
+	{
+		SetEngaged(true, Actor);
+		return;
+	}
 
+	// Losing sight of some other player must not drop aggro on the current target.
+	const UBlackboardComponent* BB = GetBlackboardComponent();
+	if (!BB || BB->GetValueAsObject(ShadowGodsAIBlackboardKeys::TargetActor) == Actor)
+	{
+		SetEngaged(false, nullptr);
+	}
+}
+
+void AShadowGodsAIControllerBase::SetEngaged(bool bEngaged, AActor* Target)
+{
 	if (UBlackboardComponent* BB = GetBlackboardComponent())
 	{
-		BB->SetValueAsBool(ShadowGodsAIBlackboardKeys::IsEngaged, bSensed);
-		if (bSensed)
+		BB->SetValueAsBool(ShadowGodsAIBlackboardKeys::IsEngaged, bEngaged);
+		if (bEngaged)
 		{
-			BB->SetValueAsObject(ShadowGodsAIBlackboardKeys::TargetActor, Actor);
+			BB->SetValueAsObject(ShadowGodsAIBlackboardKeys::TargetActor, Target);
+		}
+		else
+		{
+			BB->ClearValue(ShadowGodsAIBlackboardKeys::TargetActor);
 		}
 	}
 
-	if (APawn* ControlledPawn = GetPawn())
+	const IAbilitySystemInterface* AbilityInterface = Cast<IAbilitySystemInterface>(GetPawn());
+	UAbilitySystemComponent* ASC = AbilityInterface ? AbilityInterface->GetAbilitySystemComponent() : nullptr;
+	if (!ASC)
 	{
-		if (IAbilitySystemInterface* AbilityInterface = Cast<IAbilitySystemInterface>(ControlledPawn))
-		{
-			if (UAbilitySystemComponent* ASC = AbilityInterface->GetAbilitySystemComponent())
-			{
-				if (bSensed)
-				{
-					ASC->AddReplicatedLooseGameplayTag(ShadowGodsGameplayTags::Combat_AggroState_Engaged);
-					ASC->RemoveReplicatedLooseGameplayTag(ShadowGodsGameplayTags::Combat_AggroState_Idle);
-				}
-				else
-				{
-					ASC->RemoveReplicatedLooseGameplayTag(ShadowGodsGameplayTags::Combat_AggroState_Engaged);
-					ASC->AddReplicatedLooseGameplayTag(ShadowGodsGameplayTags::Combat_AggroState_Idle);
-				}
-			}
-		}
+		return;
 	}
+
+	// Set (not add) counts: perception fires repeatedly, and Add would stack counts so a single
+	// Remove never cleared the tag. UE 5.8 removed Add/RemoveReplicatedLooseGameplayTag; the
+	// replicated variant is the EGameplayTagReplicationState parameter.
+	ASC->SetLooseGameplayTagCount(ShadowGodsGameplayTags::Combat_AggroState_Engaged, bEngaged ? 1 : 0, EGameplayTagReplicationState::TagOnly);
+	ASC->SetLooseGameplayTagCount(ShadowGodsGameplayTags::Combat_AggroState_Idle, bEngaged ? 0 : 1, EGameplayTagReplicationState::TagOnly);
 }

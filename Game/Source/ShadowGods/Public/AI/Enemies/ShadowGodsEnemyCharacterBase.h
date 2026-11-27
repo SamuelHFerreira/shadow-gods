@@ -4,6 +4,8 @@
 #include "Characters/ShadowGodsCharacterBase.h"
 #include "ShadowGodsEnemyCharacterBase.generated.h"
 
+class UGameplayEffect;
+
 /**
  * Base for every enemy archetype. DefaultAttributesEffect is this enemy's equivalent of a
  * player's FST_ClassDefinition::StartingAttributesEffect - applied once at BeginPlay so each
@@ -15,6 +17,8 @@ class SHADOWGODS_API AShadowGodsEnemyCharacterBase : public AShadowGodsCharacter
 	GENERATED_BODY()
 
 public:
+	AShadowGodsEnemyCharacterBase();
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ShadowGods|Enemy")
 	FText EnemyDisplayName;
 

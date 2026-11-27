@@ -2,6 +2,16 @@
 #include "AbilitySystemComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "ShadowGodsGameplayTags.h"
+#include "AI/ShadowGodsAIControllerBase.h"
+
+AShadowGodsEnemyCharacterBase::AShadowGodsEnemyCharacterBase()
+{
+	// Without this, enemies were possessed by the engine's default AAIController, so the
+	// behavior tree and sight perception in AShadowGodsAIControllerBase never ran. Per-archetype
+	// Blueprints can still override AIControllerClass with a subclass that sets BehaviorTreeAsset.
+	AIControllerClass = AShadowGodsAIControllerBase::StaticClass();
+	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
+}
 
 void AShadowGodsEnemyCharacterBase::BeginPlay()
 {

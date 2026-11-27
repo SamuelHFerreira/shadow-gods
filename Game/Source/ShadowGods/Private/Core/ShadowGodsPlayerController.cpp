@@ -2,6 +2,8 @@
 #include "Core/ShadowGodsPlayerState.h"
 #include "Characters/ShadowGodsCharacterBase.h"
 #include "Progression/ShadowGodsProgressionSubsystem.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 
 void AShadowGodsPlayerController::ServerSelectRaceAndClass_Implementation(FName RaceID, FName ClassID)
 {

@@ -118,7 +118,7 @@ struct SHADOWGODS_API FST_ClassDefinition : public FTableRowBase
 };
 
 /**
- * Row of DT_Talents_<Class>.csv. Tier mirrors the source tabletop system's levels 01-05.
+ * Row of DT_Talents.csv (all class trees plus the shared Tree_ShadowPath). Tier mirrors the source tabletop system's levels 01-05.
  * A talent with UnlockConditionID == NAME_None is purchasable as soon as its Tier/prerequisites
  * are met; otherwise UShadowGodsProgressionSubsystem::EvaluateUnlockCondition must also pass.
  * GrantedAbilityClass/GrantedPassiveEffect may both be left unset for data-only "on the tree but

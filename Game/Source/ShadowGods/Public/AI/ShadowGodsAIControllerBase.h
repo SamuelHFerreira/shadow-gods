@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "AIController.h"
+#include "Perception/AIPerceptionTypes.h"
 #include "ShadowGodsAIControllerBase.generated.h"
 
 class UAIPerceptionComponent;
@@ -29,8 +30,8 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ShadowGods|AI")
 	TObjectPtr<UBehaviorTree> BehaviorTreeAsset;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ShadowGods|AI")
-	TObjectPtr<UAIPerceptionComponent> PerceptionComponent;
+	// Perception uses AAIController's inherited PerceptionComponent member (redeclaring it here
+	// is a UHT "shadowing is not allowed" error).
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ShadowGods|AI")
 	TObjectPtr<UAISenseConfig_Sight> SightConfig;
@@ -38,4 +39,6 @@ protected:
 private:
 	UFUNCTION()
 	void OnTargetPerceptionUpdated(AActor* Actor, FAIStimulus Stimulus);
+
+	void SetEngaged(bool bEngaged, AActor* Target);
 };

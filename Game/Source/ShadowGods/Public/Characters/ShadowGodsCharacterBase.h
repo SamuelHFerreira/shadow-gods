@@ -7,6 +7,7 @@
 
 class UAbilitySystemComponent;
 class UShadowGodsCoreAttributeSet;
+class UGameplayAbility;
 
 /**
  * Base for every character in the game, player and enemy alike. Owns the UAbilitySystemComponent

@@ -1,6 +1,9 @@
 #include "Abilities/ShadowGodsCoreAttributeSet.h"
 #include "Net/UnrealNetwork.h"
 #include "GameplayEffectExtension.h"
+#include "AbilitySystemComponent.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 #include "ShadowGodsGameplayTags.h"
 
 UShadowGodsCoreAttributeSet::UShadowGodsCoreAttributeSet()
@@ -74,9 +77,9 @@ void UShadowGodsCoreAttributeSet::PostGameplayEffectExecute(const FGameplayEffec
 
 			if (GetHealth() <= 0.f)
 			{
-				// Replicated (not plain AddLooseGameplayTag) so clients can react to death - death
-				// reactions/ragdoll/respawn flow are out of scope this phase, see GDD non-goals.
-				Data.Target.AddReplicatedLooseGameplayTag(ShadowGodsGameplayTags::State_Dead);
+				// Replicated (TagOnly) so clients can react to death - death reactions/ragdoll/
+				// respawn flow are out of scope this phase, see GDD non-goals.
+				Data.Target.SetLooseGameplayTagCount(ShadowGodsGameplayTags::State_Dead, 1, EGameplayTagReplicationState::TagOnly);
 			}
 		}
 	}
@@ -95,8 +98,21 @@ void UShadowGodsCoreAttributeSet::PostGameplayEffectExecute(const FGameplayEffec
 				// Stagger consumes the poise bar and refills it. Replicated so clients see the
 				// stagger hit-reaction; a Blueprint-authored GameplayCue or anim state can key off
 				// this tag once character art/animation exists (see GDD non-goals).
-				Data.Target.AddReplicatedLooseGameplayTag(ShadowGodsGameplayTags::State_Staggered);
+				UAbilitySystemComponent& TargetASC = Data.Target;
+				TargetASC.SetLooseGameplayTagCount(ShadowGodsGameplayTags::State_Staggered, 1, EGameplayTagReplicationState::TagOnly);
 				SetPoise(GetMaxPoise());
+
+				// Clear the stagger after a fixed window - without this the tag was never removed
+				// and the character stayed staggered forever.
+				if (UWorld* World = TargetASC.GetWorld())
+				{
+					constexpr float StaggerDurationSeconds = 1.0f;
+					FTimerHandle StaggerTimer;
+					World->GetTimerManager().SetTimer(StaggerTimer, FTimerDelegate::CreateWeakLambda(&TargetASC, [&TargetASC]()
+					{
+						TargetASC.SetLooseGameplayTagCount(ShadowGodsGameplayTags::State_Staggered, 0, EGameplayTagReplicationState::TagOnly);
+					}), StaggerDurationSeconds, false);
+				}
 			}
 		}
 	}
