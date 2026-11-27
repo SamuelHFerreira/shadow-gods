@@ -7,6 +7,9 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "HAL/PlatformMisc.h"
+#include "Misc/Guid.h"
+#include "Engine/GameInstance.h"
+#include "ShadowGods.h"
 
 namespace
 {
@@ -14,6 +17,17 @@ namespace
 	{
 		return TEXT("(the NPC seems distracted and doesn't respond clearly)");
 	}
+}
+
+bool UShadowGodsControlPlaneNpcProvider::ShouldCreateSubsystem(UObject* Outer) const
+{
+	if (!Super::ShouldCreateSubsystem(Outer))
+	{
+		return false;
+	}
+
+	const UGameInstance* GameInstance = Cast<UGameInstance>(Outer);
+	return GIsEditor || (GameInstance && GameInstance->IsDedicatedServerInstance());
 }
 
 void UShadowGodsControlPlaneNpcProvider::Initialize(FSubsystemCollectionBase& Collection)
@@ -27,6 +41,12 @@ void UShadowGodsControlPlaneNpcProvider::Initialize(FSubsystemCollectionBase& Co
 	}
 
 	ServerSharedSecret = FPlatformMisc::GetEnvironmentVariable(TEXT("SHADOWGODS_SERVER_SHARED_SECRET"));
+	if (ServerSharedSecret.IsEmpty())
+	{
+		UE_LOG(LogShadowGods, Warning, TEXT("UShadowGodsControlPlaneNpcProvider: SHADOWGODS_SERVER_SHARED_SECRET is not set - every Control Plane call will be rejected (401)."));
+	}
+
+	ServerSessionId = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower);
 }
 
 void UShadowGodsControlPlaneNpcProvider::RequestDialogue(const FString& NpcControlPlaneId, const FString& PlayerId, const FString& PlayerLine, const TArray<FString>& WorldContextTags, FShadowGodsNpcDialogueDelegate OnComplete)
@@ -67,6 +87,11 @@ void UShadowGodsControlPlaneNpcProvider::RequestDialogue(const FString& NpcContr
 				JsonObject->TryGetStringField(TEXT("line"), Line);
 			}
 		}
+		else
+		{
+			UE_LOG(LogShadowGods, Warning, TEXT("Control Plane dialogue request failed (connected=%d, HTTP %d); using fallback line."),
+				bSucceeded ? 1 : 0, Response.IsValid() ? Response->GetResponseCode() : 0);
+		}
 
 		OnComplete.ExecuteIfBound(Line);
 	});
@@ -79,6 +104,7 @@ void UShadowGodsControlPlaneNpcProvider::RegisterDynamicNpc(const FString& Displ
 	const TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
 	Body->SetStringField(TEXT("displayName"), DisplayName);
 	Body->SetStringField(TEXT("systemPrompt"), SystemPrompt);
+	Body->SetStringField(TEXT("spawnedByServerSessionId"), ServerSessionId);
 
 	TArray<TSharedPtr<FJsonValue>> TagsJson;
 	for (const FString& Tag : LoreTags)
@@ -111,6 +137,11 @@ void UShadowGodsControlPlaneNpcProvider::RegisterDynamicNpc(const FString& Displ
 			{
 				JsonObject->TryGetStringField(TEXT("id"), ControlPlaneId);
 			}
+		}
+		else
+		{
+			UE_LOG(LogShadowGods, Warning, TEXT("Control Plane NPC registration failed (connected=%d, HTTP %d)."),
+				bSucceeded ? 1 : 0, Response.IsValid() ? Response->GetResponseCode() : 0);
 		}
 
 		if (OnComplete)

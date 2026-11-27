@@ -19,6 +19,12 @@ class SHADOWGODSCONTROLPLANECLIENT_API UShadowGodsBalanceSubsystem : public UGam
 	GENERATED_BODY()
 
 public:
+	/**
+	 * Only the dedicated server talks to the Control Plane (it holds the shared secret). The
+	 * ServerOnly module type does not keep this out of Game-target builds, so gate here as well.
+	 * GIsEditor keeps standalone/PIE testing working.
+	 */
+	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 

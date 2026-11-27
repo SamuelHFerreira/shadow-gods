@@ -6,10 +6,22 @@
 #include "Serialization/JsonSerializer.h"
 #include "HAL/PlatformMisc.h"
 #include "ShadowGods.h"
+#include "Engine/GameInstance.h"
 
 namespace
 {
 	constexpr float PollIntervalSeconds = 45.f;
+}
+
+bool UShadowGodsBalanceSubsystem::ShouldCreateSubsystem(UObject* Outer) const
+{
+	if (!Super::ShouldCreateSubsystem(Outer))
+	{
+		return false;
+	}
+
+	const UGameInstance* GameInstance = Cast<UGameInstance>(Outer);
+	return GIsEditor || (GameInstance && GameInstance->IsDedicatedServerInstance());
 }
 
 void UShadowGodsBalanceSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -22,6 +34,10 @@ void UShadowGodsBalanceSubsystem::Initialize(FSubsystemCollectionBase& Collectio
 		ControlPlaneBaseUrl = TEXT("http://localhost:8787");
 	}
 	ServerSharedSecret = FPlatformMisc::GetEnvironmentVariable(TEXT("SHADOWGODS_SERVER_SHARED_SECRET"));
+	if (ServerSharedSecret.IsEmpty())
+	{
+		UE_LOG(LogShadowGods, Warning, TEXT("UShadowGodsBalanceSubsystem: SHADOWGODS_SERVER_SHARED_SECRET is not set - balance polling will be rejected (401)."));
+	}
 
 	RequestBalanceRefresh();
 	TickerHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UShadowGodsBalanceSubsystem::Tick), PollIntervalSeconds);
@@ -64,6 +80,8 @@ void UShadowGodsBalanceSubsystem::HandleBalanceResponse(FHttpRequestPtr Request,
 {
 	if (!bSucceeded || !Response.IsValid() || Response->GetResponseCode() != 200)
 	{
+		UE_LOG(LogShadowGods, Warning, TEXT("UShadowGodsBalanceSubsystem: balance poll failed (connected=%d, HTTP %d); keeping cached values."),
+			bSucceeded ? 1 : 0, Response.IsValid() ? Response->GetResponseCode() : 0);
 		return;
 	}
 
@@ -92,6 +110,10 @@ void UShadowGodsBalanceSubsystem::HandleBalanceResponse(FHttpRequestPtr Request,
 			if (Pair.Value.IsValid() && Pair.Value->TryGetNumber(NumberValue))
 			{
 				CachedParams.Add(FName(*Pair.Key), static_cast<float>(NumberValue));
+			}
+			else
+			{
+				UE_LOG(LogShadowGods, Warning, TEXT("UShadowGodsBalanceSubsystem: ignoring non-numeric balance param '%s'."), *Pair.Key);
 			}
 		}
 	}

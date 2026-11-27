@@ -17,6 +17,12 @@ class SHADOWGODSCONTROLPLANECLIENT_API UShadowGodsControlPlaneNpcProvider : publ
 	GENERATED_BODY()
 
 public:
+	/**
+	 * Only the dedicated server talks to the Control Plane (it holds the shared secret). The
+	 * ServerOnly module type does not keep this out of Game-target builds, so gate here as well.
+	 * GIsEditor keeps standalone/PIE testing working.
+	 */
+	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
 	virtual void RequestDialogue(const FString& NpcControlPlaneId, const FString& PlayerId, const FString& PlayerLine, const TArray<FString>& WorldContextTags, FShadowGodsNpcDialogueDelegate OnComplete) override;
@@ -25,4 +31,7 @@ public:
 private:
 	FString ControlPlaneBaseUrl;
 	FString ServerSharedSecret;
+
+	/** Identifies this server process to the Control Plane when registering dynamic NPCs. */
+	FString ServerSessionId;
 };
