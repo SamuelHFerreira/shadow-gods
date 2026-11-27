@@ -3,21 +3,24 @@
 This is the one-time editor setup needed to turn the C++ scaffold in `Game/Source/` into
 something you can press Play on. None of this can be done from text/code - DataTable assets,
 GameplayEffect/GameplayAbility Blueprints, Behavior Trees and the level itself are all binary
-editor assets. Everything below assumes Unreal Engine 5.4 (set in `ShadowGods.uproject` -
+editor assets. Everything below assumes Unreal Engine 5.8 (set in `ShadowGods.uproject` -
 adjust `EngineAssociation` first if you're on a different 5.x and right-click the `.uproject` >
-"Switch Unreal Engine version").
+"Switch Unreal Engine version") and Visual Studio 2022 with the "Desktop development with C++"
+and "Game development with C++" workloads plus a Windows 11 SDK.
 
 ## 1. First compile
 
 1. Right-click `ShadowGods.uproject` > "Generate Visual Studio project files" (Windows) - this
    reads `Source/*.Target.cs` and `Source/*/*.Build.cs` and creates the `.sln`.
 2. Open the `.sln`, set the startup project's config to `Development Editor`, build.
-3. **Expect some first-build errors.** This C++ was written without access to a compiler in this
-   environment (see the project's `.claude/plans` or ask the person who generated it) - it follows
-   documented Unreal 5.4 GAS/AI/HTTP APIs closely, but a name/signature drift in your exact engine
-   build is possible. Send the compiler output back for a fix-up pass rather than hand-patching
-   blindly, since several files share small helper patterns (e.g. every `UGA_*` ability follows
-   the same `CommitAbility` → `K2_EndAbility` shape).
+3. The C++ has been reviewed against the UE 5.8.2 engine headers (5.8 removed
+   `Add/RemoveReplicatedLooseGameplayTag`, for example), but if a build still fails, send the
+   compiler output back for a fix-up pass rather than hand-patching blindly, since several files
+   share small helper patterns (e.g. every `UGA_*` ability follows the same `CommitAbility` →
+   `K2_EndAbility` shape).
+   - Only the `Development Editor` (`ShadowGodsEditor`) and `ShadowGods` (Game) targets build
+     with a launcher-installed engine. `ShadowGodsServer` needs a source-built engine; until then,
+     run a dedicated server from the editor binary - see `control-plane-integration.md`.
 4. Once it compiles, open the project in-editor. `GameplayAbilities` should already show as
    enabled under Edit > Plugins (it's listed in `ShadowGods.uproject`).
 
@@ -79,9 +82,10 @@ the matching C++ class**, then go back and fill in the corresponding CSV row / c
 | `GE_DefaultAttributes_Undead` / `_Beastkin` / `_CultistCaster` | `AShadowGodsEnemyCharacterBase::DefaultAttributesEffect` (per archetype) | Instant; set each archetype's base Health/Poise/AttackPower/Defense per `GDD/bestiary.md`. |
 
 The `Data.Damage.Base` / `Data.Damage.PoiseBase` / `Data.Heal.Base` Set-by-Caller tags used above
-don't need to exist in a gameplay tag table beforehand - `FGameplayTag::RequestGameplayTag` will
-resolve them as long as *some* GameplayEffect Modifier references that tag as its Set by Caller
-tag (which is how you wire a GE's magnitude to the value the C++ passes in).
+are registered as native tags in `Source/ShadowGods/Private/ShadowGodsGameplayTags.cpp`, so they
+show up in the GE editor's tag picker. Quest/world-event tags used by `DT_UnlockConditions.csv`
+(`Quest_*`, `Event_*`) are registered in `Config/DefaultGameplayTags.ini` - add new ones there
+when you add unlock-condition rows, or the condition can never pass.
 
 ### GameplayAbility Blueprints (children of the matching `UGA_*` C++ class)
 

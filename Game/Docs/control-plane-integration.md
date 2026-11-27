@@ -29,6 +29,12 @@ which read them via `FPlatformMisc::GetEnvironmentVariable` and fall back to
    set SHADOWGODS_SERVER_SHARED_SECRET=<same value as ControlPlane's .env>
    ShadowGodsServer.exe Continent_01_P -server -log
    ```
+   `ShadowGodsServer` only builds with a source-built engine. With the launcher-installed UE 5.8,
+   run the dedicated server from the editor binary instead (uncooked, same code path):
+   ```
+   "<UE_5.8 install>\Engine\Binaries\Win64\UnrealEditor.exe" "<path>\Game\ShadowGods.uproject" Continent_01_P -server -log
+   ```
+   or in the editor, Play > Net Mode "Play As Client" (PIE starts a dedicated server for you).
 3. Launch a client on the **same** machine first to sanity-check: `ShadowGods.exe 127.0.0.1`.
 4. For a real two-machine test: run the server on this machine, note its LAN IP
    (`ipconfig`/`ip addr`), open the game's listen port (default 7777/UDP) on the firewall, then

@@ -3,15 +3,14 @@
 Third-person action-RPG (Unreal Engine 5, Dark Souls/Elden Ring-style combat) set in a
 dark-fantasy world of warring gods. This repo is the **foundation + vertical slice** phase, not a
 finished game - see `GDD/overview.md` for the full scope box (what's built now vs. what's future
-work), and `.claude/plans/` in this checkout's history for the architecture plan this was built
-from.
+work).
 
 ## Repo layout
 
 ```
-/Game            Unreal Engine 5.4 project (client + dedicated server). Compile/run on Windows
-                 or another machine with UE5 installed - this scaffold was authored without a
-                 local Unreal install, see Game/Docs/data-import-guide.md before your first build.
+/Game            Unreal Engine 5.8 project (client + dedicated server). Compile/run on Windows
+                 with UE 5.8 and Visual Studio 2022 ("Game development with C++" workload) -
+                 see Game/Docs/data-import-guide.md before your first build.
 /ControlPlane    Node.js/TypeScript admin backend: live game-balance tuning + LLM-driven NPC
                  management. Runs anywhere Node 20 runs (this includes this dev environment).
 /GDD             Game design docs synthesized from .sources/ (cosmology, races, classes/talents,
