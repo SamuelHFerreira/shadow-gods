@@ -50,6 +50,11 @@ Notes on the image (`Dockerfile`):
   `docker-compose.yml`.
 - `docker-compose.yml` pins `PORT` and `DB_PATH` explicitly (overriding whatever `.env` says) so
   they always agree with the port mapping and the `./data` volume.
+- `docker-compose.yml` also pins `NODE_ENV=production`, so the admin session cookie carries the
+  `Secure` flag. Browsers treat `http://localhost` as a secure context, so logging in locally
+  works. Logging in from another machine over plain `http://<lan-ip>:8787` does **not**: put a
+  TLS reverse proxy (Caddy, nginx, Traefik) in front for LAN/remote access. The game server's
+  `X-Server-Secret` header is also sent in cleartext without TLS.
 - A `HEALTHCHECK` hits `/api/health` every 30s using Node's built-in `fetch` (no extra `curl`
   package needed in the slim image) - `docker compose ps` shows `healthy`/`unhealthy` accordingly.
 
@@ -75,22 +80,24 @@ testing, not for anything beyond that; see `GDD` non-goals in the wider project 
 |---|---|---|---|
 | GET | `/api/health` | none | liveness check |
 | POST | `/api/auth/login` | `{ token }` body | issues the admin session cookie |
-| POST | `/api/auth/logout` | admin session | clears it |
+| POST | `/api/auth/logout` | admin session | clears the cookie (sessions are stateless: a copied cookie stays valid until its 4h expiry) |
 | GET | `/api/balance` | admin session OR server secret | `{ version, params }` |
-| PUT | `/api/balance/:key` | admin session | upsert one param, bumps `version` |
+| PUT | `/api/balance/:key` | admin session | `{ value: number }` - upsert one numeric param, bumps `version` |
 | GET | `/api/npcs` | admin session | list authored + dynamic NPCs |
 | POST | `/api/npcs` | admin session | create an authored NPC |
 | PATCH | `/api/npcs/:id` | admin session | edit prompt/model/temperature/etc. |
 | DELETE | `/api/npcs/:id` | admin session | delete an NPC + its conversation history |
 | POST | `/api/npcs/register` | server secret | dedicated server registers a dynamically-spawned NPC |
-| POST | `/api/npcs/:id/dialogue` | server secret | `{ playerId, playerLine, worldContextTags? }` → `{ line }`, with a 4-6s timeout and a graceful fallback line on any failure |
+| POST | `/api/npcs/:id/dialogue` | server secret | `{ playerId, playerLine, worldContextTags? }` → `{ line }`, with a 5s timeout (no retries) and a graceful fallback line on any failure; rate-limited to 30/min per caller |
 
-## Seeding the vertical-slice NPC
+## Seeded vertical-slice NPC
 
 The vertical slice's `AShadowGodsNPCActor` placed in Emberfall Vale expects an authored NPC with
-id `npc_eric_herald` to already exist (see `GDD/data-dictionary.md`). Create it once via the admin
-UI's NPCs tab (or `POST /api/npcs` directly) with `id: "npc_eric_herald"`, a system prompt
-introducing Eric's herald without revealing the curse outright, and `origin: "authored"`.
+id `npc_eric_herald` (see `GDD/data-dictionary.md`). It is seeded automatically on first boot
+(`src/services/db/index.ts`, `INSERT OR IGNORE`), so edits you make to it in the admin UI's NPCs
+tab are kept across restarts. If you delete it, restarting the service recreates the default.
+NPCs created through `POST /api/npcs` are always `origin: "authored"`; the field is not part of
+the request body.
 
 ## Data
 

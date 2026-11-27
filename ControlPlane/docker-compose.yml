@@ -21,5 +21,8 @@ services:
       # explicit `environment` entries in Docker Compose.
       PORT: "8787"
       DB_PATH: /app/data/control-plane.sqlite3
+      # Always production inside the container (also overrides a NODE_ENV
+      # copied from .env.example): admin session cookies get the Secure flag.
+      NODE_ENV: production
     volumes:
       - ./data:/app/data

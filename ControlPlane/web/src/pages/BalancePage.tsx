@@ -44,7 +44,10 @@ export default function BalancePage() {
     try {
       parsed = JSON.parse(editing.text);
     } catch {
-      setEditing({ ...editing, error: "Value must be valid JSON (e.g. 42, \"text\", true, {\"a\":1})" });
+      parsed = undefined;
+    }
+    if (typeof parsed !== "number" || !Number.isFinite(parsed)) {
+      setEditing({ ...editing, error: "Value must be a number (e.g. 42 or 1.5)" });
       return;
     }
     setSaving(true);
@@ -70,7 +73,10 @@ export default function BalancePage() {
     try {
       parsed = JSON.parse(newValueText);
     } catch {
-      setNewError('Value must be valid JSON (e.g. 42, "text", true, {"a":1})');
+      parsed = undefined;
+    }
+    if (typeof parsed !== "number" || !Number.isFinite(parsed)) {
+      setNewError("Value must be a number (e.g. 42 or 1.5)");
       return;
     }
     try {
@@ -170,7 +176,7 @@ export default function BalancePage() {
               <input id="new-key" type="text" value={newKey} onChange={(e) => setNewKey(e.target.value)} placeholder="e.g. player_max_stamina" />
             </div>
           </div>
-          <label htmlFor="new-value">Value (JSON)</label>
+          <label htmlFor="new-value">Value (number)</label>
           <textarea id="new-value" rows={3} value={newValueText} onChange={(e) => setNewValueText(e.target.value)} placeholder="100" />
           {newError && <p className="error-text">{newError}</p>}
           <div style={{ marginTop: "0.6rem" }}>

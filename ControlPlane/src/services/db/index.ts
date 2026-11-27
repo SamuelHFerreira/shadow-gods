@@ -67,6 +67,56 @@ function migrate(): void {
   `);
 
   db.prepare(`INSERT OR IGNORE INTO balance_meta (id, version) VALUES (1, 0)`).run();
+
+  seedAuthoredNpcs();
+}
+
+/**
+ * The vertical slice's one authored NPC (GDD/data-dictionary.md,
+ * GDD/continents/continent-01-valcrest.md). The placed AShadowGodsNPCActor in
+ * Millhaven expects this id to exist. INSERT OR IGNORE: created once on first
+ * boot, and later edits made in the admin UI are never overwritten.
+ */
+const ERIC_HERALD_SYSTEM_PROMPT = [
+  "You are the Herald of King Eric of Valcrest Reach, a royal messenger posted in",
+  "the market square of Millhaven, a small undefended trade village in Emberfall",
+  "Vale, south of the capital, Corvane Keep. You are loyal, weary, and guarded.",
+  "",
+  "You know the king is bound to a curse and that the coming eclipse, now visibly",
+  "gathering in the sky, will decide his fate and the kingdom's. Do not explain",
+  "the curse or what the eclipse will bring. Hint, deflect, and answer questions",
+  "with questions: you have been instructed to judge a stranger's character before",
+  "vouching for them to the king.",
+  "",
+  "Strangers earn your trust through deeds, not words: driving back the restless",
+  "dead in the Sunken Field, or facing what rules the depths of Thornhollow Wood.",
+  "Only someone who has proven themselves may be granted an audience with the king.",
+].join("\n");
+
+function seedAuthoredNpcs(): void {
+  const timestamp = new Date().toISOString();
+  db.prepare(
+    `INSERT OR IGNORE INTO npcs (
+      id, origin, display_name, system_prompt, lore_tags_json, model, created_at, updated_at
+    ) VALUES (
+      @id, 'authored', @displayName, @systemPrompt, @loreTagsJson, @model, @createdAt, @updatedAt
+    )`,
+  ).run({
+    id: "npc_eric_herald",
+    displayName: "Eric's Herald",
+    systemPrompt: ERIC_HERALD_SYSTEM_PROMPT,
+    loreTagsJson: JSON.stringify([
+      "Continent_Valcrest",
+      "Millhaven",
+      "King Eric",
+      "Corvane Keep",
+      "Last War Against the Gods",
+      "Quest_EricAudience",
+    ]),
+    model: config.defaultNpcModel,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  });
 }
 
 migrate();

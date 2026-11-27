@@ -48,12 +48,26 @@ export function buildMessages(
   playerLine: string,
   worldContextTags: string[] | undefined,
 ): Anthropic.MessageParam[] {
-  const messages: Anthropic.MessageParam[] = history.map((turn) => ({
-    role: turn.role === "player" ? "user" : "assistant",
-    content: turn.content,
-  }));
-
   const contextPrefix = worldContextTags && worldContextTags.length > 0 ? `[Scene context: ${worldContextTags.join(", ")}]\n` : "";
-  messages.push({ role: "user", content: `${contextPrefix}${playerLine}` });
+  const turns: { role: "user" | "assistant"; content: string }[] = [
+    ...history.map((turn) => ({ role: turn.role === "player" ? ("user" as const) : ("assistant" as const), content: turn.content })),
+    { role: "user", content: `${contextPrefix}${playerLine}` },
+  ];
+
+  // The Messages API expects the conversation to start with a user turn and
+  // alternate roles. Stored history can violate both: the LIMIT window may
+  // start on an NPC row, and a fallback reply stores the player's line with
+  // no NPC turn after it. Drop leading assistant turns and merge consecutive
+  // same-role turns.
+  const messages: { role: "user" | "assistant"; content: string }[] = [];
+  for (const turn of turns) {
+    if (messages.length === 0 && turn.role === "assistant") continue;
+    const last = messages[messages.length - 1];
+    if (last && last.role === turn.role) {
+      last.content = `${last.content}\n${turn.content}`;
+    } else {
+      messages.push({ ...turn });
+    }
+  }
   return messages;
 }

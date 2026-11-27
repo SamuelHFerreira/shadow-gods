@@ -49,7 +49,9 @@ export async function generateNpcLine(
         system: buildSystemPrompt(npc),
         messages: buildMessages(history, playerLine, worldContextTags),
       },
-      { timeout: config.npcDialogueTimeoutMs },
+      // maxRetries: 0 - the SDK retries twice by default, which would push the
+      // worst case past the UE5 server's own 6s request timeout.
+      { timeout: config.npcDialogueTimeoutMs, maxRetries: 0 },
     );
 
     const textBlock = response.content.find((block): block is Anthropic.TextBlock => block.type === "text");

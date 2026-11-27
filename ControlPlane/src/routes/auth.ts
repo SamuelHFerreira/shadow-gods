@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { config } from "../config";
-import { clearAdminSession, issueAdminSession } from "../plugins/auth";
+import { clearAdminSession, issueAdminSession, requireAdminSession } from "../plugins/auth";
 import { writeAuditLog } from "../services/db/auditRepo";
 import { loginBodySchema } from "../schemas/auth";
 import { safeCompare } from "../util/safeCompare";
@@ -34,7 +34,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  app.post("/api/auth/logout", async (_request, reply) => {
+  // Note: sessions are stateless signed expiry cookies, so clearing the
+  // cookie here does not revoke a copy of it held elsewhere - it stays valid
+  // until its TTL (config.sessionTtlSeconds) runs out.
+  app.post("/api/auth/logout", { preHandler: requireAdminSession }, async (_request, reply) => {
     clearAdminSession(reply);
     reply.send({ ok: true });
   });

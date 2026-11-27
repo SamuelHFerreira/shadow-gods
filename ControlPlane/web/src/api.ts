@@ -33,8 +33,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
     ...init,
     credentials: "same-origin",
+    // Only declare a JSON body when there is one: Fastify rejects an empty
+    // body sent with content-type application/json (bodyless POST/DELETE).
     headers: {
-      "content-type": "application/json",
+      ...(init?.body !== undefined ? { "content-type": "application/json" } : {}),
       ...init?.headers,
     },
   });
@@ -59,7 +61,7 @@ export const api = {
   logout: () => request<{ ok: true }>("/auth/logout", { method: "POST" }),
 
   getBalance: () => request<BalanceSnapshot>("/balance"),
-  putBalance: (key: string, value: unknown) =>
+  putBalance: (key: string, value: number) =>
     request<{ key: string; value: unknown; version: number }>(`/balance/${encodeURIComponent(key)}`, {
       method: "PUT",
       body: JSON.stringify({ value }),

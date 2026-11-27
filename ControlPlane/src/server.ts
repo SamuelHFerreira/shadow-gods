@@ -26,7 +26,24 @@ export async function buildServer(): Promise<FastifyInstance> {
         censor: "[redacted]",
       },
     },
-    trustProxy: true,
+    // Not behind a reverse proxy: trusting X-Forwarded-For would let any
+    // client spoof request.ip and get a fresh rate-limit bucket per request.
+    // If a TLS reverse proxy is added in front, set this to that proxy's IP.
+    trustProxy: false,
+  });
+
+  // Global safety net: never leak internals (stack traces, SQL, secrets) to
+  // an HTTP client. Every caught exception is still logged server-side.
+  // Registered BEFORE any plugin/route so every encapsulated child context
+  // inherits it (Fastify copies the handler at register() time).
+  app.setErrorHandler((error: FastifyError, request, reply) => {
+    request.log.error({ err: error, path: request.url }, "unhandled request error");
+    const statusCode = error.statusCode && error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 500;
+    if (statusCode < 500) {
+      reply.code(statusCode).send({ error: error.message || "invalid request" });
+      return;
+    }
+    reply.code(500).send({ error: "internal server error" });
   });
 
   await registerCookiePlugin(app);
@@ -59,18 +76,6 @@ export async function buildServer(): Promise<FastifyInstance> {
       reply.code(404).send({ error: "not found" });
     });
   }
-
-  // Global safety net: never leak internals (stack traces, SQL, secrets) to
-  // an HTTP client. Every caught exception is still logged server-side.
-  app.setErrorHandler((error: FastifyError, request, reply) => {
-    request.log.error({ err: error, path: request.url }, "unhandled request error");
-    const statusCode = error.statusCode && error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 500;
-    if (statusCode < 500) {
-      reply.code(statusCode).send({ error: error.message || "invalid request" });
-      return;
-    }
-    reply.code(500).send({ error: "internal server error" });
-  });
 
   return app;
 }
