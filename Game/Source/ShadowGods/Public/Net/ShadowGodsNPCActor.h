@@ -51,4 +51,8 @@ protected:
 
 private:
 	void HandleDialogueLine(const FString& Line);
+
+	/** Dialogue is produced on the server (Control Plane round-trip); this delivers it to every client. */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastDialogueLine(const FString& Line);
 };

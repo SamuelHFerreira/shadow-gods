@@ -150,6 +150,32 @@ void AShadowGodsPlayerCharacter::AttemptInteract()
 
 	if (bHit && Hit.GetActor() && Hit.GetActor()->Implements<UShadowGodsInteractable>())
 	{
-		IShadowGodsInteractable::Execute_OnInteract(Hit.GetActor(), this);
+		if (HasAuthority())
+		{
+			IShadowGodsInteractable::Execute_OnInteract(Hit.GetActor(), this);
+		}
+		else
+		{
+			ServerInteract(Hit.GetActor());
+		}
 	}
+}
+
+void AShadowGodsPlayerCharacter::ServerInteract_Implementation(AActor* Target)
+{
+	if (!Target || !Target->Implements<UShadowGodsInteractable>())
+	{
+		return;
+	}
+
+	// The client traced from its camera, which sits CameraBoom->TargetArmLength behind the pawn,
+	// so allow that plus the trace distance (and a small slack for latency) measured from the pawn.
+	const float ArmLength = CameraBoom ? CameraBoom->TargetArmLength : 0.f;
+	const float MaxDistance = InteractTraceDistance + ArmLength + 100.f;
+	if (FVector::DistSquared(GetActorLocation(), Target->GetActorLocation()) > FMath::Square(MaxDistance))
+	{
+		return;
+	}
+
+	IShadowGodsInteractable::Execute_OnInteract(Target, this);
 }

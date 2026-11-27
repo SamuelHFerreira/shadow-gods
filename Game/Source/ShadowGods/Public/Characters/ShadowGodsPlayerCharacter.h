@@ -57,6 +57,14 @@ protected:
 
 	void AttemptInteract();
 
+	/**
+	 * The interact trace runs on the owning client (it needs the camera), but NPC dialogue and other
+	 * interactions are server-authoritative, so the hit actor is forwarded here. The server re-checks
+	 * range before calling IShadowGodsInteractable::OnInteract.
+	 */
+	UFUNCTION(Server, Reliable)
+	void ServerInteract(AActor* Target);
+
 	/** Placeholder hooks for the ShadowGodsUI module to bind widgets to - see GDD non-goals (no HUD/menus this phase). */
 	UFUNCTION(BlueprintImplementableEvent, Category = "ShadowGods|UI")
 	void OnLockOnRequested();

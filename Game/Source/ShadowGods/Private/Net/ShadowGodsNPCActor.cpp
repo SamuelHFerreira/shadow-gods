@@ -1,6 +1,7 @@
 #include "Net/ShadowGodsNPCActor.h"
 #include "Net/ShadowGodsNpcDialogueProvider.h"
 #include "GameFramework/PlayerState.h"
+#include "Engine/GameInstance.h"
 #include "ShadowGods.h"
 
 AShadowGodsNPCActor::AShadowGodsNPCActor()
@@ -61,6 +62,11 @@ void AShadowGodsNPCActor::OnInteract_Implementation(APawn* Interactor)
 
 void AShadowGodsNPCActor::HandleDialogueLine(const FString& Line)
 {
-	UE_LOG(LogShadowGods, Log, TEXT("NPC '%s' (%s) says: %s"), *NpcControlPlaneId, *GetName(), *Line);
+	UE_LOG(LogShadowGods, Log, TEXT("NPC '%s' (%s) replied (%d chars)."), *NpcControlPlaneId, *GetName(), Line.Len());
+	MulticastDialogueLine(Line);
+}
+
+void AShadowGodsNPCActor::MulticastDialogueLine_Implementation(const FString& Line)
+{
 	OnDialogueLineReceived(Line);
 }
