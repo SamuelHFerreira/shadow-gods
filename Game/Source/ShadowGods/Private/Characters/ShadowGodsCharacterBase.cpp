@@ -2,6 +2,7 @@
 #include "AbilitySystemComponent.h"
 #include "Abilities/ShadowGodsCoreAttributeSet.h"
 #include "ShadowGodsGameplayTags.h"
+#include "Data/ShadowGodsCoreTypes.h"
 
 AShadowGodsCharacterBase::AShadowGodsCharacterBase()
 {

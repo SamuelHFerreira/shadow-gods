@@ -1,5 +1,6 @@
 #include "Characters/ShadowGodsPlayerCharacter.h"
 #include "Characters/ShadowGodsInteractable.h"
+#include "Data/ShadowGodsCoreTypes.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"

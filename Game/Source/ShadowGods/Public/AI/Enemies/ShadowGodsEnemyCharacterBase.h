@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Characters/ShadowGodsCharacterBase.h"
+#include "GameplayTagContainer.h"
 #include "ShadowGodsEnemyCharacterBase.generated.h"
 
 class UGameplayEffect;

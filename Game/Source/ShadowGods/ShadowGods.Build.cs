@@ -17,6 +17,7 @@ public class ShadowGods : ModuleRules
 			"GameplayTags",
 			"GameplayTasks",
 			"NetCore",
+			"CoreOnline", // FUniqueNetIdWrapper (player ids sent to the Control Plane)
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]
