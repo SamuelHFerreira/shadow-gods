@@ -1,6 +1,6 @@
 #include "Abilities/GA_BeastformTransform.h"
 #include "AbilitySystemComponent.h"
-#include "TimerManager.h"
+#include "Abilities/Tasks/AbilityTask_WaitDelay.h"
 
 void UGA_BeastformTransform::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
 {
@@ -30,11 +30,12 @@ void UGA_BeastformTransform::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 		}
 	}
 
-	if (UWorld* World = GetWorld())
+	// An ability task (not a raw world timer) so the delay is cancelled when the ability ends -
+	// a stale timer from an earlier activation could otherwise end a later one early.
+	if (UAbilityTask_WaitDelay* WaitTask = UAbilityTask_WaitDelay::WaitDelay(this, BeastformDurationSeconds))
 	{
-		FTimerHandle TimerHandle;
-		const FTimerDelegate Delegate = FTimerDelegate::CreateUObject(this, &UGA_BeastformTransform::EndBeastform);
-		World->GetTimerManager().SetTimer(TimerHandle, Delegate, BeastformDurationSeconds, false);
+		WaitTask->OnFinish.AddDynamic(this, &UGA_BeastformTransform::EndBeastform);
+		WaitTask->ReadyForActivation();
 	}
 	else
 	{

@@ -1,7 +1,7 @@
 #include "Abilities/GA_TemporaryFlight.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "TimerManager.h"
+#include "Abilities/Tasks/AbilityTask_WaitDelay.h"
 
 void UGA_TemporaryFlight::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
 {
@@ -17,11 +17,12 @@ void UGA_TemporaryFlight::ActivateAbility(const FGameplayAbilitySpecHandle Handl
 		Character->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
 	}
 
-	if (UWorld* World = GetWorld())
+	// An ability task (not a raw world timer) so the delay is cancelled when the ability ends -
+	// a stale timer from an earlier activation could otherwise end a later one early.
+	if (UAbilityTask_WaitDelay* WaitTask = UAbilityTask_WaitDelay::WaitDelay(this, FlightDurationSeconds))
 	{
-		FTimerHandle TimerHandle;
-		const FTimerDelegate Delegate = FTimerDelegate::CreateUObject(this, &UGA_TemporaryFlight::EndFlight);
-		World->GetTimerManager().SetTimer(TimerHandle, Delegate, FlightDurationSeconds, false);
+		WaitTask->OnFinish.AddDynamic(this, &UGA_TemporaryFlight::EndFlight);
+		WaitTask->ReadyForActivation();
 	}
 	else
 	{

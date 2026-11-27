@@ -30,6 +30,8 @@ protected:
 	float BeastformScaleMultiplier = 1.3f;
 
 private:
+	/** UFUNCTION so it can be bound to UAbilityTask_WaitDelay::OnFinish (a dynamic delegate). */
+	UFUNCTION()
 	void EndBeastform();
 
 	FVector OriginalScale = FVector::OneVector;

@@ -71,12 +71,20 @@ void UShadowGodsProgressionSubsystem::InitializeCharacter(AShadowGodsPlayerState
 
 	if (Race->StatModifierEffect)
 	{
-		ASC->ApplyGameplayEffectSpecToSelf(*ASC->MakeOutgoingSpec(Race->StatModifierEffect, 1, ContextHandle).Data.Get());
+		const FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(Race->StatModifierEffect, 1, ContextHandle);
+		if (SpecHandle.IsValid())
+		{
+			ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+		}
 	}
 
 	if (Class->StartingAttributesEffect)
 	{
-		ASC->ApplyGameplayEffectSpecToSelf(*ASC->MakeOutgoingSpec(Class->StartingAttributesEffect, 1, ContextHandle).Data.Get());
+		const FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(Class->StartingAttributesEffect, 1, ContextHandle);
+		if (SpecHandle.IsValid())
+		{
+			ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+		}
 	}
 
 	if (Race->CapsuleScale > 0.f)
@@ -113,6 +121,18 @@ bool UShadowGodsProgressionSubsystem::RequestPurchaseTalent(AShadowGodsPlayerSta
 	if (!Talent || PlayerState->TalentPoints < Talent->PointCost)
 	{
 		return false;
+	}
+
+	// Talents must come from one of the player's class trees, except the shared Shadow Path tree
+	// which every class can take (GDD/data-dictionary.md, "Tree_ShadowPath").
+	static const FName SharedTalentTreeID(TEXT("Tree_ShadowPath"));
+	if (Talent->TalentTreeID != SharedTalentTreeID)
+	{
+		const FST_ClassDefinition* Class = FindClass(PlayerState->ClassID);
+		if (!Class || !Class->AvailableTalentTreeIDs.Contains(Talent->TalentTreeID))
+		{
+			return false;
+		}
 	}
 
 	for (const FName& PrereqID : Talent->PrerequisiteTalentIDs)
@@ -201,7 +221,11 @@ void UShadowGodsProgressionSubsystem::GrantTalent(AShadowGodsPlayerState* Player
 	if (Talent->GrantedPassiveEffect)
 	{
 		const FGameplayEffectContextHandle ContextHandle = ASC->MakeEffectContext();
-		ASC->ApplyGameplayEffectSpecToSelf(*ASC->MakeOutgoingSpec(Talent->GrantedPassiveEffect, 1, ContextHandle).Data.Get());
+		const FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(Talent->GrantedPassiveEffect, 1, ContextHandle);
+		if (SpecHandle.IsValid())
+		{
+			ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+		}
 	}
 
 	PlayerState->UnlockedTalentIDs.AddUnique(TalentID);

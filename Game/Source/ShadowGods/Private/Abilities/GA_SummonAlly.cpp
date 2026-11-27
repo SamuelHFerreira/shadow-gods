@@ -1,5 +1,7 @@
 #include "Abilities/GA_SummonAlly.h"
 #include "TimerManager.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
 
 void UGA_SummonAlly::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
 {
@@ -12,7 +14,9 @@ void UGA_SummonAlly::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 	AActor* Avatar = ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr;
 	UWorld* World = GetWorld();
 
-	if (Avatar && World && SummonClass)
+	// LocalPredicted abilities also run on the owning client; only the server may spawn the
+	// replicated summon, otherwise the client gets a non-replicated ghost copy.
+	if (Avatar && World && SummonClass && HasAuthority(&ActivationInfo))
 	{
 		FActorSpawnParameters SpawnParams;
 		SpawnParams.Owner = Avatar;

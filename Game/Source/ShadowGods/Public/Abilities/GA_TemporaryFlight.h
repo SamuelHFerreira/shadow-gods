@@ -18,5 +18,7 @@ protected:
 	float FlightDurationSeconds = 8.f;
 
 private:
+	/** UFUNCTION so it can be bound to UAbilityTask_WaitDelay::OnFinish (a dynamic delegate). */
+	UFUNCTION()
 	void EndFlight();
 };
