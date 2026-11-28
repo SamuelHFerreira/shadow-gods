@@ -1,4 +1,6 @@
 #include "Core/ShadowGodsGameMode.h"
+#include "GameFramework/PlayerStart.h"
+#include "Engine/PlayerStartPIE.h"
 #include "Core/ShadowGodsPlayerState.h"
 #include "Core/ShadowGodsGameState.h"
 #include "Core/ShadowGodsPlayerController.h"
@@ -120,6 +122,19 @@ AActor* AShadowGodsGameMode::ChoosePlayerStart_Implementation(AController* Playe
 	if (UShadowGodsSliceWorldSubsystem* Slice = GetWorld()->GetSubsystem<UShadowGodsSliceWorldSubsystem>())
 	{
 		Slice->EnsureBuilt();
+
+		// The engine prefers the editor's "spawn at camera" start in Play-In-Editor, but in the
+		// empty map that camera can't see the runtime level - start where the slice is designed to.
+		if (Slice->IsSliceActive())
+		{
+			for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
+			{
+				if (!It->IsA<APlayerStartPIE>())
+				{
+					return *It;
+				}
+			}
+		}
 	}
 	return Super::ChoosePlayerStart_Implementation(Player);
 }

@@ -22,6 +22,7 @@
 #include "EngineUtils.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "GameFramework/PlayerStart.h"
+#include "Engine/PlayerStartPIE.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
@@ -159,10 +160,15 @@ bool UShadowGodsSliceWorldSubsystem::ShouldBuildForWorld(const UWorld& World) co
 		return false;
 	}
 
-	// An authored level (anything with a PlayerStart) owns its own layout.
+	// An authored level (anything with a PlayerStart) owns its own layout. The editor's temporary
+	// start for Play-In-Editor "spawn at current camera location" (APlayerStartPIE) doesn't count.
 	for (TActorIterator<APlayerStart> It(const_cast<UWorld*>(&World)); It; ++It)
 	{
-		return false;
+		if (!It->IsA<APlayerStartPIE>())
+		{
+			UE_LOG(LogShadowGods, Log, TEXT("Slice builder: map '%s' has its own PlayerStart (%s); not building the runtime slice."), *World.GetMapName(), *It->GetName());
+			return false;
+		}
 	}
 	return true;
 }
