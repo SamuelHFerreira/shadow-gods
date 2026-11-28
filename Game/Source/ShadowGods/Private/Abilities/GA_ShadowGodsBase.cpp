@@ -114,6 +114,18 @@ void UGA_ShadowGodsBase::ApplyCooldown(const FGameplayAbilitySpecHandle Handle, 
 	const AActor* Avatar = ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr;
 	if (CooldownSeconds > 0.f && Avatar && Avatar->GetWorld())
 	{
+		// Drop entries for characters that no longer exist (dead enemies, ended sessions).
+		auto& ReadyTimes = ShadowGodsAbilityCooldowns::GetReadyTimes();
+		if (ReadyTimes.Num() > 256)
+		{
+			for (auto It = ReadyTimes.CreateIterator(); It; ++It)
+			{
+				if (!It.Key().Key.IsValid())
+				{
+					It.RemoveCurrent();
+				}
+			}
+		}
 		ShadowGodsAbilityCooldowns::GetReadyTimes().Add(
 			TPair<TWeakObjectPtr<const AActor>, const UClass*>(Avatar, GetClass()),
 			Avatar->GetWorld()->GetTimeSeconds() + CooldownSeconds);
