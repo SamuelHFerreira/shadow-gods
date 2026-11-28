@@ -71,7 +71,7 @@ void UGE_ClassStartBase::SetBaseStats(float MaxHealth, float MaxStamina, float M
 UGE_ClassStart_Warrior::UGE_ClassStart_Warrior() { SetBaseStats(160.f, 110.f, 70.f, 0.f, 8.f, 6.f); }
 UGE_ClassStart_Cleric::UGE_ClassStart_Cleric() { SetBaseStats(135.f, 100.f, 55.f, 60.f, 6.f, 5.f); }
 UGE_ClassStart_Sorcerer::UGE_ClassStart_Sorcerer() { SetBaseStats(100.f, 90.f, 35.f, 100.f, 6.f, 2.f); }
-UGE_ClassStart_Rogue::UGE_ClassStart_Rogue() { SetBaseStats(115.f, 125.f, 40.f, 0.f, 7.f, 3.f); }
+UGE_ClassStart_Rogue::UGE_ClassStart_Rogue() { SetBaseStats(125.f, 125.f, 55.f, 0.f, 7.f, 4.f); }
 
 // Move-speed differences come from FST_RaceDefinition::BaseMoveSpeedMultiplier, not from here.
 UGE_RaceMod_Human::UGE_RaceMod_Human()

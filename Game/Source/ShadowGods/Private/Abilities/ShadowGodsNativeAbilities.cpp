@@ -118,8 +118,8 @@ UGA_Sor_ArcaneBolt::UGA_Sor_ArcaneBolt()
 UGA_Rog_TwinFang::UGA_Rog_TwinFang()
 {
 	InputID = EShadowGodsAbilityInputID::LightAttack;
-	DamageBase = 12.f;
-	PoiseDamageBase = 8.f;
+	DamageBase = 13.f;
+	PoiseDamageBase = 12.f;
 	WindupSeconds = 0.18f;
 	RecoverySeconds = 0.22f;
 	StaminaCost = 10.f;

@@ -22,14 +22,14 @@ namespace ShadowGodsDifficulty
 			break;
 
 		case EShadowGodsDifficulty::Hard:
-			Settings.EnemyHealthMultiplier = 1.3f;
-			Settings.EnemyDamageMultiplier = 1.4f;
+			Settings.EnemyHealthMultiplier = 1.25f;
+			Settings.EnemyDamageMultiplier = 1.25f;
 			Settings.EnemyPoiseDamageMultiplier = 1.2f;
-			Settings.EnemyWindupMultiplier = 0.85f;
-			Settings.EnemyRecoveryMultiplier = 0.85f;
+			Settings.EnemyWindupMultiplier = 0.9f;
+			Settings.EnemyRecoveryMultiplier = 0.9f;
 			Settings.EnemyAggroRadiusMultiplier = 1.2f;
 			Settings.MaxSimultaneousAttackers = 3;
-			Settings.FreePotionRefill = 2;
+			Settings.FreePotionRefill = 3;
 			Settings.PotionHealFraction = 0.35f;
 			Settings.ExperienceMultiplier = 1.f;
 			break;
