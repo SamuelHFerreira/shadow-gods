@@ -879,6 +879,17 @@ void UShadowGodsAutoPlayComponent::TickCombat(double Now, float DeltaTime, AShad
 		}
 	}
 
+	// Never walk into a swing that is still winding up (e.g. right after dodging it early):
+	// wait it out just outside its reach.
+	if (!bRanged && Enemy->IsWindingUpAttack() && Distance < Enemy->TelegraphReach + 250.f && Random.FRand() > Profile.Greed * 0.25f)
+	{
+		if (Distance < Enemy->TelegraphReach + 120.f)
+		{
+			SteerTowards(Character, MyLocation - ToEnemy * 300.f, 0.8f);
+		}
+		return;
+	}
+
 	if (bRanged && Distance < 450.f)
 	{
 		SteerTowards(Character, MyLocation - ToEnemy * 300.f);

@@ -106,11 +106,11 @@ UGA_Cle_DivineIntervention::UGA_Cle_DivineIntervention()
 UGA_Sor_ArcaneBolt::UGA_Sor_ArcaneBolt()
 {
 	InputID = EShadowGodsAbilityInputID::LightAttack;
-	DamageBase = 18.f;
+	DamageBase = 16.f;
 	PoiseDamageBase = 10.f;
 	CastSeconds = 0.45f;
 	RecoverySeconds = 0.3f;
-	StaminaCost = 12.f;
+	StaminaCost = 15.f;
 	Range = 2200.f;
 	bReaimOnRelease = true;
 }
