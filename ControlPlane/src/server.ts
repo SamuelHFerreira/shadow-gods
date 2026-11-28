@@ -55,6 +55,10 @@ export async function buildServer(): Promise<FastifyInstance> {
   await app.register(npcRoutes);
   await app.register(dialogueRoutes);
 
+  if (config.npcLlmProvider === "agent-bridge") {
+    app.log.warn({ bridgeDir: config.npcAgentBridgeDir }, "TEST MODE: NPC dialogue is answered by external agents through the agent bridge, not the Anthropic API");
+  }
+
   // Serve the admin web UI's production build as static files from the same
   // origin, when it has been built. In local dev the game owner typically
   // runs `npm run dev` inside web/ instead (Vite dev server proxies /api to

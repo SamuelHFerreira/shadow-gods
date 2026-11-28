@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { requireServerSecret } from "../plugins/auth";
 import { getNpcById } from "../services/db/npcRepo";
 import { appendConversationTurn, getRecentConversation } from "../services/db/conversationRepo";
-import { generateNpcLine } from "../services/llm/anthropicClient";
+import { generateNpcLine } from "../services/llm/npcDialogue";
 import { dialogueBodySchema } from "../schemas/dialogue";
 import { npcIdParamSchema } from "../schemas/common";
 import { parseOrReject } from "../util/validate";

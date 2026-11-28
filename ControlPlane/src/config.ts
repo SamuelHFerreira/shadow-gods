@@ -19,6 +19,13 @@ const envSchema = z.object({
 
   ANTHROPIC_API_KEY: z.string().optional().default(""),
   DEFAULT_NPC_MODEL: z.string().min(1).default("claude-haiku-4-5-20251001"),
+
+  // Test mode only (see Game/Docs/agent-npc-test-mode.md): "agent-bridge" hands each
+  // dialogue request to an external agent through files in
+  // NPC_AGENT_BRIDGE_DIR instead of calling the Anthropic API.
+  NPC_LLM_PROVIDER: z.enum(["anthropic", "agent-bridge"]).default("anthropic"),
+  NPC_AGENT_BRIDGE_DIR: z.string().optional().default(""),
+  NPC_AGENT_BRIDGE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600000).default(120000),
 });
 
 function loadConfig() {
@@ -28,6 +35,15 @@ function loadConfig() {
     // Intentionally thrown before the logger exists - this is a startup
     // configuration error, not a request-time error.
     throw new Error(`Invalid/missing environment configuration:\n${issues}\nSee ControlPlane/.env.example.`);
+  }
+  if (parsed.data.NPC_LLM_PROVIDER === "agent-bridge") {
+    // A test harness must never answer real players' dialogue.
+    if (parsed.data.NODE_ENV === "production") {
+      throw new Error("NPC_LLM_PROVIDER=agent-bridge is a test mode and is refused when NODE_ENV=production.");
+    }
+    if (!parsed.data.NPC_AGENT_BRIDGE_DIR) {
+      throw new Error("NPC_LLM_PROVIDER=agent-bridge requires NPC_AGENT_BRIDGE_DIR.");
+    }
   }
   return parsed.data;
 }
@@ -46,6 +62,10 @@ export const config = {
 
   anthropicApiKey: env.ANTHROPIC_API_KEY,
   defaultNpcModel: env.DEFAULT_NPC_MODEL,
+
+  npcLlmProvider: env.NPC_LLM_PROVIDER,
+  npcAgentBridgeDir: env.NPC_AGENT_BRIDGE_DIR ? path.resolve(env.NPC_AGENT_BRIDGE_DIR) : "",
+  npcAgentBridgeTimeoutMs: env.NPC_AGENT_BRIDGE_TIMEOUT_MS,
 
   sessionTtlSeconds: 4 * 60 * 60, // 4 hours
   npcDialogueTimeoutMs: 5000,
