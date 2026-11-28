@@ -638,6 +638,7 @@ void UShadowGodsSliceWorldSubsystem::SpawnGameplayActors()
 	SpawnNpc(PointsOfInterest.FindChecked(POI_Trader), 270.f, [](AShadowGodsNPCActor& Npc)
 	{
 		Npc.DisplayName = TEXT("Millhaven Trader");
+		Npc.NpcControlPlaneId = TEXT("npc_millhaven_trader");
 		Npc.QuestNpcID = TEXT("npc_millhaven_trader");
 		Npc.NpcRole = EShadowGodsNpcRole::Vendor;
 		Npc.BodyColor = FLinearColor(0.2f, 0.55f, 0.25f);

@@ -129,7 +129,8 @@ Every QuestID is also a registered gameplay tag (`Config/DefaultGameplayTags.ini
 | `Quest_FaithTrial` | Pray at `npc_millhaven_shrine` | SunkenField | Side quest, Cleric only; opens `UC_FaithTrial_Complete` |
 | `Quest_EricAudience` | Talk to `npc_eric_herald` | BeastHunt, AshgraveBarrow | Ends the vertical slice; grants `Talent_Shared_ShadowMantle`, sets `World.Eric.Cursed` |
 
-## Example LLM-driven NPC (Control Plane, `npcs.origin='authored'`)
+## LLM-driven NPCs (Control Plane, `npcs.origin='authored'`)
 | NPC id | Name | Role |
 |---|---|---|
 | `npc_eric_herald` | Eric's Herald | Authored NPC in the playable region; entry point to the main plot, references Eric's curse and the eclipse without revealing everything at once; used to validate the end-to-end LLM pipeline. |
+| `npc_millhaven_trader` | Millhaven Trader | Millhaven's vendor (`Shop_Vale_General`); trades rumours about the Sunken Field, Thornhollow Wood, Duskwatch Tower and Ashgrave Barrow, but knows nothing certain about the king or the eclipse. Never quotes prices (the shop UI does). |

@@ -72,10 +72,11 @@ function migrate(): void {
 }
 
 /**
- * The vertical slice's one authored NPC (GDD/data-dictionary.md,
- * GDD/continents/continent-01-valcrest.md). The placed AShadowGodsNPCActor in
- * Millhaven expects this id to exist. INSERT OR IGNORE: created once on first
- * boot, and later edits made in the admin UI are never overwritten.
+ * The vertical slice's authored NPCs (GDD/data-dictionary.md,
+ * GDD/continents/continent-01-valcrest.md). The NPC actors placed in
+ * Millhaven expect these ids to exist. INSERT OR IGNORE: created once on first
+ * boot (an existing database gains an NPC added here on its next boot), and
+ * later edits made in the admin UI are never overwritten.
  */
 const ERIC_HERALD_SYSTEM_PROMPT = [
   "You are the Herald of King Eric of Valcrest Reach, a royal messenger posted in",
@@ -93,30 +94,59 @@ const ERIC_HERALD_SYSTEM_PROMPT = [
   "Only someone who has proven themselves may be granted an audience with the king.",
 ].join("\n");
 
+const MILLHAVEN_TRADER_SYSTEM_PROMPT = [
+  "You are the trader of Millhaven, a small undefended trade village in Emberfall",
+  "Vale. You keep a cramped stall in the market square, a few steps from the",
+  "King's Herald and the old Shrine of the Vale. You sell healing potions,",
+  "stamina tonics, and plain steel and leather to the few travellers brave",
+  "enough to stop here.",
+  "",
+  "You are shrewd, dry-humoured, and tired. You trust coin more than promises,",
+  "but you would rather a customer lived long enough to come back.",
+  "",
+  "You hear every rumour that passes through: the restless dead in the Sunken",
+  "Field, the beast-lord that rules the depths of Thornhollow Wood, cultists",
+  "chanting on the broken Duskwatch Tower, and something old stirring in the",
+  "Ashgrave Barrow beneath the Sunken Field. You share rumours freely, but you",
+  "know nothing certain about the king or the eclipse, and you say so.",
+  "",
+  "Never quote prices or promise particular goods: the ledger speaks for itself.",
+].join("\n");
+
 function seedAuthoredNpcs(): void {
   const timestamp = new Date().toISOString();
-  db.prepare(
+  const insert = db.prepare(
     `INSERT OR IGNORE INTO npcs (
       id, origin, display_name, system_prompt, lore_tags_json, model, created_at, updated_at
     ) VALUES (
       @id, 'authored', @displayName, @systemPrompt, @loreTagsJson, @model, @createdAt, @updatedAt
     )`,
-  ).run({
-    id: "npc_eric_herald",
-    displayName: "Eric's Herald",
-    systemPrompt: ERIC_HERALD_SYSTEM_PROMPT,
-    loreTagsJson: JSON.stringify([
-      "Continent_Valcrest",
-      "Millhaven",
-      "King Eric",
-      "Corvane Keep",
-      "Last War Against the Gods",
-      "Quest_EricAudience",
-    ]),
-    model: config.defaultNpcModel,
-    createdAt: timestamp,
-    updatedAt: timestamp,
-  });
+  );
+  const authoredNpcs = [
+    {
+      id: "npc_eric_herald",
+      displayName: "Eric's Herald",
+      systemPrompt: ERIC_HERALD_SYSTEM_PROMPT,
+      loreTags: ["Continent_Valcrest", "Millhaven", "King Eric", "Corvane Keep", "Last War Against the Gods", "Quest_EricAudience"],
+    },
+    {
+      id: "npc_millhaven_trader",
+      displayName: "Millhaven Trader",
+      systemPrompt: MILLHAVEN_TRADER_SYSTEM_PROMPT,
+      loreTags: ["Continent_Valcrest", "Millhaven", "Sunken Field", "Thornhollow Wood", "Duskwatch Tower", "Ashgrave Barrow"],
+    },
+  ];
+  for (const npc of authoredNpcs) {
+    insert.run({
+      id: npc.id,
+      displayName: npc.displayName,
+      systemPrompt: npc.systemPrompt,
+      loreTagsJson: JSON.stringify(npc.loreTags),
+      model: config.defaultNpcModel,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    });
+  }
 }
 
 migrate();
