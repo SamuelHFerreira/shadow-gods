@@ -1,0 +1,1038 @@
+#include "Testing/ShadowGodsAutoPlayComponent.h"
+#include "Abilities/GA_RangedBolt.h"
+#include "Abilities/GA_ShadowGodsBase.h"
+#include "Abilities/ShadowGodsNativeAbilities.h"
+#include "AI/Enemies/ShadowGodsEnemyCharacterBase.h"
+#include "Characters/ShadowGodsPlayerCharacter.h"
+#include "Core/ShadowGodsGameState.h"
+#include "Core/ShadowGodsPlayerController.h"
+#include "Core/ShadowGodsPlayerState.h"
+#include "Items/ShadowGodsInventoryComponent.h"
+#include "Items/ShadowGodsItemTypes.h"
+#include "Items/ShadowGodsVendorComponent.h"
+#include "Net/ShadowGodsNPCActor.h"
+#include "Progression/ShadowGodsProgressionSubsystem.h"
+#include "Quests/ShadowGodsQuestSubsystem.h"
+#include "World/ShadowGodsSliceWorldSubsystem.h"
+#include "Dom/JsonObject.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "HAL/PlatformMisc.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "NavigationPath.h"
+#include "NavigationSystem.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+#include "ShadowGodsGameplayTags.h"
+#include "ShadowGods.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogShadowGodsBot, Log, All);
+
+namespace ShadowGodsBot
+{
+	static constexpr float ThreatEngagedRadius = 1800.f;
+	static constexpr float ThreatProximityRadius = 550.f;
+	static constexpr float InteractDistance = 200.f;
+	static constexpr float MeleeSpacing = 150.f;
+	static constexpr float RangedSpacing = 800.f;
+	static constexpr int32 MaxStuckEvents = 80;
+}
+
+FShadowGodsBotProfile FShadowGodsBotProfile::FromName(const FString& ProfileName)
+{
+	FShadowGodsBotProfile Profile;
+	if (ProfileName.Equals(TEXT("novice"), ESearchCase::IgnoreCase))
+	{
+		Profile.Name = TEXT("novice");
+		Profile.ReactionTimeMean = 0.45f;
+		Profile.ReactionTimeStdDev = 0.12f;
+		Profile.TelegraphReadChance = 0.55f;
+		Profile.MisTimingChance = 0.35f;
+		Profile.PunishSkill = 0.4f;
+		Profile.Greed = 0.35f;
+		Profile.BlockPreference = 0.6f;
+		Profile.HealThreshold = 0.35f;
+		Profile.HealDiscipline = 0.4f;
+		Profile.MaxSwingsPerOpening = 3;
+		Profile.PotionShoppingThreshold = 2;
+	}
+	else if (ProfileName.Equals(TEXT("skilled"), ESearchCase::IgnoreCase))
+	{
+		Profile.Name = TEXT("skilled");
+		Profile.ReactionTimeMean = 0.25f;
+		Profile.ReactionTimeStdDev = 0.05f;
+		Profile.TelegraphReadChance = 0.92f;
+		Profile.MisTimingChance = 0.08f;
+		Profile.PunishSkill = 0.9f;
+		Profile.Greed = 0.05f;
+		Profile.BlockPreference = 0.4f;
+		Profile.HealThreshold = 0.45f;
+		Profile.HealDiscipline = 0.9f;
+		Profile.MaxSwingsPerOpening = 2;
+		Profile.PotionShoppingThreshold = 3;
+		Profile.bDoOptionalQuests = true;
+	}
+	return Profile;
+}
+
+UShadowGodsAutoPlayComponent::UShadowGodsAutoPlayComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.TickGroup = TG_PrePhysics;
+}
+
+void UShadowGodsAutoPlayComponent::Configure(const FShadowGodsBotProfile& InProfile, float InTimeLimitSeconds, const FString& InReportName, bool bInExitWhenDone)
+{
+	Profile = InProfile;
+	TimeLimitSeconds = InTimeLimitSeconds;
+	ReportName = InReportName;
+	bExitWhenDone = bInExitWhenDone;
+}
+
+void UShadowGodsAutoPlayComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	int32 Seed = 0;
+	if (!FParse::Value(FCommandLine::Get(), TEXT("seed="), Seed))
+	{
+		Seed = FMath::Rand();
+	}
+	Random.Initialize(Seed ^ 0x5EED);
+	StartTime = GetWorld()->GetTimeSeconds();
+	UE_LOG(LogShadowGodsBot, Display, TEXT("Autoplay started: profile '%s', time limit %.0fs, seed %d."), *Profile.Name, TimeLimitSeconds, Seed);
+}
+
+AShadowGodsPlayerController* UShadowGodsAutoPlayComponent::GetController() const
+{
+	return Cast<AShadowGodsPlayerController>(GetOwner());
+}
+
+AShadowGodsPlayerCharacter* UShadowGodsAutoPlayComponent::GetCharacter() const
+{
+	const AShadowGodsPlayerController* Controller = GetController();
+	return Controller ? Cast<AShadowGodsPlayerCharacter>(Controller->GetPawn()) : nullptr;
+}
+
+AShadowGodsPlayerState* UShadowGodsAutoPlayComponent::GetShadowGodsPlayerState() const
+{
+	const AShadowGodsPlayerController* Controller = GetController();
+	return Controller ? Controller->GetPlayerState<AShadowGodsPlayerState>() : nullptr;
+}
+
+FString UShadowGodsAutoPlayComponent::GetStatusLine() const
+{
+	return FString::Printf(TEXT("AUTOPLAY [%s] %s"), *Profile.Name, *GoalDescription);
+}
+
+void UShadowGodsAutoPlayComponent::LogEvent(const FString& Event)
+{
+	const float Elapsed = GetWorld() ? static_cast<float>(GetWorld()->GetTimeSeconds() - StartTime) : 0.f;
+	const FString Line = FString::Printf(TEXT("[%6.1fs] %s"), Elapsed, *Event);
+	Events.Add(Line);
+	UE_LOG(LogShadowGodsBot, Display, TEXT("%s"), *Line);
+}
+
+float UShadowGodsAutoPlayComponent::SampleReactionTime()
+{
+	// Box-Muller from the component's own stream, so runs replay exactly for a given seed.
+	const float U1 = FMath::Max(1e-4f, Random.FRand());
+	const float U2 = Random.FRand();
+	const float Normal = FMath::Sqrt(-2.f * FMath::Loge(U1)) * FMath::Cos(2.f * PI * U2);
+	return FMath::Clamp(Profile.ReactionTimeMean + Normal * Profile.ReactionTimeStdDev, 0.15f, 1.2f);
+}
+
+void UShadowGodsAutoPlayComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	AShadowGodsPlayerController* Controller = GetController();
+	UWorld* World = GetWorld();
+	if (bFinished || !Controller || !World || !Controller->IsLocalController())
+	{
+		return;
+	}
+
+	const double Now = World->GetTimeSeconds();
+	AShadowGodsPlayerCharacter* Character = GetCharacter();
+	AShadowGodsPlayerState* PlayerState = GetShadowGodsPlayerState();
+	if (!Character || !PlayerState)
+	{
+		return;
+	}
+
+	if (!PlayerState->bCharacterInitialized)
+	{
+		// Started without -skipmenu: answer the start menu like a player would.
+		if (Controller->GetOpenMenu() == EShadowGodsMenu::Start && Now - StartTime > 1.0)
+		{
+			Controller->ServerSelectRaceAndClass(TEXT("Race_Human"), TEXT("Class_Warrior"));
+			Controller->CloseMenu();
+		}
+		return;
+	}
+
+	if (Events.Num() == 0)
+	{
+		Character->OnDamaged.AddWeakLambda(this, [this](AShadowGodsCharacterBase*, AActor*, float Damage) { DamageTaken += Damage; });
+		LogEvent(FString::Printf(TEXT("Playing %s %s on %s."), *PlayerState->RaceID.ToString(), *PlayerState->ClassID.ToString(),
+			World->GetGameState<AShadowGodsGameState>() ? *ShadowGodsDifficulty::ToString(World->GetGameState<AShadowGodsGameState>()->Difficulty) : TEXT("?")));
+	}
+
+	if (PlayerState->bCompletedVerticalSlice)
+	{
+		Finish(TEXT("completed"));
+		return;
+	}
+	if (Now - StartTime > TimeLimitSeconds)
+	{
+		Finish(TEXT("timeout"));
+		return;
+	}
+
+	// Track potion use from the inventory, whatever triggered it.
+	static const FName PotionID = UGA_DrinkPotion::PotionItemID;
+	const int32 Potions = PlayerState->InventoryComponent ? PlayerState->InventoryComponent->GetItemQuantity(PotionID) : 0;
+
+	if (PlayerState->Deaths > LastSeenDeaths)
+	{
+		LastSeenDeaths = PlayerState->Deaths;
+		const AShadowGodsCharacterBase* Killer = CombatTarget.Get();
+		LogEvent(FString::Printf(TEXT("DIED (death %d) fighting %s, level %d, potions left %d."), LastSeenDeaths,
+			Killer ? *Killer->GetClass()->GetName() : TEXT("?"), PlayerState->CharacterLevel, Potions));
+		PendingReactions.Reset();
+		SeenWindups.Reset();
+		CombatTarget.Reset();
+		if (bBlockHeld)
+		{
+			Character->ReleaseAbilityInput(EShadowGodsAbilityInputID::Block);
+			bBlockHeld = false;
+		}
+		bHasTravelGoal = false;
+		Goal = EShadowGodsBotGoal::WaitRespawn;
+	}
+
+	if (Character->IsDead())
+	{
+		GoalDescription = TEXT("dead - waiting to respawn");
+		return;
+	}
+
+	TickPerception(Now, Character);
+
+	if (Now >= NextPlanTime)
+	{
+		NextPlanTime = Now + 0.5;
+		TickPlanning(Now);
+	}
+
+	if (CombatTarget.IsValid())
+	{
+		TickCombat(Now, DeltaTime, Character);
+	}
+	else
+	{
+		TickTravel(Now, Character);
+	}
+}
+
+AShadowGodsCharacterBase* UShadowGodsAutoPlayComponent::FindThreat(const AShadowGodsPlayerCharacter* Character) const
+{
+	AShadowGodsCharacterBase* Best = nullptr;
+	float BestDistance = TNumericLimits<float>::Max();
+	for (TActorIterator<AShadowGodsEnemyCharacterBase> It(GetWorld()); It; ++It)
+	{
+		AShadowGodsEnemyCharacterBase* Enemy = *It;
+		if (!Character->IsHostileTo(Enemy))
+		{
+			continue;
+		}
+		const float Distance = FVector::Dist2D(Enemy->GetActorLocation(), Character->GetActorLocation());
+		const bool bEngaged = Enemy->HasGameplayTag(ShadowGodsGameplayTags::Combat_AggroState_Engaged) && Distance < ShadowGodsBot::ThreatEngagedRadius;
+		if (!bEngaged && Distance > ShadowGodsBot::ThreatProximityRadius)
+		{
+			continue;
+		}
+		// Stick with the current target unless something is much closer.
+		const float Score = (Enemy == CombatTarget.Get()) ? Distance * 0.5f : Distance;
+		if (Score < BestDistance)
+		{
+			BestDistance = Score;
+			Best = Enemy;
+		}
+	}
+	return Best;
+}
+
+AShadowGodsCharacterBase* UShadowGodsAutoPlayComponent::FindObjectiveEnemy(const AShadowGodsPlayerCharacter* Character) const
+{
+	const AShadowGodsPlayerState* PlayerState = GetShadowGodsPlayerState();
+	const UShadowGodsQuestSubsystem* Quests = UShadowGodsQuestSubsystem::Get(Character);
+	const FShadowGodsQuestProgress* Tracked = Quests ? Quests->GetTrackedQuest(PlayerState, Profile.bDoOptionalQuests) : nullptr;
+	const FST_QuestDefinition* Quest = Tracked ? Quests->FindQuest(Tracked->QuestID) : nullptr;
+	if (!Quest)
+	{
+		return nullptr;
+	}
+
+	AShadowGodsCharacterBase* Best = nullptr;
+	float BestDistance = TNumericLimits<float>::Max();
+	for (TActorIterator<AShadowGodsEnemyCharacterBase> It(GetWorld()); It; ++It)
+	{
+		AShadowGodsEnemyCharacterBase* Enemy = *It;
+		if (Enemy->IsDead())
+		{
+			continue;
+		}
+		const bool bMatches = (Quest->ObjectiveType == EShadowGodsQuestObjectiveType::KillEncounter && Enemy->EncounterID == Quest->ObjectiveTargetID)
+			|| (Quest->ObjectiveType == EShadowGodsQuestObjectiveType::KillEnemyType && Enemy->EnemyID == Quest->ObjectiveTargetID);
+		if (!bMatches)
+		{
+			continue;
+		}
+		const float Distance = FVector::Dist(Enemy->GetActorLocation(), Character->GetActorLocation());
+		if (Distance < BestDistance)
+		{
+			BestDistance = Distance;
+			Best = Enemy;
+		}
+	}
+	return Best;
+}
+
+AActor* UShadowGodsAutoPlayComponent::FindNpcByQuestId(FName QuestNpcID) const
+{
+	for (TActorIterator<AShadowGodsNPCActor> It(GetWorld()); It; ++It)
+	{
+		if (It->QuestNpcID == QuestNpcID)
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
+void UShadowGodsAutoPlayComponent::SpendTalentPoints()
+{
+	AShadowGodsPlayerState* PlayerState = GetShadowGodsPlayerState();
+	AShadowGodsPlayerController* Controller = GetController();
+	const UShadowGodsProgressionSubsystem* Progression = GetWorld()->GetGameInstance() ? GetWorld()->GetGameInstance()->GetSubsystem<UShadowGodsProgressionSubsystem>() : nullptr;
+	if (!PlayerState || !Controller || !Progression || PlayerState->TalentPoints <= 0)
+	{
+		return;
+	}
+
+	// What a typical player would pick first for each class: active abilities, then passives.
+	static const TMap<FName, TArray<FName>> Priorities = {
+		{ TEXT("Class_Warrior"), { TEXT("Talent_War_ShieldBash"), TEXT("Talent_War_SpecialWeapon"), TEXT("Talent_War_Acceleration"), TEXT("Talent_War_AuraOfFire"), TEXT("Talent_War_Unstoppable"), TEXT("Talent_War_BeastformShift") } },
+		{ TEXT("Class_Cleric"), { TEXT("Talent_Cle_AuraOfWater"), TEXT("Talent_Cle_Wings"), TEXT("Talent_Cle_DivineIntervention"), TEXT("Talent_Cle_InvokeDeva") } },
+		{ TEXT("Class_Sorcerer"), { TEXT("Talent_Sor_Vortex"), TEXT("Talent_Sor_Frenzy") } },
+		{ TEXT("Class_Rogue"), { TEXT("Talent_Rog_Backstab"), TEXT("Talent_Rog_PoisonBlade") } },
+	};
+
+	const TArray<FName>* Wanted = Priorities.Find(PlayerState->ClassID);
+	if (!Wanted)
+	{
+		return;
+	}
+	for (const FName& TalentID : *Wanted)
+	{
+		if (!TalentsBought.Contains(TalentID.ToString()) && Progression->GetPurchaseBlocker(PlayerState, TalentID).IsEmpty())
+		{
+			Controller->ServerRequestPurchaseTalent(TalentID);
+			TalentsBought.Add(TalentID.ToString());
+			LogEvent(FString::Printf(TEXT("Learned talent %s (level %d)."), *TalentID.ToString(), PlayerState->CharacterLevel));
+			return;
+		}
+	}
+}
+
+void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
+{
+	AShadowGodsPlayerCharacter* Character = GetCharacter();
+	AShadowGodsPlayerState* PlayerState = GetShadowGodsPlayerState();
+	AShadowGodsPlayerController* Controller = GetController();
+	const UShadowGodsSliceWorldSubsystem* Slice = GetWorld()->GetSubsystem<UShadowGodsSliceWorldSubsystem>();
+	const UShadowGodsQuestSubsystem* Quests = UShadowGodsQuestSubsystem::Get(Character);
+	if (!Character || !PlayerState || !Controller || !Quests)
+	{
+		return;
+	}
+
+	SpendTalentPoints();
+
+	if (AShadowGodsCharacterBase* Threat = FindThreat(Character))
+	{
+		if (CombatTarget.Get() != Threat)
+		{
+			LogEvent(FString::Printf(TEXT("Engaging %s (HP %.0f/%.0f)."), *Threat->GetClass()->GetName(), Character->GetHealth(), Character->GetMaxHealth()));
+		}
+		CombatTarget = Threat;
+		Goal = EShadowGodsBotGoal::Fight;
+		GoalDescription = FString::Printf(TEXT("fighting %s"), *Threat->GetClass()->GetName());
+		return;
+	}
+
+	if (CombatTarget.IsValid() || Goal == EShadowGodsBotGoal::Fight)
+	{
+		CombatTarget.Reset();
+		if (bBlockHeld)
+		{
+			Character->ReleaseAbilityInput(EShadowGodsAbilityInputID::Block);
+			bBlockHeld = false;
+		}
+		if (Character->GetLockOnTarget())
+		{
+			Character->ToggleLockOn();
+		}
+		bHasTravelGoal = false;
+		Goal = EShadowGodsBotGoal::None;
+	}
+
+	const int32 Potions = PlayerState->InventoryComponent ? PlayerState->InventoryComponent->GetItemQuantity(UGA_DrinkPotion::PotionItemID) : 0;
+	const float HealthFraction = Character->GetHealthFraction();
+
+	FVector Millhaven = FVector::ZeroVector;
+	if (Slice)
+	{
+		Slice->GetPointOfInterest(UShadowGodsSliceWorldSubsystem::POI_Millhaven, Millhaven);
+	}
+	const bool bNearTown = FVector::Dist2D(Character->GetActorLocation(), Millhaven) < 2500.f;
+
+	// Out of potions and hurt: go home to rest rather than limp into the next fight.
+	if (HealthFraction < 0.5f && Potions == 0)
+	{
+		if (AActor* Shrine = FindNpcByQuestId(TEXT("npc_millhaven_shrine")))
+		{
+			Goal = EShadowGodsBotGoal::Rest;
+			GoalDescription = TEXT("resting at the shrine");
+			SetTravelGoal(Shrine->GetActorLocation(), ShadowGodsBot::InteractDistance * 0.7f);
+			if (FVector::Dist2D(Character->GetActorLocation(), Shrine->GetActorLocation()) < ShadowGodsBot::InteractDistance && Now - LastInteractTime > 1.5)
+			{
+				Character->TriggerInteract();
+				LastInteractTime = Now;
+				LogEvent(TEXT("Rested at the shrine."));
+			}
+			return;
+		}
+	}
+
+	// Restock potions when in town (or when out entirely) and gold allows.
+	const AShadowGodsNPCActor* Trader = Cast<AShadowGodsNPCActor>(FindNpcByQuestId(TEXT("npc_millhaven_trader")));
+	const int32 PotionPrice = 10;
+	if (Trader && Potions < Profile.PotionShoppingThreshold && PlayerState->Currency >= PotionPrice && (bNearTown || Potions == 0))
+	{
+		Goal = EShadowGodsBotGoal::Shop;
+		GoalDescription = TEXT("buying potions");
+		SetTravelGoal(Trader->GetActorLocation(), ShadowGodsBot::InteractDistance * 0.7f);
+		if (FVector::Dist2D(Character->GetActorLocation(), Trader->GetActorLocation()) < ShadowGodsBot::InteractDistance)
+		{
+			if (Controller->GetOpenMenu() != EShadowGodsMenu::Shop && Now - LastInteractTime > 1.5)
+			{
+				Character->TriggerInteract();
+				LastInteractTime = Now;
+			}
+			else if (Controller->GetOpenMenu() == EShadowGodsMenu::Shop)
+			{
+				Controller->ServerBuyItem(const_cast<AShadowGodsNPCActor*>(Trader), UGA_DrinkPotion::PotionItemID);
+				LogEvent(FString::Printf(TEXT("Bought a potion (had %d, %d gold)."), Potions, PlayerState->Currency));
+			}
+		}
+		return;
+	}
+	if (Controller->GetOpenMenu() == EShadowGodsMenu::Shop)
+	{
+		Controller->CloseMenu();
+	}
+
+	const FShadowGodsQuestProgress* Tracked = Quests->GetTrackedQuest(PlayerState, Profile.bDoOptionalQuests);
+	const FST_QuestDefinition* Quest = Tracked ? Quests->FindQuest(Tracked->QuestID) : nullptr;
+	if (!Quest)
+	{
+		Goal = EShadowGodsBotGoal::None;
+		GoalDescription = TEXT("no active quest");
+		if (Now - StartTime > 30.0)
+		{
+			Finish(TEXT("no_active_quest"));
+		}
+		return;
+	}
+
+	Goal = EShadowGodsBotGoal::Quest;
+	GoalDescription = FString::Printf(TEXT("quest: %s"), *Quest->DisplayName.ToString());
+
+	switch (Quest->ObjectiveType)
+	{
+	case EShadowGodsQuestObjectiveType::TalkToNpc:
+		if (AActor* Npc = FindNpcByQuestId(Quest->ObjectiveTargetID))
+		{
+			SetTravelGoal(Npc->GetActorLocation(), ShadowGodsBot::InteractDistance * 0.7f);
+			if (FVector::Dist2D(Character->GetActorLocation(), Npc->GetActorLocation()) < ShadowGodsBot::InteractDistance && Now - LastInteractTime > 2.0)
+			{
+				Character->TriggerInteract();
+				LastInteractTime = Now;
+				LogEvent(FString::Printf(TEXT("Talked to %s for '%s'."), *Quest->ObjectiveTargetID.ToString(), *Quest->DisplayName.ToString()));
+			}
+		}
+		break;
+
+	case EShadowGodsQuestObjectiveType::KillEncounter:
+	case EShadowGodsQuestObjectiveType::KillEnemyType:
+		if (const AShadowGodsCharacterBase* Enemy = FindObjectiveEnemy(Character))
+		{
+			SetTravelGoal(Enemy->GetActorLocation(), 250.f);
+			break;
+		}
+		[[fallthrough]];
+
+	case EShadowGodsQuestObjectiveType::ReachLocation:
+	default:
+	{
+		FVector Location;
+		const FName PointID = Quest->ObjectiveType == EShadowGodsQuestObjectiveType::ReachLocation ? Quest->ObjectiveTargetID : Quest->ObjectiveLocationID;
+		if (Slice && Slice->GetPointOfInterest(PointID, Location))
+		{
+			SetTravelGoal(Location, 200.f);
+		}
+		break;
+	}
+	}
+}
+
+void UShadowGodsAutoPlayComponent::TickPerception(double Now, AShadowGodsPlayerCharacter* Character)
+{
+	for (TActorIterator<AShadowGodsEnemyCharacterBase> It(GetWorld()); It; ++It)
+	{
+		AShadowGodsEnemyCharacterBase* Enemy = *It;
+		const float Distance = FVector::Dist2D(Enemy->GetActorLocation(), Character->GetActorLocation());
+		if (Enemy->IsDead() || Distance > 2600.f)
+		{
+			continue;
+		}
+
+		const TWeakObjectPtr<AShadowGodsCharacterBase> Key(Enemy);
+		const bool bWindingUp = Enemy->IsWindingUpAttack();
+		const FName MoveKey(*FString::Printf(TEXT("%s_%d"), *Enemy->EnemyID.ToString(), FMath::RoundToInt(Enemy->TelegraphReach / 10.f)));
+
+		if (bWindingUp && !SeenWindups.Contains(Key))
+		{
+			SeenWindups.Add(Key);
+			WindupStartedAt.Add(Key, Now);
+
+			const bool bTargetsMe = Enemy->TelegraphTarget == Character || (!Enemy->TelegraphTarget && Distance <= Enemy->TelegraphReach + 100.f);
+			const bool bInReach = Distance <= Enemy->TelegraphReach + 150.f;
+			if (!bTargetsMe || !bInReach)
+			{
+				continue;
+			}
+
+			if (Random.FRand() > Profile.TelegraphReadChance)
+			{
+				++TelegraphsMissed;
+				continue;
+			}
+
+			// A player who has seen this move before waits for the swing; a first-timer reacts at
+			// once (and, against slow attacks, rolls too early - a classic Souls-like mistake).
+			const float Reaction = SampleReactionTime();
+			float Delay = Reaction;
+			if (const float* Learned = LearnedWindupSeconds.Find(MoveKey))
+			{
+				Delay = FMath::Max(Reaction, *Learned - 0.22f);
+			}
+			if (Random.FRand() < Profile.MisTimingChance)
+			{
+				Delay = FMath::Max(Reaction * 0.8f, Delay + Random.FRandRange(-0.3f, 0.3f));
+			}
+
+			FPendingReaction Reaction_;
+			Reaction_.Enemy = Enemy;
+			Reaction_.ReactAt = Now + Delay;
+			const bool bCanBlock = Character->HasAbilityForInput(EShadowGodsAbilityInputID::Block) && Character->GetStamina() > 30.f;
+			Reaction_.bBlock = bCanBlock && Random.FRand() < Profile.BlockPreference;
+			Reaction_.bDodge = !Reaction_.bBlock;
+			PendingReactions.Add(Reaction_);
+		}
+		else if (!bWindingUp && SeenWindups.Contains(Key))
+		{
+			SeenWindups.Remove(Key);
+			if (const double* Started = WindupStartedAt.Find(Key))
+			{
+				const float Observed = static_cast<float>(Now - *Started);
+				float& Learned = LearnedWindupSeconds.FindOrAdd(MoveKey, Observed);
+				Learned = FMath::Lerp(Learned, Observed, 0.5f);
+				WindupStartedAt.Remove(Key);
+			}
+			if (Enemy == CombatTarget.Get())
+			{
+				LastEnemySwingEndedAt = Now;
+			}
+		}
+	}
+}
+
+void UShadowGodsAutoPlayComponent::TickCombat(double Now, float DeltaTime, AShadowGodsPlayerCharacter* Character)
+{
+	AShadowGodsCharacterBase* Enemy = CombatTarget.Get();
+	AShadowGodsPlayerState* PlayerState = GetShadowGodsPlayerState();
+	if (!Enemy || Enemy->IsDead() || !PlayerState)
+	{
+		if (Enemy && Enemy->IsDead())
+		{
+			LogEvent(FString::Printf(TEXT("Killed %s (HP %.0f/%.0f)."), *Enemy->GetClass()->GetName(), Character->GetHealth(), Character->GetMaxHealth()));
+		}
+		CombatTarget.Reset();
+		NextPlanTime = 0.0;
+		return;
+	}
+
+	const FVector MyLocation = Character->GetActorLocation();
+	const FVector EnemyLocation = Enemy->GetActorLocation();
+	const float Distance = FVector::Dist2D(MyLocation, EnemyLocation);
+	const FVector ToEnemy = (EnemyLocation - MyLocation).GetSafeNormal2D();
+
+	FaceTowards(Character, EnemyLocation, DeltaTime);
+	if (Distance < 1500.f && Character->GetLockOnTarget() != Enemy)
+	{
+		if (Character->GetLockOnTarget())
+		{
+			Character->ToggleLockOn();
+		}
+		Character->ToggleLockOn();
+	}
+
+	// --- Defence: answer telegraphs on our own (human) schedule --------------------------------
+	for (int32 Index = PendingReactions.Num() - 1; Index >= 0; --Index)
+	{
+		const FPendingReaction& Pending = PendingReactions[Index];
+		if (Now < Pending.ReactAt)
+		{
+			continue;
+		}
+		AShadowGodsCharacterBase* Attacker = Pending.Enemy.Get();
+		if (Attacker && !Attacker->IsDead())
+		{
+			if (Pending.bBlock && !bBlockHeld)
+			{
+				Character->PressAbilityInput(EShadowGodsAbilityInputID::Block);
+				bBlockHeld = true;
+				BlockUntil = Now + 0.6;
+				++BlocksAttempted;
+			}
+			else if (Pending.bDodge && DodgeAt <= 0.0)
+			{
+				// Roll sideways and a little away: out of the swing's arc.
+				const FVector Away = (MyLocation - Attacker->GetActorLocation()).GetSafeNormal2D();
+				const FVector Side = FVector::CrossProduct(Away, FVector::UpVector) * (Random.FRand() < 0.5f ? 1.f : -1.f);
+				DodgeDirection = (Side + Away * 0.6f).GetSafeNormal2D();
+				DodgeAt = Now;
+				++DodgesAttempted;
+			}
+		}
+		PendingReactions.RemoveAt(Index);
+	}
+
+	if (DodgeAt > 0.0)
+	{
+		// Steer first so the roll reads this direction from last frame's movement input, then roll.
+		SteerTowards(Character, MyLocation + DodgeDirection * 300.f);
+		if (Now > DodgeAt)
+		{
+			Character->PressAbilityInput(EShadowGodsAbilityInputID::Dodge);
+			DodgeAt = 0.0;
+			BackOffUntil = Now + 0.3;
+		}
+		return;
+	}
+
+	if (bBlockHeld)
+	{
+		const bool bAnyWindup = Enemy->IsWindingUpAttack() || PendingReactions.Num() > 0;
+		if (Now >= BlockUntil && !bAnyWindup)
+		{
+			Character->ReleaseAbilityInput(EShadowGodsAbilityInputID::Block);
+			bBlockHeld = false;
+			LastEnemySwingEndedAt = Now;
+		}
+		else
+		{
+			if (Enemy->IsWindingUpAttack())
+			{
+				BlockUntil = FMath::Max(BlockUntil, Now + 0.25);
+			}
+			return;
+		}
+	}
+
+	// --- Healing ---------------------------------------------------------------------------------
+	const int32 Potions = PlayerState->InventoryComponent ? PlayerState->InventoryComponent->GetItemQuantity(UGA_DrinkPotion::PotionItemID) : 0;
+	if (Character->GetHealthFraction() < Profile.HealThreshold && Now >= NextHealCheckTime)
+	{
+		NextHealCheckTime = Now + 0.4;
+		const bool bSafe = !Enemy->IsWindingUpAttack() && (Distance > 400.f || Enemy->HasGameplayTag(ShadowGodsGameplayTags::State_Attacking));
+		if (bSafe || Random.FRand() > Profile.HealDiscipline)
+		{
+			const bool bIsCleric = PlayerState->ClassID == TEXT("Class_Cleric");
+			const TSubclassOf<UGameplayAbility> HealClass = Character->GetAbilityClassForInput(EShadowGodsAbilityInputID::Ability1);
+			if (bIsCleric && HealClass && Character->GetMana() >= 20.f && UGA_ShadowGodsBase::GetCooldownRemaining(Character, HealClass) <= 0.f)
+			{
+				Character->PressAbilityInput(EShadowGodsAbilityInputID::Ability1);
+				NextHealCheckTime = Now + 1.0;
+				return;
+			}
+			if (Potions > 0)
+			{
+				Character->PressAbilityInput(EShadowGodsAbilityInputID::UseItem);
+				++PotionsUsed;
+				LogEvent(FString::Printf(TEXT("Drank a potion at %.0f/%.0f HP (%d left)."), Character->GetHealth(), Character->GetMaxHealth(), Potions - 1));
+				NextHealCheckTime = Now + 1.5;
+				return;
+			}
+		}
+		else
+		{
+			// Back off and wait for a safer moment.
+			BackOffUntil = Now + 0.7;
+		}
+	}
+
+	// --- Spacing and offence --------------------------------------------------------------------
+	const TSubclassOf<UGameplayAbility> AttackClass = Character->GetAbilityClassForInput(EShadowGodsAbilityInputID::LightAttack);
+	const bool bRanged = AttackClass && AttackClass->IsChildOf(UGA_RangedBolt::StaticClass());
+	const float DesiredDistance = bRanged ? ShadowGodsBot::RangedSpacing : ShadowGodsBot::MeleeSpacing;
+
+	if (Now < BackOffUntil)
+	{
+		SteerTowards(Character, MyLocation - ToEnemy * 300.f, 0.8f);
+		return;
+	}
+
+	// A telegraph we didn't (or can't yet) answer: a careful player steps back, a greedy one keeps going.
+	if (Enemy->IsWindingUpAttack() && PendingReactions.Num() == 0 && Distance < Enemy->TelegraphReach + 100.f)
+	{
+		if (Random.FRand() > Profile.Greed * DeltaTime * 10.f)
+		{
+			SteerTowards(Character, MyLocation - ToEnemy * 300.f, 0.6f);
+			return;
+		}
+	}
+
+	if (bRanged && Distance < 450.f)
+	{
+		SteerTowards(Character, MyLocation - ToEnemy * 300.f);
+		return;
+	}
+
+	if (Distance > DesiredDistance + 40.f)
+	{
+		if (Distance > 500.f)
+		{
+			// Far: path around obstacles like any other trip.
+			SetTravelGoal(EnemyLocation, DesiredDistance);
+			TickTravel(Now, Character);
+		}
+		else
+		{
+			SteerTowards(Character, EnemyLocation);
+		}
+		SwingsThisOpening = 0;
+		return;
+	}
+
+	if (Now >= NextAttackDecisionTime)
+	{
+		NextAttackDecisionTime = Now + Random.FRandRange(0.15f, 0.3f);
+
+		const float StaminaFraction = Character->GetMaxStamina() > 0.f ? Character->GetStamina() / Character->GetMaxStamina() : 0.f;
+		const bool bOpening = Now - LastEnemySwingEndedAt < 1.0;
+		const float AttackChance = bOpening ? FMath::Min(1.f, Profile.PunishSkill + 0.3f) : (1.f - Profile.PunishSkill) * 0.6f + 0.15f;
+
+		if (SwingsThisOpening >= Profile.MaxSwingsPerOpening && Random.FRand() > Profile.Greed)
+		{
+			BackOffUntil = Now + Random.FRandRange(0.4f, 0.9f);
+			SwingsThisOpening = 0;
+		}
+		else if ((StaminaFraction > 0.25f || Random.FRand() < Profile.Greed) && Random.FRand() < AttackChance)
+		{
+			// Warriors open with Shield Bash when it is ready: it breaks poise fast.
+			const TSubclassOf<UGameplayAbility> Ability1 = Character->GetAbilityClassForInput(EShadowGodsAbilityInputID::Ability1);
+			if (Ability1 && Ability1->IsChildOf(UGA_War_ShieldBash::StaticClass()) && UGA_ShadowGodsBase::GetCooldownRemaining(Character, Ability1) <= 0.f && Random.FRand() < 0.35f)
+			{
+				Character->PressAbilityInput(EShadowGodsAbilityInputID::Ability1);
+			}
+			else
+			{
+				Character->PressAbilityInput(EShadowGodsAbilityInputID::LightAttack);
+			}
+			++AttacksPressed;
+			++SwingsThisOpening;
+		}
+	}
+
+	// Drift a little while waiting, like a player circling.
+	if (!Character->HasGameplayTag(ShadowGodsGameplayTags::State_Attacking))
+	{
+		const FVector Side = FVector::CrossProduct(ToEnemy, FVector::UpVector);
+		SteerTowards(Character, MyLocation + Side * 200.f, 0.25f);
+	}
+}
+
+void UShadowGodsAutoPlayComponent::SetTravelGoal(const FVector& InGoal, float AcceptanceRadius)
+{
+	if (!bHasTravelGoal || FVector::Dist2D(InGoal, TravelGoal) > 150.f)
+	{
+		TravelGoal = InGoal;
+		bHasTravelGoal = true;
+		PathPoints.Reset();
+		PathIndex = 0;
+		NextRepathTime = 0.0;
+		ConsecutiveStuck = 0;
+	}
+	TravelAcceptance = AcceptanceRadius;
+}
+
+void UShadowGodsAutoPlayComponent::RebuildPath(const FVector& From)
+{
+	PathPoints.Reset();
+	PathIndex = 0;
+
+	if (!bUseRouteFallback)
+	{
+		if (UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(GetWorld(), From, TravelGoal))
+		{
+			if (Path->IsValid() && Path->PathPoints.Num() > 1)
+			{
+				for (int32 Index = 1; Index < Path->PathPoints.Num(); ++Index)
+				{
+					PathPoints.Add(Path->PathPoints[Index]);
+				}
+				return;
+			}
+		}
+	}
+
+	// No navmesh path (the navmesh only exists around characters): the blockout's own route.
+	if (const UShadowGodsSliceWorldSubsystem* Slice = GetWorld()->GetSubsystem<UShadowGodsSliceWorldSubsystem>())
+	{
+		Slice->GetRouteToLocation(From, TravelGoal, PathPoints);
+	}
+	if (PathPoints.Num() == 0)
+	{
+		PathPoints.Add(TravelGoal);
+	}
+}
+
+void UShadowGodsAutoPlayComponent::TickTravel(double Now, AShadowGodsPlayerCharacter* Character)
+{
+	if (!bHasTravelGoal)
+	{
+		return;
+	}
+
+	const FVector MyLocation = Character->GetActorLocation();
+	if (FVector::Dist2D(MyLocation, TravelGoal) <= TravelAcceptance)
+	{
+		LastProgressTime = Now;
+		LastProgressLocation = MyLocation;
+		return;
+	}
+
+	if (Now < UnstickUntil)
+	{
+		SteerTowards(Character, MyLocation + UnstickDirection * 300.f);
+		return;
+	}
+
+	if (PathPoints.Num() == 0 || PathIndex >= PathPoints.Num() || Now >= NextRepathTime)
+	{
+		RebuildPath(MyLocation);
+		NextRepathTime = Now + 2.0;
+	}
+
+	while (PathIndex < PathPoints.Num() - 1 && FVector::Dist2D(MyLocation, PathPoints[PathIndex]) < 120.f)
+	{
+		++PathIndex;
+	}
+	const FVector Next = PathPoints.IsValidIndex(PathIndex) ? PathPoints[PathIndex] : TravelGoal;
+
+	SteerTowards(Character, Next);
+	if (!CombatTarget.IsValid())
+	{
+		FaceTowards(Character, Next, GetWorld()->GetDeltaSeconds());
+	}
+
+	// Stuck detection: if we haven't moved in a while, wiggle out and try the other path source.
+	if (Now - LastProgressTime > 2.5)
+	{
+		if (FVector::Dist2D(MyLocation, LastProgressLocation) < 80.f)
+		{
+			++StuckEvents;
+			++ConsecutiveStuck;
+			UnstickUntil = Now + 0.8;
+			const FVector ToNext = (Next - MyLocation).GetSafeNormal2D();
+			UnstickDirection = (FVector::CrossProduct(ToNext, FVector::UpVector) * (Random.FRand() < 0.5f ? 1.f : -1.f) - ToNext * 0.5f).GetSafeNormal2D();
+			Character->Jump();
+			if (ConsecutiveStuck >= 3)
+			{
+				bUseRouteFallback = !bUseRouteFallback;
+				ConsecutiveStuck = 0;
+			}
+			NextRepathTime = 0.0;
+			LogEvent(FString::Printf(TEXT("Stuck near (%.0f, %.0f) heading to (%.0f, %.0f) - unsticking (%d)."), MyLocation.X, MyLocation.Y, TravelGoal.X, TravelGoal.Y, StuckEvents));
+			if (StuckEvents > ShadowGodsBot::MaxStuckEvents)
+			{
+				Finish(TEXT("stuck"));
+			}
+		}
+		else
+		{
+			ConsecutiveStuck = 0;
+		}
+		LastProgressTime = Now;
+		LastProgressLocation = MyLocation;
+	}
+}
+
+void UShadowGodsAutoPlayComponent::SteerTowards(AShadowGodsPlayerCharacter* Character, const FVector& Location, float Scale)
+{
+	const FVector Direction = (Location - Character->GetActorLocation()).GetSafeNormal2D();
+	if (!Direction.IsNearlyZero())
+	{
+		Character->AddMovementInput(Direction, Scale);
+	}
+}
+
+void UShadowGodsAutoPlayComponent::FaceTowards(AShadowGodsPlayerCharacter* Character, const FVector& Location, float DeltaTime)
+{
+	AController* Controller = Character->GetController();
+	if (!Controller)
+	{
+		return;
+	}
+	const FVector ToLocation = Location - Character->GetActorLocation();
+	if (ToLocation.SizeSquared2D() < 1.f)
+	{
+		return;
+	}
+	// Turn the camera like a thumbstick would - quickly, but not instantly.
+	const FRotator Current = Controller->GetControlRotation();
+	const FRotator Desired(-15.f, ToLocation.Rotation().Yaw, 0.f);
+	Controller->SetControlRotation(FMath::RInterpTo(Current, Desired, DeltaTime, 6.f));
+}
+
+void UShadowGodsAutoPlayComponent::Finish(const FString& Result)
+{
+	if (bFinished)
+	{
+		return;
+	}
+	bFinished = true;
+
+	if (AShadowGodsPlayerCharacter* Character = GetCharacter())
+	{
+		if (bBlockHeld)
+		{
+			Character->ReleaseAbilityInput(EShadowGodsAbilityInputID::Block);
+		}
+	}
+
+	LogEvent(FString::Printf(TEXT("Finished: %s"), *Result));
+	WriteReport(Result);
+
+	if (bExitWhenDone)
+	{
+		FPlatformMisc::RequestExit(false);
+	}
+}
+
+void UShadowGodsAutoPlayComponent::WriteReport(const FString& Result) const
+{
+	const AShadowGodsPlayerState* PlayerState = GetShadowGodsPlayerState();
+	const UWorld* World = GetWorld();
+	const AShadowGodsGameState* GameState = World ? World->GetGameState<AShadowGodsGameState>() : nullptr;
+	const UShadowGodsQuestSubsystem* Quests = UShadowGodsQuestSubsystem::Get(GetOwner());
+
+	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+	Root->SetStringField(TEXT("result"), Result);
+	Root->SetStringField(TEXT("profile"), Profile.Name);
+	Root->SetStringField(TEXT("difficulty"), GameState ? ShadowGodsDifficulty::ToString(GameState->Difficulty) : TEXT("?"));
+	Root->SetNumberField(TEXT("gameSeconds"), World ? World->GetTimeSeconds() - StartTime : 0.0);
+
+	if (PlayerState)
+	{
+		Root->SetStringField(TEXT("race"), PlayerState->RaceID.ToString());
+		Root->SetStringField(TEXT("class"), PlayerState->ClassID.ToString());
+		Root->SetNumberField(TEXT("deaths"), PlayerState->Deaths);
+		Root->SetNumberField(TEXT("level"), PlayerState->CharacterLevel);
+		Root->SetNumberField(TEXT("experience"), PlayerState->Experience);
+		Root->SetNumberField(TEXT("enemiesKilled"), PlayerState->EnemiesKilled);
+		Root->SetNumberField(TEXT("currency"), PlayerState->Currency);
+		Root->SetBoolField(TEXT("completedVerticalSlice"), PlayerState->bCompletedVerticalSlice);
+
+		TArray<TSharedPtr<FJsonValue>> QuestArray;
+		for (const FShadowGodsQuestProgress& Entry : PlayerState->QuestLog)
+		{
+			TSharedRef<FJsonObject> QuestObject = MakeShared<FJsonObject>();
+			QuestObject->SetStringField(TEXT("quest"), Entry.QuestID.ToString());
+			QuestObject->SetStringField(TEXT("state"), Entry.State == EShadowGodsQuestState::Completed ? TEXT("completed") : Entry.State == EShadowGodsQuestState::Active ? TEXT("active") : TEXT("locked"));
+			QuestObject->SetNumberField(TEXT("progress"), Entry.Progress);
+			if (Entry.State == EShadowGodsQuestState::Completed)
+			{
+				QuestObject->SetNumberField(TEXT("completedAtSeconds"), Entry.CompletedAtSeconds - PlayerState->CharacterCreatedAtSeconds);
+			}
+			QuestArray.Add(MakeShared<FJsonValueObject>(QuestObject));
+		}
+		Root->SetArrayField(TEXT("quests"), QuestArray);
+
+		if (const FShadowGodsQuestProgress* Tracked = Quests ? Quests->GetTrackedQuest(PlayerState, true) : nullptr)
+		{
+			Root->SetStringField(TEXT("currentQuest"), Tracked->QuestID.ToString());
+		}
+	}
+
+	if (const AShadowGodsPlayerCharacter* Character = GetCharacter())
+	{
+		Root->SetNumberField(TEXT("finalHealth"), Character->GetHealth());
+		Root->SetNumberField(TEXT("maxHealth"), Character->GetMaxHealth());
+		const FVector Location = Character->GetActorLocation();
+		Root->SetStringField(TEXT("finalLocation"), FString::Printf(TEXT("%.0f,%.0f,%.0f"), Location.X, Location.Y, Location.Z));
+	}
+
+	Root->SetNumberField(TEXT("potionsUsed"), PotionsUsed);
+	Root->SetNumberField(TEXT("damageTaken"), DamageTaken);
+	Root->SetNumberField(TEXT("dodgesAttempted"), DodgesAttempted);
+	Root->SetNumberField(TEXT("blocksAttempted"), BlocksAttempted);
+	Root->SetNumberField(TEXT("telegraphsMissed"), TelegraphsMissed);
+	Root->SetNumberField(TEXT("attacksPressed"), AttacksPressed);
+	Root->SetNumberField(TEXT("stuckEvents"), StuckEvents);
+
+	TArray<TSharedPtr<FJsonValue>> TalentArray;
+	for (const FString& Talent : TalentsBought)
+	{
+		TalentArray.Add(MakeShared<FJsonValueString>(Talent));
+	}
+	Root->SetArrayField(TEXT("talentsBought"), TalentArray);
+
+	TArray<TSharedPtr<FJsonValue>> EventArray;
+	for (const FString& Event : Events)
+	{
+		EventArray.Add(MakeShared<FJsonValueString>(Event));
+	}
+	Root->SetArrayField(TEXT("events"), EventArray);
+
+	FString Json;
+	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Json);
+	FJsonSerializer::Serialize(Root, Writer);
+
+	const FString FileName = ReportName.IsEmpty() ? FString::Printf(TEXT("autoplay-%s.json"), *FDateTime::Now().ToString()) : ReportName + TEXT(".json");
+	const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("AutoPlay"), FileName);
+	FFileHelper::SaveStringToFile(Json, *Path);
+
+	UE_LOG(LogShadowGodsBot, Display, TEXT("AUTOPLAY RESULT: %s | profile %s | %.0fs | deaths %d | level %d | report %s"),
+		*Result, *Profile.Name, World ? World->GetTimeSeconds() - StartTime : 0.0,
+		PlayerState ? PlayerState->Deaths : -1, PlayerState ? PlayerState->CharacterLevel : -1, *Path);
+}

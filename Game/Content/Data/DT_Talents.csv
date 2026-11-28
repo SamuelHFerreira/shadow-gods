@@ -1,25 +1,26 @@
 Name,TalentID,DisplayName,Description,TalentTreeID,Tier,PointCost,PrerequisiteTalentIDs,GrantedAbilityClass,GrantedPassiveEffect,UnlockConditionID,DefaultInputID
-Talent_War_HeavySlash,Talent_War_HeavySlash,Heavy Slash,Heavy melee strike with bonus damage against poise.,Tree_Warrior,1,1,,,,,LightAttack
-Talent_War_ShieldBlock,Talent_War_ShieldBlock,Shield Block,Raise your shield to block incoming attacks.,Tree_Warrior,1,1,,,,,Block
-Talent_War_ShieldBash,Talent_War_ShieldBash,Shield Bash,A staggering shield charge.,Tree_Warrior,2,2,Talent_War_ShieldBlock,,,,Ability1
-Talent_War_Acceleration,Talent_War_Acceleration,Acceleration,Bonus dodge/initiative/move speed.,Tree_Warrior,2,2,,,,,None
-Talent_War_AuraOfFire,Talent_War_AuraOfFire,Aura of Fire,Combat aura: bonus damage on your own attacks for a short time.,Tree_Warrior,3,3,,,,,Ability2
-Talent_War_SpecialWeapon,Talent_War_SpecialWeapon,Special Weapon,Grants a special weapon with scaling damage.,Tree_Warrior,3,3,Talent_War_HeavySlash,,,,None
-Talent_War_Unstoppable,Talent_War_Unstoppable,Unstoppable,Reduces stagger taken.,Tree_Warrior,4,4,Talent_War_ShieldBash,,,,None
-Talent_War_BeastformShift,Talent_War_BeastformShift,Beastform Shift,Temporary beast form - the source lore's "modo god mallar".,Tree_Warrior,5,5,Talent_War_Unstoppable,,,UC_BeastHunt_Complete,Ability3
-Talent_Cle_LayOnHands,Talent_Cle_LayOnHands,Lay on Hands,Direct self-heal.,Tree_Cleric,1,1,,,,,Ability1
-Talent_Cle_SmiteEcho,Talent_Cle_SmiteEcho,Smite Echo,Melee radiant damage.,Tree_Cleric,1,1,,,,,LightAttack
-Talent_Cle_AuraOfWater,Talent_Cle_AuraOfWater,Aura of Water,Continuous regeneration aura.,Tree_Cleric,2,2,,,,,Ability2
-Talent_Cle_Wings,Talent_Cle_Wings,Wings,Temporary flight.,Tree_Cleric,3,3,Talent_Cle_LayOnHands,,,UC_FaithTrial_Complete,Ability3
-Talent_Cle_DivineIntervention,Talent_Cle_DivineIntervention,Divine Intervention,A brief divine ward of invulnerability.,Tree_Cleric,4,4,Talent_Cle_SmiteEcho,,,,Ability4
+Talent_War_HeavySlash,Talent_War_HeavySlash,Heavy Slash,Heavy melee strike with bonus damage against poise.,Tree_Warrior,1,1,,/Script/ShadowGods.GA_War_HeavySlash,,,LightAttack
+Talent_War_ShieldBlock,Talent_War_ShieldBlock,Shield Block,Raise your shield to block incoming attacks.,Tree_Warrior,1,1,,/Script/ShadowGods.GA_War_ShieldBlock,,,Block
+Talent_War_ShieldBash,Talent_War_ShieldBash,Shield Bash,A staggering shield charge.,Tree_Warrior,2,2,Talent_War_ShieldBlock,/Script/ShadowGods.GA_War_ShieldBash,,,Ability1
+Talent_War_Acceleration,Talent_War_Acceleration,Acceleration,Bonus dodge/initiative/move speed.,Tree_Warrior,2,2,,,/Script/ShadowGods.GE_Talent_Acceleration,,None
+Talent_War_AuraOfFire,Talent_War_AuraOfFire,Aura of Fire,Combat aura: bonus damage on your own attacks for a short time.,Tree_Warrior,3,3,,/Script/ShadowGods.GA_War_AuraOfFire,,,Ability2
+Talent_War_SpecialWeapon,Talent_War_SpecialWeapon,Special Weapon,Grants a special weapon with scaling damage.,Tree_Warrior,3,3,Talent_War_HeavySlash,,/Script/ShadowGods.GE_Talent_SpecialWeapon,,None
+Talent_War_Unstoppable,Talent_War_Unstoppable,Unstoppable,Reduces stagger taken.,Tree_Warrior,4,4,Talent_War_ShieldBash,,/Script/ShadowGods.GE_Talent_Unstoppable,,None
+Talent_War_BeastformShift,Talent_War_BeastformShift,Beastform Shift,"Temporary beast form - the source lore's ""modo god mallar"".",Tree_Warrior,5,5,Talent_War_Unstoppable,/Script/ShadowGods.GA_War_BeastformShift,,UC_BeastHunt_Complete,Ability3
+Talent_Cle_LayOnHands,Talent_Cle_LayOnHands,Lay on Hands,Direct self-heal.,Tree_Cleric,1,1,,/Script/ShadowGods.GA_Cle_LayOnHands,,,Ability1
+Talent_Cle_SmiteEcho,Talent_Cle_SmiteEcho,Smite Echo,Melee radiant damage.,Tree_Cleric,1,1,,/Script/ShadowGods.GA_Cle_SmiteEcho,,,LightAttack
+Talent_Cle_AuraOfWater,Talent_Cle_AuraOfWater,Aura of Water,Continuous regeneration aura.,Tree_Cleric,2,2,,/Script/ShadowGods.GA_Cle_AuraOfWater,,,Ability2
+Talent_Cle_Wings,Talent_Cle_Wings,Wings,Temporary flight.,Tree_Cleric,3,3,Talent_Cle_LayOnHands,/Script/ShadowGods.GA_Cle_Wings,,UC_FaithTrial_Complete,Ability3
+Talent_Cle_DivineIntervention,Talent_Cle_DivineIntervention,Divine Intervention,A brief divine ward of invulnerability.,Tree_Cleric,4,4,Talent_Cle_SmiteEcho,/Script/ShadowGods.GA_Cle_DivineIntervention,,,Ability4
 Talent_Cle_InvokeDeva,Talent_Cle_InvokeDeva,Invoke Deva,Summons a temporary divine ally.,Tree_Cleric,5,5,Talent_Cle_DivineIntervention,,,UC_EricAudience_Complete,None
-Talent_Sor_ArcaneBolt,Talent_Sor_ArcaneBolt,Arcane Bolt,Basic arcane ranged bolt.,Tree_Sorcerer,1,1,,,,,LightAttack
-Talent_Sor_Vortex,Talent_Sor_Vortex,Vortex,"Paralyzing vortex (source lore: Magias proibidas). Data-only this phase - no ability class yet.",Tree_Sorcerer,3,3,Talent_Sor_ArcaneBolt,,,UC_ArcaneCircleTier3_Reached,None
-Talent_Sor_Frenzy,Talent_Sor_Frenzy,Frenzy,"Enrages targets in an area. Data-only this phase.",Tree_Sorcerer,3,3,Talent_Sor_ArcaneBolt,,,UC_ArcaneCircleTier3_Reached,None
+Talent_Sor_ArcaneBolt,Talent_Sor_ArcaneBolt,Arcane Bolt,Basic arcane ranged bolt.,Tree_Sorcerer,1,1,,/Script/ShadowGods.GA_Sor_ArcaneBolt,,,LightAttack
+Talent_Sor_Vortex,Talent_Sor_Vortex,Vortex,Paralyzing vortex (source lore: Magias proibidas). Data-only this phase - no ability class yet.,Tree_Sorcerer,3,3,Talent_Sor_ArcaneBolt,,,UC_ArcaneCircleTier3_Reached,None
+Talent_Sor_Frenzy,Talent_Sor_Frenzy,Frenzy,Enrages targets in an area. Data-only this phase.,Tree_Sorcerer,3,3,Talent_Sor_ArcaneBolt,,,UC_ArcaneCircleTier3_Reached,None
 Talent_Sor_ForgottenArmor,Talent_Sor_ForgottenArmor,Forgotten Armor,"Crystal armor, reduces damage. Data-only this phase.",Tree_Sorcerer,4,4,Talent_Sor_Vortex,,,,None
-Talent_Sor_Inferno,Talent_Sor_Inferno,Inferno,"Max-level forbidden spell. Data-only this phase.",Tree_Sorcerer,5,5,Talent_Sor_ForgottenArmor,,,UC_ForbiddenTome_Found,None
-Talent_Sor_MeteorOfAslir,Talent_Sor_MeteorOfAslir,Meteor of Aslir,"Area impact meteor. Data-only this phase.",Tree_Sorcerer,5,5,Talent_Sor_ForgottenArmor,,,UC_ForbiddenTome_Found,None
-Talent_Rog_ShadowStep,Talent_Rog_ShadowStep,Shadow Step,Short dash with brief stealth.,Tree_Rogue,1,1,,,,,Ability1
-Talent_Rog_Backstab,Talent_Rog_Backstab,Backstab,"Bonus critical from behind. Data-only this phase.",Tree_Rogue,2,2,Talent_Rog_ShadowStep,,,,None
-Talent_Rog_PoisonBlade,Talent_Rog_PoisonBlade,Poison Blade,"Stacking poison. Data-only this phase.",Tree_Rogue,3,3,Talent_Rog_Backstab,,,,None
-Talent_Shared_ShadowMantle,Talent_Shared_ShadowMantle,Shadow Mantle,Marks you as a candidate to succeed the Shadow God; light passive resistance to darkness damage.,Tree_ShadowPath,1,0,,,,UC_EricAudience_Complete,None
+Talent_Sor_Inferno,Talent_Sor_Inferno,Inferno,Max-level forbidden spell. Data-only this phase.,Tree_Sorcerer,5,5,Talent_Sor_ForgottenArmor,,,UC_ForbiddenTome_Found,None
+Talent_Sor_MeteorOfAslir,Talent_Sor_MeteorOfAslir,Meteor of Aslir,Area impact meteor. Data-only this phase.,Tree_Sorcerer,5,5,Talent_Sor_ForgottenArmor,,,UC_ForbiddenTome_Found,None
+Talent_Rog_ShadowStep,Talent_Rog_ShadowStep,Shadow Step,Short dash with brief stealth.,Tree_Rogue,1,1,,/Script/ShadowGods.GA_Rog_ShadowStep,,,Ability1
+Talent_Rog_TwinFang,Talent_Rog_TwinFang,Twin Fang,Quick paired dagger strikes.,Tree_Rogue,1,1,,/Script/ShadowGods.GA_Rog_TwinFang,,,LightAttack
+Talent_Rog_Backstab,Talent_Rog_Backstab,Backstab,Bonus critical from behind. Data-only this phase.,Tree_Rogue,2,2,Talent_Rog_ShadowStep,,,,None
+Talent_Rog_PoisonBlade,Talent_Rog_PoisonBlade,Poison Blade,Stacking poison. Data-only this phase.,Tree_Rogue,3,3,Talent_Rog_Backstab,,,,None
+Talent_Shared_ShadowMantle,Talent_Shared_ShadowMantle,Shadow Mantle,Marks you as a candidate to succeed the Shadow God; light passive resistance to darkness damage.,Tree_ShadowPath,1,0,,,/Script/ShadowGods.GE_Talent_ShadowMantle,UC_EricAudience_Complete,None

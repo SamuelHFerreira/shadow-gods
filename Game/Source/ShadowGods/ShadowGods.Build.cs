@@ -13,6 +13,7 @@ public class ShadowGods : ModuleRules
 			"Engine",
 			"InputCore",
 			"AIModule",
+			"NavigationSystem",
 			"GameplayAbilities",
 			"GameplayTags",
 			"GameplayTasks",
@@ -24,6 +25,7 @@ public class ShadowGods : ModuleRules
 		{
 			"Slate",
 			"SlateCore",
+			"Json", // autoplay playtest reports
 		});
 	}
 }

@@ -1,5 +1,5 @@
 Name,ClassID,DisplayName,StartingAttributesEffect,StartingTalentIDs,AvailableTalentTreeIDs,StartingItemIDs
-Class_Warrior,Class_Warrior,Warrior / Knight,,"(Talent_War_HeavySlash,Talent_War_ShieldBlock)",(Tree_Warrior),"(Item_Longsword,Item_KiteShield,Item_ChainmailArmor,Item_HealingPotion)"
-Class_Cleric,Class_Cleric,Cleric,,"(Talent_Cle_SmiteEcho,Talent_Cle_LayOnHands)",(Tree_Cleric),"(Item_ClericMace,Item_HolySymbol,Item_ChainmailArmor,Item_HealingPotion)"
-Class_Sorcerer,Class_Sorcerer,Sorcerer,,(Talent_Sor_ArcaneBolt),(Tree_Sorcerer),"(Item_ApprenticeStaff,Item_SpellbookTome,Item_ClothArmor,Item_HealingPotion)"
-Class_Rogue,Class_Rogue,Rogue,,(Talent_Rog_ShadowStep),(Tree_Rogue),"(Item_RogueDaggers,Item_ClothArmor,Item_HealingPotion)"
+Class_Warrior,Class_Warrior,Warrior / Knight,/Script/ShadowGods.GE_ClassStart_Warrior,"(Talent_War_HeavySlash,Talent_War_ShieldBlock)",(Tree_Warrior),"(Item_Longsword,Item_KiteShield,Item_ChainmailArmor,Item_HealingPotion)"
+Class_Cleric,Class_Cleric,Cleric,/Script/ShadowGods.GE_ClassStart_Cleric,"(Talent_Cle_SmiteEcho,Talent_Cle_LayOnHands)",(Tree_Cleric),"(Item_ClericMace,Item_HolySymbol,Item_ChainmailArmor,Item_HealingPotion)"
+Class_Sorcerer,Class_Sorcerer,Sorcerer,/Script/ShadowGods.GE_ClassStart_Sorcerer,(Talent_Sor_ArcaneBolt),(Tree_Sorcerer),"(Item_ApprenticeStaff,Item_SpellbookTome,Item_ClothArmor,Item_HealingPotion)"
+Class_Rogue,Class_Rogue,Rogue,/Script/ShadowGods.GE_ClassStart_Rogue,"(Talent_Rog_TwinFang,Talent_Rog_ShadowStep)",(Tree_Rogue),"(Item_RogueDaggers,Item_ClothArmor,Item_HealingPotion)"

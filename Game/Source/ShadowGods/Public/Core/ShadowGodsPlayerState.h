@@ -4,6 +4,7 @@
 #include "GameFramework/PlayerState.h"
 #include "GameplayTagContainer.h"
 #include "Data/ShadowGodsCoreTypes.h"
+#include "Quests/ShadowGodsQuestTypes.h"
 #include "ShadowGodsPlayerState.generated.h"
 
 class UShadowGodsInventoryComponent;
@@ -41,9 +42,46 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Progression")
 	int32 Currency = 0;
 
-	/** Backs EShadowGodsUnlockConditionType::LevelReached checks. No XP curve implemented this phase (see GDD non-goals) - set directly by design/debug tooling for now. */
+	/** Backs EShadowGodsUnlockConditionType::LevelReached checks. Raised by Experience - see UShadowGodsProgressionSubsystem::AddExperience. */
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Progression")
 	int32 CharacterLevel = 1;
+
+	/** Total experience earned. */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Progression")
+	int32 Experience = 0;
+
+	/** Every quest's state for this player - see UShadowGodsQuestSubsystem. */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Quests")
+	TArray<FShadowGodsQuestProgress> QuestLog;
+
+	/** Set once race and class have been chosen and applied. */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Character")
+	bool bCharacterInitialized = false;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Stats")
+	int32 Deaths = 0;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Stats")
+	int32 EnemiesKilled = 0;
+
+	/** Set when the quest flagged bEndsVerticalSlice completes. */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Stats")
+	bool bCompletedVerticalSlice = false;
+
+	/** Server seconds from character creation to slice completion. */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Stats")
+	float CompletionTimeSeconds = 0.f;
+
+	/** Server time the character was created. */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Stats")
+	float CharacterCreatedAtSeconds = 0.f;
+
+	/** Point of interest (see UShadowGodsSliceWorldSubsystem) the player respawns at; set by resting at a shrine. */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Progression")
+	FName RespawnPointID;
+
+	const FShadowGodsQuestProgress* FindQuestProgress(FName QuestID) const;
+	FShadowGodsQuestProgress* FindQuestProgressMutable(FName QuestID);
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ShadowGods|Items")
 	TObjectPtr<UShadowGodsInventoryComponent> InventoryComponent;

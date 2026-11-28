@@ -6,20 +6,28 @@
 #include "Characters/ShadowGodsCharacterBase.h"
 #include "Items/ShadowGodsInventoryComponent.h"
 #include "AbilitySystemComponent.h"
+#include "Data/ShadowGodsDataSubsystem.h"
+#include "Abilities/ShadowGodsCoreAttributeSet.h"
+#include "Abilities/ShadowGodsNativeAbilities.h"
+#include "Core/ShadowGodsMessages.h"
 #include "ShadowGods.h"
 
 void UShadowGodsProgressionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 
-	RaceTable = LoadObject<UDataTable>(nullptr, TEXT("/Game/Data/DT_Races.DT_Races"));
-	ClassTable = LoadObject<UDataTable>(nullptr, TEXT("/Game/Data/DT_Classes.DT_Classes"));
-	TalentTable = LoadObject<UDataTable>(nullptr, TEXT("/Game/Data/DT_Talents.DT_Talents"));
-	UnlockConditionTable = LoadObject<UDataTable>(nullptr, TEXT("/Game/Data/DT_UnlockConditions.DT_UnlockConditions"));
+	const UShadowGodsDataSubsystem* Data = Collection.InitializeDependency<UShadowGodsDataSubsystem>();
+	if (Data)
+	{
+		RaceTable = Data->GetRaces();
+		ClassTable = Data->GetClasses();
+		TalentTable = Data->GetTalents();
+		UnlockConditionTable = Data->GetUnlockConditions();
+	}
 
 	if (!RaceTable || !ClassTable || !TalentTable || !UnlockConditionTable)
 	{
-		UE_LOG(LogShadowGods, Warning, TEXT("UShadowGodsProgressionSubsystem: one or more DataTables failed to load from /Game/Data/ - import Game/Content/Data/*.csv first (see Game/Docs/data-import-guide.md)."));
+		UE_LOG(LogShadowGods, Error, TEXT("UShadowGodsProgressionSubsystem: one or more DataTables failed to load - check Content/Data/*.csv."));
 	}
 }
 
@@ -92,6 +100,11 @@ void UShadowGodsProgressionSubsystem::InitializeCharacter(AShadowGodsPlayerState
 		Pawn->SetActorScale3D(FVector(Race->CapsuleScale));
 	}
 
+	if (Race->BaseMoveSpeedMultiplier > 0.f)
+	{
+		ASC->SetNumericAttributeBase(UShadowGodsCoreAttributeSet::GetMoveSpeedMultiplierAttribute(), Race->BaseMoveSpeedMultiplier);
+	}
+
 	for (const FName& TalentID : Race->InnateTalentIDs)
 	{
 		GrantTalent(PlayerState, Pawn, TalentID);
@@ -108,19 +121,43 @@ void UShadowGodsProgressionSubsystem::InitializeCharacter(AShadowGodsPlayerState
 			Inventory->AddItem(ItemID, 1);
 		}
 	}
+
+	// Every player can drink potions; it is not a talent.
+	ASC->GiveAbility(FGameplayAbilitySpec(UGA_DrinkPotion::StaticClass(), 1, static_cast<int32>(EShadowGodsAbilityInputID::UseItem), Pawn));
+
+	bool bHasLightAttack = false;
+	for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
+	{
+		bHasLightAttack |= Spec.InputID == static_cast<int32>(EShadowGodsAbilityInputID::LightAttack);
+	}
+	if (!bHasLightAttack)
+	{
+		UE_LOG(LogShadowGods, Warning, TEXT("InitializeCharacter: class '%s' has no LightAttack ability after its starting talents - check DT_Talents.csv GrantedAbilityClass."), *ClassID.ToString());
+	}
+
+	Pawn->RestoreVitals();
+	PlayerState->bCharacterInitialized = true;
+	if (const UWorld* World = PlayerState->GetWorld())
+	{
+		PlayerState->CharacterCreatedAtSeconds = World->GetTimeSeconds();
+	}
 }
 
-bool UShadowGodsProgressionSubsystem::RequestPurchaseTalent(AShadowGodsPlayerState* PlayerState, AShadowGodsCharacterBase* Pawn, FName TalentID)
+FString UShadowGodsProgressionSubsystem::GetPurchaseBlocker(const AShadowGodsPlayerState* PlayerState, FName TalentID) const
 {
-	if (!PlayerState || !Pawn || !PlayerState->HasAuthority() || PlayerState->HasUnlockedTalent(TalentID))
+	if (!PlayerState)
 	{
-		return false;
+		return TEXT("No player.");
+	}
+	if (PlayerState->HasUnlockedTalent(TalentID))
+	{
+		return TEXT("Already learned.");
 	}
 
 	const FST_TalentDefinition* Talent = FindTalent(TalentID);
-	if (!Talent || PlayerState->TalentPoints < Talent->PointCost)
+	if (!Talent)
 	{
-		return false;
+		return TEXT("Unknown talent.");
 	}
 
 	// Talents must come from one of the player's class trees, except the shared Shadow Path tree
@@ -131,7 +168,7 @@ bool UShadowGodsProgressionSubsystem::RequestPurchaseTalent(AShadowGodsPlayerSta
 		const FST_ClassDefinition* Class = FindClass(PlayerState->ClassID);
 		if (!Class || !Class->AvailableTalentTreeIDs.Contains(Talent->TalentTreeID))
 		{
-			return false;
+			return TEXT("Not in your class's talent tree.");
 		}
 	}
 
@@ -139,18 +176,111 @@ bool UShadowGodsProgressionSubsystem::RequestPurchaseTalent(AShadowGodsPlayerSta
 	{
 		if (!PlayerState->HasUnlockedTalent(PrereqID))
 		{
-			return false;
+			const FST_TalentDefinition* Prereq = FindTalent(PrereqID);
+			return FString::Printf(TEXT("Requires %s."), Prereq ? *Prereq->DisplayName.ToString() : *PrereqID.ToString());
 		}
 	}
 
 	if (!EvaluateUnlockCondition(PlayerState, Talent->UnlockConditionID))
 	{
+		const FST_UnlockCondition* Condition = FindUnlockCondition(Talent->UnlockConditionID);
+		return Condition ? Condition->UnlockHintText.ToString() : TEXT("Locked.");
+	}
+
+	if (PlayerState->TalentPoints < Talent->PointCost)
+	{
+		return FString::Printf(TEXT("Needs %d talent point(s)."), Talent->PointCost);
+	}
+
+	return FString();
+}
+
+bool UShadowGodsProgressionSubsystem::RequestPurchaseTalent(AShadowGodsPlayerState* PlayerState, AShadowGodsCharacterBase* Pawn, FName TalentID)
+{
+	if (!PlayerState || !Pawn || !PlayerState->HasAuthority())
+	{
 		return false;
 	}
 
+	const FString Blocker = GetPurchaseBlocker(PlayerState, TalentID);
+	if (!Blocker.IsEmpty())
+	{
+		ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::Warning, TEXT("Talent"), Blocker);
+		return false;
+	}
+
+	const FST_TalentDefinition* Talent = FindTalent(TalentID);
 	PlayerState->TalentPoints -= Talent->PointCost;
 	GrantTalent(PlayerState, Pawn, TalentID);
+	ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::Reward, TEXT("Talent learned"), Talent->DisplayName.ToString());
 	return true;
+}
+
+bool UShadowGodsProgressionSubsystem::GrantTalentFree(AShadowGodsPlayerState* PlayerState, AShadowGodsCharacterBase* Pawn, FName TalentID)
+{
+	const FST_TalentDefinition* Talent = FindTalent(TalentID);
+	if (!PlayerState || !Pawn || !Talent || !PlayerState->HasAuthority() || PlayerState->HasUnlockedTalent(TalentID)
+		|| !EvaluateUnlockCondition(PlayerState, Talent->UnlockConditionID))
+	{
+		return false;
+	}
+
+	GrantTalent(PlayerState, Pawn, TalentID);
+	return true;
+}
+
+int32 UShadowGodsProgressionSubsystem::GetExperienceForLevel(int32 Level)
+{
+	// 100, 300, 600, 1000, ... - each level costs 100 more than the last.
+	const int32 Steps = FMath::Max(0, Level - 1);
+	return 50 * Steps * (Steps + 1);
+}
+
+void UShadowGodsProgressionSubsystem::AddExperience(AShadowGodsPlayerState* PlayerState, int32 Amount)
+{
+	if (!PlayerState || !PlayerState->HasAuthority() || Amount <= 0)
+	{
+		return;
+	}
+
+	const UWorld* World = PlayerState->GetWorld();
+	const AShadowGodsGameState* GameState = World ? World->GetGameState<AShadowGodsGameState>() : nullptr;
+	const float Multiplier = GameState ? GameState->GetDifficultySettings().ExperienceMultiplier : 1.f;
+	const int32 Gained = FMath::Max(1, FMath::RoundToInt(Amount * Multiplier));
+	PlayerState->Experience += Gained;
+
+	AShadowGodsCharacterBase* Pawn = PlayerState->GetPawn<AShadowGodsCharacterBase>();
+	while (PlayerState->CharacterLevel < MaxCharacterLevel && PlayerState->Experience >= GetExperienceForLevel(PlayerState->CharacterLevel + 1))
+	{
+		++PlayerState->CharacterLevel;
+		++PlayerState->TalentPoints;
+		ApplyLevelUpBonus(Pawn);
+		ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::Reward, TEXT("Level up"),
+			FString::Printf(TEXT("Level %d - +1 talent point (press T)"), PlayerState->CharacterLevel));
+	}
+}
+
+void UShadowGodsProgressionSubsystem::ApplyLevelUpBonus(AShadowGodsCharacterBase* Pawn) const
+{
+	UAbilitySystemComponent* ASC = Pawn ? Pawn->GetAbilitySystemComponent() : nullptr;
+	if (!ASC)
+	{
+		return;
+	}
+
+	auto AddBase = [ASC](const FGameplayAttribute& Attribute, float Amount)
+	{
+		ASC->SetNumericAttributeBase(Attribute, ASC->GetNumericAttributeBase(Attribute) + Amount);
+	};
+	AddBase(UShadowGodsCoreAttributeSet::GetMaxHealthAttribute(), 8.f);
+	AddBase(UShadowGodsCoreAttributeSet::GetMaxStaminaAttribute(), 4.f);
+	AddBase(UShadowGodsCoreAttributeSet::GetAttackPowerAttribute(), 1.f);
+	Pawn->RestoreVitals();
+}
+
+TArray<FName> UShadowGodsProgressionSubsystem::GetAllTalentIDs() const
+{
+	return TalentTable ? TalentTable->GetRowNames() : TArray<FName>();
 }
 
 bool UShadowGodsProgressionSubsystem::EvaluateUnlockCondition(const AShadowGodsPlayerState* PlayerState, FName UnlockConditionID) const
@@ -161,6 +291,10 @@ bool UShadowGodsProgressionSubsystem::EvaluateUnlockCondition(const AShadowGodsP
 	}
 
 	const FST_UnlockCondition* Condition = FindUnlockCondition(UnlockConditionID);
+	if (!Condition)
+	{
+		UE_LOG(LogShadowGods, Warning, TEXT("EvaluateUnlockCondition: unknown UnlockConditionID '%s'."), *UnlockConditionID.ToString());
+	}
 	if (!Condition || !PlayerState)
 	{
 		return false;
@@ -172,13 +306,13 @@ bool UShadowGodsProgressionSubsystem::EvaluateUnlockCondition(const AShadowGodsP
 		return true;
 
 	case EShadowGodsUnlockConditionType::QuestComplete:
-		return PlayerState->HasCompletedQuest(FGameplayTag::RequestGameplayTag(Condition->TargetID));
+		return PlayerState->HasCompletedQuest(FGameplayTag::RequestGameplayTag(Condition->TargetID, false));
 
 	case EShadowGodsUnlockConditionType::WorldEventComplete:
 	{
 		const UWorld* World = PlayerState->GetWorld();
 		const AShadowGodsGameState* GameState = World ? World->GetGameState<AShadowGodsGameState>() : nullptr;
-		return GameState && GameState->WorldStateTags.HasTagExact(FGameplayTag::RequestGameplayTag(Condition->TargetID));
+		return GameState && GameState->WorldStateTags.HasTagExact(FGameplayTag::RequestGameplayTag(Condition->TargetID, false));
 	}
 
 	case EShadowGodsUnlockConditionType::LevelReached:

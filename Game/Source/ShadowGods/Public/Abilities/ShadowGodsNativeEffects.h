@@ -1,0 +1,171 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayEffect.h"
+#include "ShadowGodsNativeEffects.generated.h"
+
+/**
+ * Native (C++) GameplayEffects for every effect the vertical slice needs. They are referenced
+ * from the DataTable CSVs by class path (e.g. "/Script/ShadowGods.GE_ClassStart_Warrior"), so the
+ * game runs without hand-authored Blueprint effect assets. A Blueprint child can still replace any
+ * of them by pointing the CSV column at the Blueprint instead.
+ */
+UCLASS(Abstract)
+class SHADOWGODS_API UGE_ShadowGodsNativeBase : public UGameplayEffect
+{
+	GENERATED_BODY()
+
+protected:
+	void AddModifier(const FGameplayAttribute& Attribute, EGameplayModOp::Type Op, float Magnitude);
+	void AddSetByCallerModifier(const FGameplayAttribute& Attribute, EGameplayModOp::Type Op, const FGameplayTag& DataTag);
+	void MakeDuration(float Seconds);
+	void MakeInfinite();
+};
+
+/** Routes every hit through UExecCalc_Damage. The default DamageEffectClass of every attack ability. */
+UCLASS()
+class SHADOWGODS_API UGE_ShadowGodsDamage : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_ShadowGodsDamage();
+};
+
+/** Instant heal by the Data.Heal.Base set-by-caller magnitude. */
+UCLASS()
+class SHADOWGODS_API UGE_ShadowGodsHeal : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_ShadowGodsHeal();
+};
+
+/** Base for the per-class starting attribute effects (Instant, Override modifiers). */
+UCLASS(Abstract)
+class SHADOWGODS_API UGE_ClassStartBase : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+protected:
+	void SetBaseStats(float MaxHealth, float MaxStamina, float MaxPoise, float MaxMana, float AttackPower, float Defense);
+};
+
+UCLASS()
+class SHADOWGODS_API UGE_ClassStart_Warrior : public UGE_ClassStartBase
+{
+	GENERATED_BODY()
+public:
+	UGE_ClassStart_Warrior();
+};
+UCLASS()
+class SHADOWGODS_API UGE_ClassStart_Cleric : public UGE_ClassStartBase
+{
+	GENERATED_BODY()
+public:
+	UGE_ClassStart_Cleric();
+};
+UCLASS()
+class SHADOWGODS_API UGE_ClassStart_Sorcerer : public UGE_ClassStartBase
+{
+	GENERATED_BODY()
+public:
+	UGE_ClassStart_Sorcerer();
+};
+UCLASS()
+class SHADOWGODS_API UGE_ClassStart_Rogue : public UGE_ClassStartBase
+{
+	GENERATED_BODY()
+public:
+	UGE_ClassStart_Rogue();
+};
+
+/** Infinite-duration race stat modifiers (FST_RaceDefinition::StatModifierEffect). */
+UCLASS()
+class SHADOWGODS_API UGE_RaceMod_Human : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_RaceMod_Human();
+};
+UCLASS()
+class SHADOWGODS_API UGE_RaceMod_Dwarf : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_RaceMod_Dwarf();
+};
+UCLASS()
+class SHADOWGODS_API UGE_RaceMod_Halfling : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_RaceMod_Halfling();
+};
+UCLASS()
+class SHADOWGODS_API UGE_RaceMod_Elf : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_RaceMod_Elf();
+};
+
+/** Timed buffs. Durations are overridden at runtime by the ability that applies them. */
+UCLASS()
+class SHADOWGODS_API UGE_Aura_Fire : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Aura_Fire();
+};
+UCLASS()
+class SHADOWGODS_API UGE_Aura_Water : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Aura_Water();
+};
+UCLASS()
+class SHADOWGODS_API UGE_Beastform_Buff : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Beastform_Buff();
+};
+
+/** Beastkin Alpha's "Fury Bestial" second phase. */
+UCLASS()
+class SHADOWGODS_API UGE_PhaseTwo_Beastkin : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_PhaseTwo_Beastkin();
+};
+
+/** Passive talents (FST_TalentDefinition::GrantedPassiveEffect). */
+UCLASS()
+class SHADOWGODS_API UGE_Talent_Acceleration : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Talent_Acceleration();
+};
+UCLASS()
+class SHADOWGODS_API UGE_Talent_SpecialWeapon : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Talent_SpecialWeapon();
+};
+UCLASS()
+class SHADOWGODS_API UGE_Talent_Unstoppable : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Talent_Unstoppable();
+};
+UCLASS()
+class SHADOWGODS_API UGE_Talent_ShadowMantle : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Talent_ShadowMantle();
+};

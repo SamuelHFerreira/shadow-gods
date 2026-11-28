@@ -14,6 +14,7 @@ void UGA_BeastformTransform::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 	{
 		OriginalScale = Avatar->GetActorScale3D();
 		Avatar->SetActorScale3D(OriginalScale * BeastformScaleMultiplier);
+		bTransformed = true;
 	}
 
 	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
@@ -45,9 +46,18 @@ void UGA_BeastformTransform::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 
 void UGA_BeastformTransform::EndBeastform()
 {
-	if (AActor* Avatar = GetAvatarActorFromActorInfo())
+	K2_EndAbility();
+}
+
+void UGA_BeastformTransform::RevertBeastform()
+{
+	if (bTransformed)
 	{
-		Avatar->SetActorScale3D(OriginalScale);
+		if (AActor* Avatar = GetAvatarActorFromActorInfo())
+		{
+			Avatar->SetActorScale3D(OriginalScale);
+		}
+		bTransformed = false;
 	}
 
 	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
@@ -58,6 +68,12 @@ void UGA_BeastformTransform::EndBeastform()
 			ActiveBeastformEffectHandle.Invalidate();
 		}
 	}
+}
 
-	K2_EndAbility();
+void UGA_BeastformTransform::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
+{
+	// Reverting here (not only on the timer) means a cancel - death, stagger, respawn - can never
+	// leave the character scaled up with a permanent buff.
+	RevertBeastform();
+	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }

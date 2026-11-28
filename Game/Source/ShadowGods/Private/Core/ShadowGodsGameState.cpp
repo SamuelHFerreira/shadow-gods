@@ -24,4 +24,5 @@ void AShadowGodsGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 
 	DOREPLIFETIME(AShadowGodsGameState, WorldStateTags);
 	DOREPLIFETIME(AShadowGodsGameState, EclipseTimerSeconds);
+	DOREPLIFETIME(AShadowGodsGameState, Difficulty);
 }

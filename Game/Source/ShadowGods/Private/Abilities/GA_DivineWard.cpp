@@ -1,5 +1,13 @@
 #include "Abilities/GA_DivineWard.h"
 #include "AbilitySystemComponent.h"
+#include "ShadowGodsGameplayTags.h"
+#include "Abilities/Tasks/AbilityTask_WaitDelay.h"
+
+UGA_DivineWard::UGA_DivineWard()
+{
+	// The ward is the ability itself: while it is active its owner holds State.Invulnerable.
+	ActivationOwnedTags.AddTag(ShadowGodsGameplayTags::State_Invulnerable);
+}
 
 void UGA_DivineWard::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
 {
@@ -18,5 +26,13 @@ void UGA_DivineWard::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 		}
 	}
 
-	K2_EndAbility();
+	if (UAbilityTask_WaitDelay* WaitTask = UAbilityTask_WaitDelay::WaitDelay(this, WardDurationSeconds))
+	{
+		WaitTask->OnFinish.AddDynamic(this, &UGA_DivineWard::K2_EndAbility);
+		WaitTask->ReadyForActivation();
+	}
+	else
+	{
+		K2_EndAbility();
+	}
 }

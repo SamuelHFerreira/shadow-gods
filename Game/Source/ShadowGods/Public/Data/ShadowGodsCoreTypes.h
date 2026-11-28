@@ -37,7 +37,9 @@ enum class EShadowGodsAbilityInputID : uint8
 	Ability1,
 	Ability2,
 	Ability3,
-	Ability4
+	Ability4,
+	/** Drink a healing potion (UGA_DrinkPotion, granted to every player). */
+	UseItem
 };
 
 /** Row of DT_UnlockConditions.csv. Referenced by FST_TalentDefinition::UnlockConditionID. */

@@ -1,16 +1,18 @@
 #include "World/ShadowGodsWorldTravelSubsystem.h"
 #include "Engine/DataTable.h"
 #include "Engine/World.h"
+#include "Data/ShadowGodsDataSubsystem.h"
 #include "ShadowGods.h"
 
 void UShadowGodsWorldTravelSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 
-	ContinentTable = LoadObject<UDataTable>(nullptr, TEXT("/Game/Data/DT_Continents.DT_Continents"));
+	const UShadowGodsDataSubsystem* Data = Collection.InitializeDependency<UShadowGodsDataSubsystem>();
+	ContinentTable = Data ? Data->GetContinents() : nullptr;
 	if (!ContinentTable)
 	{
-		UE_LOG(LogShadowGods, Warning, TEXT("UShadowGodsWorldTravelSubsystem: failed to load DT_Continents from /Game/Data/ - see Game/Docs/data-import-guide.md."));
+		UE_LOG(LogShadowGods, Warning, TEXT("UShadowGodsWorldTravelSubsystem: DT_Continents is not available - check Content/Data/DT_Continents.csv."));
 	}
 }
 

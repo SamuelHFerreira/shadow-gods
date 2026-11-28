@@ -1,5 +1,5 @@
 Name,RaceID,DisplayName,StatModifierEffect,CapsuleScale,BaseMoveSpeedMultiplier,InnateTalentIDs
-Race_Human,Race_Human,Human,,1.0,1.0,
-Race_Dwarf,Race_Dwarf,Dwarf,,0.9,0.85,
-Race_Halfling,Race_Halfling,Halfling,,0.75,1.15,
-Race_Elf,Race_Elf,Elf,,1.0,1.0,
+Race_Human,Race_Human,Human,/Script/ShadowGods.GE_RaceMod_Human,1.0,1.0,
+Race_Dwarf,Race_Dwarf,Dwarf,/Script/ShadowGods.GE_RaceMod_Dwarf,0.9,0.85,
+Race_Halfling,Race_Halfling,Halfling,/Script/ShadowGods.GE_RaceMod_Halfling,0.75,1.15,
+Race_Elf,Race_Elf,Elf,/Script/ShadowGods.GE_RaceMod_Elf,1.0,1.0,

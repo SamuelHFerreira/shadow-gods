@@ -29,12 +29,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ShadowGods|Shop")
 	bool ServerRequestPurchaseItem(AShadowGodsPlayerState* Buyer, FName ItemID, int32 Quantity);
 
+	/** Every row this vendor sells, in table order (works on clients too, for the shop UI). */
+	TArray<const FST_ShopEntry*> GetStock() const;
+
 protected:
 	virtual void BeginPlay() override;
 
 private:
 	const FST_ShopEntry* FindShopEntry(FName ItemID) const;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UDataTable> ShopTable;
+	UDataTable* GetShopTable() const;
 };

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Characters/ShadowGodsCharacterBase.h"
+#include "Data/ShadowGodsCoreTypes.h"
 #include "ShadowGodsPlayerCharacter.generated.h"
 
 class USpringArmComponent;
@@ -13,6 +14,10 @@ class UCameraComponent;
  * skipped this phase) and forwarded to the ability system via
  * UAbilitySystemComponent::AbilityLocalInputPressed/Released, keyed by EShadowGodsAbilityInputID -
  * the same pattern GAS sample projects use so abilities don't need bespoke input-handling code.
+ *
+ * The public PressAbilityInput/ReleaseAbilityInput/TriggerInteract/ToggleLockOn functions are
+ * the exact entry points the key bindings use, so the autoplay bot (UShadowGodsAutoPlayComponent)
+ * plays through the same code paths as a human.
  */
 UCLASS()
 class SHADOWGODS_API AShadowGodsPlayerCharacter : public AShadowGodsCharacterBase
@@ -23,6 +28,32 @@ public:
 	AShadowGodsPlayerCharacter();
 
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void HandleDeath(AActor* Killer) override;
+
+	void PressAbilityInput(EShadowGodsAbilityInputID InputID);
+	void ReleaseAbilityInput(EShadowGodsAbilityInputID InputID);
+
+	/** Interacts with the focused interactable (see GetFocusedInteractable). */
+	void TriggerInteract();
+
+	/** Locks onto the best hostile in view, or releases the current lock. */
+	void ToggleLockOn();
+
+	AActor* GetLockOnTarget() const { return LockOnTarget; }
+
+	/** The interactable the player would use by pressing Interact right now (for the HUD prompt). */
+	AActor* GetFocusedInteractable() const;
+
+	/** True if this character has an ability granted on InputID. */
+	bool HasAbilityForInput(EShadowGodsAbilityInputID InputID) const;
+
+	/** The ability class granted on InputID (or null). */
+	TSubclassOf<class UGameplayAbility> GetAbilityClassForInput(EShadowGodsAbilityInputID InputID) const;
+
+	UPROPERTY(EditDefaultsOnly, Category = "ShadowGods|Interaction")
+	float InteractRange = 300.f;
 
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ShadowGods|Camera")
@@ -37,9 +68,8 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "ShadowGods|Input")
 	float BaseLookUpRate = 90.f;
 
-	/** How far (cm) AttemptInteract traces to find an IShadowGodsInteractable in front of the camera. */
-	UPROPERTY(EditDefaultsOnly, Category = "ShadowGods|Interaction")
-	float InteractTraceDistance = 250.f;
+	UPROPERTY(EditDefaultsOnly, Category = "ShadowGods|Combat")
+	float LockOnRange = 1600.f;
 
 	void MoveForward(float Value);
 	void MoveRight(float Value);
@@ -54,18 +84,23 @@ protected:
 	void OnAbility2Pressed(); void OnAbility2Released();
 	void OnAbility3Pressed(); void OnAbility3Released();
 	void OnAbility4Pressed(); void OnAbility4Released();
+	void OnUseItemPressed();
+	void OnTalentTreePressed();
 
 	void AttemptInteract();
 
 	/**
-	 * The interact trace runs on the owning client (it needs the camera), but NPC dialogue and other
-	 * interactions are server-authoritative, so the hit actor is forwarded here. The server re-checks
-	 * range before calling IShadowGodsInteractable::OnInteract.
+	 * The interact check runs on the owning client, but NPC dialogue and other interactions are
+	 * server-authoritative, so the chosen actor is forwarded here. The server re-checks range
+	 * before calling IShadowGodsInteractable::OnInteract.
 	 */
 	UFUNCTION(Server, Reliable)
 	void ServerInteract(AActor* Target);
 
-	/** Placeholder hooks for the ShadowGodsUI module to bind widgets to - see GDD non-goals (no HUD/menus this phase). */
+	UFUNCTION(Server, Reliable)
+	void ServerSetLockOnTarget(AActor* NewTarget);
+
+	/** Placeholder hooks for the ShadowGodsUI module to bind widgets to. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "ShadowGods|UI")
 	void OnLockOnRequested();
 
@@ -74,4 +109,13 @@ protected:
 
 	UFUNCTION(BlueprintImplementableEvent, Category = "ShadowGods|UI")
 	void OnTalentTreeToggleRequested();
+
+private:
+	void TickLockOn(float DeltaSeconds);
+	void ApplyClassColor();
+
+	UPROPERTY(Replicated)
+	TObjectPtr<AActor> LockOnTarget;
+
+	bool bClassColorApplied = false;
 };

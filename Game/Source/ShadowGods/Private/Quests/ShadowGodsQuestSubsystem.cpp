@@ -1,0 +1,422 @@
+#include "Quests/ShadowGodsQuestSubsystem.h"
+#include "Core/ShadowGodsPlayerState.h"
+#include "Core/ShadowGodsGameState.h"
+#include "Core/ShadowGodsMessages.h"
+#include "AI/Enemies/ShadowGodsEnemyCharacterBase.h"
+#include "Characters/ShadowGodsCharacterBase.h"
+#include "Data/ShadowGodsDataSubsystem.h"
+#include "Items/ShadowGodsInventoryComponent.h"
+#include "Progression/ShadowGodsProgressionSubsystem.h"
+#include "World/ShadowGodsSliceWorldSubsystem.h"
+#include "Engine/DataTable.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameplayTagsManager.h"
+#include "TimerManager.h"
+#include "ShadowGods.h"
+
+namespace ShadowGodsQuests
+{
+	/** Players this close to a kill share the credit (co-op: everyone in the fight progresses). */
+	static constexpr float SharedKillCreditRadius = 4000.f;
+
+	/** How close a player must get to a ReachLocation objective's point of interest. */
+	static constexpr float ReachLocationRadius = 600.f;
+}
+
+UShadowGodsQuestSubsystem* UShadowGodsQuestSubsystem::Get(const UObject* WorldContextObject)
+{
+	const UWorld* World = WorldContextObject ? WorldContextObject->GetWorld() : nullptr;
+	return World ? World->GetSubsystem<UShadowGodsQuestSubsystem>() : nullptr;
+}
+
+void UShadowGodsQuestSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+
+	if (InWorld.GetNetMode() != NM_Client)
+	{
+		InWorld.GetTimerManager().SetTimer(LocationTimer, FTimerDelegate::CreateUObject(this, &UShadowGodsQuestSubsystem::TickLocationObjectives), 0.5f, true);
+	}
+}
+
+void UShadowGodsQuestSubsystem::Deinitialize()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(LocationTimer);
+	}
+	Super::Deinitialize();
+}
+
+UDataTable* UShadowGodsQuestSubsystem::GetQuestTable() const
+{
+	const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(this);
+	return Data ? Data->GetQuests() : nullptr;
+}
+
+const FST_QuestDefinition* UShadowGodsQuestSubsystem::FindQuest(FName QuestID) const
+{
+	const UDataTable* Table = GetQuestTable();
+	return Table ? Table->FindRow<FST_QuestDefinition>(QuestID, TEXT("FindQuest"), false) : nullptr;
+}
+
+TArray<FName> UShadowGodsQuestSubsystem::GetQuestOrder() const
+{
+	const UDataTable* Table = GetQuestTable();
+	return Table ? Table->GetRowNames() : TArray<FName>();
+}
+
+bool UShadowGodsQuestSubsystem::IsAvailableTo(const FST_QuestDefinition& Quest, const AShadowGodsPlayerState* PlayerState) const
+{
+	return PlayerState && (Quest.RestrictedToClassIDs.Num() == 0 || Quest.RestrictedToClassIDs.Contains(PlayerState->ClassID));
+}
+
+void UShadowGodsQuestSubsystem::InitializeForPlayer(AShadowGodsPlayerState* PlayerState)
+{
+	if (!PlayerState || !PlayerState->HasAuthority())
+	{
+		return;
+	}
+
+	for (const FName& QuestID : GetQuestOrder())
+	{
+		if (!PlayerState->FindQuestProgress(QuestID))
+		{
+			FShadowGodsQuestProgress& Entry = PlayerState->QuestLog.AddDefaulted_GetRef();
+			Entry.QuestID = QuestID;
+		}
+	}
+
+	RefreshActivation(PlayerState);
+}
+
+void UShadowGodsQuestSubsystem::RefreshActivation(AShadowGodsPlayerState* PlayerState)
+{
+	for (FShadowGodsQuestProgress& Entry : PlayerState->QuestLog)
+	{
+		if (Entry.State != EShadowGodsQuestState::Locked)
+		{
+			continue;
+		}
+
+		const FST_QuestDefinition* Quest = FindQuest(Entry.QuestID);
+		if (!Quest || !IsAvailableTo(*Quest, PlayerState))
+		{
+			continue;
+		}
+
+		bool bPrerequisitesMet = true;
+		for (const FName& PrereqID : Quest->PrerequisiteQuestIDs)
+		{
+			const FShadowGodsQuestProgress* Prereq = PlayerState->FindQuestProgress(PrereqID);
+			if (!Prereq || Prereq->State != EShadowGodsQuestState::Completed)
+			{
+				bPrerequisitesMet = false;
+				break;
+			}
+		}
+
+		if (bPrerequisitesMet)
+		{
+			Entry.State = EShadowGodsQuestState::Active;
+			Entry.Progress = 0;
+			ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::Quest,
+				Quest->bOptional ? TEXT("New side quest") : TEXT("New quest"),
+				FString::Printf(TEXT("%s - %s"), *Quest->DisplayName.ToString(), *Quest->ObjectiveText.ToString()));
+		}
+	}
+}
+
+void UShadowGodsQuestSubsystem::AddProgress(AShadowGodsPlayerState* PlayerState, FName QuestID, int32 Amount)
+{
+	FShadowGodsQuestProgress* Entry = PlayerState ? PlayerState->FindQuestProgressMutable(QuestID) : nullptr;
+	const FST_QuestDefinition* Quest = FindQuest(QuestID);
+	if (!Entry || !Quest || Entry->State != EShadowGodsQuestState::Active)
+	{
+		return;
+	}
+
+	Entry->Progress = FMath::Min(Entry->Progress + Amount, Quest->ObjectiveCount);
+	if (Entry->Progress >= Quest->ObjectiveCount)
+	{
+		CompleteQuest(PlayerState, QuestID);
+	}
+	else
+	{
+		ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::Quest, Quest->DisplayName.ToString(),
+			FString::Printf(TEXT("%d / %d"), Entry->Progress, Quest->ObjectiveCount));
+	}
+}
+
+void UShadowGodsQuestSubsystem::CompleteQuest(AShadowGodsPlayerState* PlayerState, FName QuestID)
+{
+	FShadowGodsQuestProgress* Entry = PlayerState ? PlayerState->FindQuestProgressMutable(QuestID) : nullptr;
+	const FST_QuestDefinition* Quest = FindQuest(QuestID);
+	UWorld* World = GetWorld();
+	if (!Entry || !Quest || !World || Entry->State == EShadowGodsQuestState::Completed)
+	{
+		return;
+	}
+
+	Entry->State = EShadowGodsQuestState::Completed;
+	Entry->Progress = Quest->ObjectiveCount;
+	Entry->CompletedAtSeconds = World->GetTimeSeconds();
+
+	// Quest IDs double as gameplay tags so DT_UnlockConditions' QuestComplete conditions see them.
+	const FGameplayTag QuestTag = FGameplayTag::RequestGameplayTag(QuestID, false);
+	if (QuestTag.IsValid())
+	{
+		PlayerState->MarkQuestComplete(QuestTag);
+	}
+	else
+	{
+		UE_LOG(LogShadowGods, Warning, TEXT("Quest '%s' completed but it is not a registered gameplay tag - add it to Config/DefaultGameplayTags.ini."), *QuestID.ToString());
+	}
+
+	ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::Quest, TEXT("Quest complete"), Quest->DisplayName.ToString());
+
+	if (!Quest->CompletionWorldEventID.IsNone())
+	{
+		const FGameplayTag EventTag = FGameplayTag::RequestGameplayTag(Quest->CompletionWorldEventID, false);
+		if (AShadowGodsGameState* GameState = World->GetGameState<AShadowGodsGameState>(); GameState && EventTag.IsValid())
+		{
+			GameState->SetWorldStateTag(EventTag, true);
+		}
+	}
+
+	UShadowGodsProgressionSubsystem* Progression = World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UShadowGodsProgressionSubsystem>() : nullptr;
+	AShadowGodsCharacterBase* Pawn = PlayerState->GetPawn<AShadowGodsCharacterBase>();
+
+	if (Quest->RewardCurrency > 0)
+	{
+		PlayerState->Currency += Quest->RewardCurrency;
+		ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::Reward, TEXT("Reward"), FString::Printf(TEXT("+%d gold"), Quest->RewardCurrency));
+	}
+	if (Quest->RewardTalentPoints > 0)
+	{
+		PlayerState->TalentPoints += Quest->RewardTalentPoints;
+		ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::Reward, TEXT("Reward"), FString::Printf(TEXT("+%d talent point(s) - press T"), Quest->RewardTalentPoints));
+	}
+	if (!Quest->RewardItemID.IsNone() && Quest->RewardItemCount > 0 && PlayerState->InventoryComponent)
+	{
+		PlayerState->InventoryComponent->AddItem(Quest->RewardItemID, Quest->RewardItemCount);
+		ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::Reward, TEXT("Reward"), FString::Printf(TEXT("+%d %s"), Quest->RewardItemCount, *Quest->RewardItemID.ToString()));
+	}
+	if (Progression)
+	{
+		if (!Quest->RewardTalentID.IsNone() && Pawn && Progression->GrantTalentFree(PlayerState, Pawn, Quest->RewardTalentID))
+		{
+			const FST_TalentDefinition* Talent = Progression->FindTalent(Quest->RewardTalentID);
+			ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::Reward, TEXT("Talent unlocked"), Talent ? Talent->DisplayName.ToString() : Quest->RewardTalentID.ToString());
+		}
+		if (Quest->RewardExperience > 0)
+		{
+			Progression->AddExperience(PlayerState, Quest->RewardExperience);
+		}
+	}
+
+	if (Quest->bEndsVerticalSlice && !PlayerState->bCompletedVerticalSlice)
+	{
+		PlayerState->bCompletedVerticalSlice = true;
+		PlayerState->CompletionTimeSeconds = World->GetTimeSeconds() - PlayerState->CharacterCreatedAtSeconds;
+		ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::Quest, TEXT("Vertical slice complete"),
+			TEXT("You have earned an audience with King Eric. The path of the Shadow God is open to you."));
+		UE_LOG(LogShadowGods, Display, TEXT("Player '%s' completed the vertical slice in %.0fs with %d death(s)."),
+			*PlayerState->GetPlayerName(), PlayerState->CompletionTimeSeconds, PlayerState->Deaths);
+	}
+
+	RefreshActivation(PlayerState);
+}
+
+void UShadowGodsQuestSubsystem::NotifyEnemyKilled(AShadowGodsEnemyCharacterBase* Enemy, AActor* Killer)
+{
+	UWorld* World = GetWorld();
+	AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
+	if (!Enemy || !GameState)
+	{
+		return;
+	}
+
+	const APawn* KillerPawn = Cast<APawn>(Killer);
+	for (APlayerState* BasePlayerState : GameState->PlayerArray)
+	{
+		AShadowGodsPlayerState* PlayerState = Cast<AShadowGodsPlayerState>(BasePlayerState);
+		const APawn* PlayerPawn = PlayerState ? PlayerState->GetPawn() : nullptr;
+		if (!PlayerPawn)
+		{
+			continue;
+		}
+
+		const bool bIsKiller = PlayerPawn == KillerPawn;
+		const bool bIsNearby = FVector::Dist(PlayerPawn->GetActorLocation(), Enemy->GetActorLocation()) <= ShadowGodsQuests::SharedKillCreditRadius;
+		if (!bIsKiller && !bIsNearby)
+		{
+			continue;
+		}
+
+		if (bIsKiller)
+		{
+			++PlayerState->EnemiesKilled;
+		}
+
+		// Copy: completing a quest can activate others and reallocate the log.
+		const TArray<FShadowGodsQuestProgress> Snapshot = PlayerState->QuestLog;
+		for (const FShadowGodsQuestProgress& Entry : Snapshot)
+		{
+			if (Entry.State != EShadowGodsQuestState::Active)
+			{
+				continue;
+			}
+			const FST_QuestDefinition* Quest = FindQuest(Entry.QuestID);
+			if (!Quest)
+			{
+				continue;
+			}
+
+			const bool bEncounterMatch = Quest->ObjectiveType == EShadowGodsQuestObjectiveType::KillEncounter && Quest->ObjectiveTargetID == Enemy->EncounterID;
+			const bool bTypeMatch = Quest->ObjectiveType == EShadowGodsQuestObjectiveType::KillEnemyType && Quest->ObjectiveTargetID == Enemy->EnemyID;
+			if (bEncounterMatch || bTypeMatch)
+			{
+				AddProgress(PlayerState, Entry.QuestID, 1);
+			}
+		}
+	}
+}
+
+void UShadowGodsQuestSubsystem::NotifyTalkedTo(AShadowGodsPlayerState* PlayerState, FName NpcID, const FString& NpcName, TArray<FString>& OutLines)
+{
+	if (!PlayerState || NpcID.IsNone())
+	{
+		return;
+	}
+
+	bool bCompletedAny = false;
+	const TArray<FShadowGodsQuestProgress> Snapshot = PlayerState->QuestLog;
+	for (const FShadowGodsQuestProgress& Entry : Snapshot)
+	{
+		const FST_QuestDefinition* Quest = FindQuest(Entry.QuestID);
+		if (Entry.State == EShadowGodsQuestState::Active && Quest
+			&& Quest->ObjectiveType == EShadowGodsQuestObjectiveType::TalkToNpc && Quest->ObjectiveTargetID == NpcID)
+		{
+			if (!Quest->CompletionText.IsEmpty())
+			{
+				OutLines.Add(Quest->CompletionText.ToString());
+			}
+			CompleteQuest(PlayerState, Entry.QuestID);
+			bCompletedAny = true;
+		}
+	}
+
+	if (!bCompletedAny)
+	{
+		// Nothing to hand in: point the player at whatever they should be doing.
+		if (const FShadowGodsQuestProgress* Tracked = GetTrackedQuest(PlayerState, false))
+		{
+			if (const FST_QuestDefinition* Quest = FindQuest(Tracked->QuestID))
+			{
+				OutLines.Add(FString::Printf(TEXT("Your task is not yet done. %s"), *Quest->ObjectiveText.ToString()));
+			}
+		}
+		else if (PlayerState->bCompletedVerticalSlice)
+		{
+			OutLines.Add(TEXT("The king awaits you at Corvane Keep. Go with whatever gods still listen."));
+		}
+	}
+}
+
+const FShadowGodsQuestProgress* UShadowGodsQuestSubsystem::GetTrackedQuest(const AShadowGodsPlayerState* PlayerState, bool bIncludeOptional) const
+{
+	if (!PlayerState)
+	{
+		return nullptr;
+	}
+
+	const FShadowGodsQuestProgress* FirstOptional = nullptr;
+	for (const FName& QuestID : GetQuestOrder())
+	{
+		const FShadowGodsQuestProgress* Entry = PlayerState->FindQuestProgress(QuestID);
+		const FST_QuestDefinition* Quest = FindQuest(QuestID);
+		if (!Entry || !Quest || Entry->State != EShadowGodsQuestState::Active)
+		{
+			continue;
+		}
+		if (!Quest->bOptional)
+		{
+			return Entry;
+		}
+		if (!FirstOptional)
+		{
+			FirstOptional = Entry;
+		}
+	}
+	return bIncludeOptional ? FirstOptional : nullptr;
+}
+
+bool UShadowGodsQuestSubsystem::HasCompletedRequiredQuests(const AShadowGodsPlayerState* PlayerState) const
+{
+	if (!PlayerState)
+	{
+		return false;
+	}
+
+	for (const FName& QuestID : GetQuestOrder())
+	{
+		const FST_QuestDefinition* Quest = FindQuest(QuestID);
+		if (!Quest || Quest->bOptional || !IsAvailableTo(*Quest, PlayerState))
+		{
+			continue;
+		}
+		const FShadowGodsQuestProgress* Entry = PlayerState->FindQuestProgress(QuestID);
+		if (!Entry || Entry->State != EShadowGodsQuestState::Completed)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void UShadowGodsQuestSubsystem::ForceCompleteQuest(AShadowGodsPlayerState* PlayerState, FName QuestID)
+{
+	const FShadowGodsQuestProgress* Entry = PlayerState ? PlayerState->FindQuestProgress(QuestID) : nullptr;
+	if (Entry && Entry->State == EShadowGodsQuestState::Active)
+	{
+		CompleteQuest(PlayerState, QuestID);
+	}
+}
+
+void UShadowGodsQuestSubsystem::TickLocationObjectives()
+{
+	UWorld* World = GetWorld();
+	AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
+	const UShadowGodsSliceWorldSubsystem* Slice = World ? World->GetSubsystem<UShadowGodsSliceWorldSubsystem>() : nullptr;
+	if (!GameState || !Slice)
+	{
+		return;
+	}
+
+	for (APlayerState* BasePlayerState : GameState->PlayerArray)
+	{
+		AShadowGodsPlayerState* PlayerState = Cast<AShadowGodsPlayerState>(BasePlayerState);
+		const APawn* Pawn = PlayerState ? PlayerState->GetPawn() : nullptr;
+		if (!Pawn)
+		{
+			continue;
+		}
+
+		const TArray<FShadowGodsQuestProgress> Snapshot = PlayerState->QuestLog;
+		for (const FShadowGodsQuestProgress& Entry : Snapshot)
+		{
+			const FST_QuestDefinition* Quest = FindQuest(Entry.QuestID);
+			FVector Location;
+			if (Entry.State == EShadowGodsQuestState::Active && Quest
+				&& Quest->ObjectiveType == EShadowGodsQuestObjectiveType::ReachLocation
+				&& Slice->GetPointOfInterest(Quest->ObjectiveTargetID, Location)
+				&& FVector::Dist2D(Location, Pawn->GetActorLocation()) <= ShadowGodsQuests::ReachLocationRadius)
+			{
+				CompleteQuest(PlayerState, Entry.QuestID);
+			}
+		}
+	}
+}

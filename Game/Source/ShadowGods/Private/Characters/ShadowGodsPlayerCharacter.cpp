@@ -1,17 +1,24 @@
 #include "Characters/ShadowGodsPlayerCharacter.h"
 #include "Characters/ShadowGodsInteractable.h"
+#include "Core/ShadowGodsGameMode.h"
+#include "Core/ShadowGodsPlayerController.h"
+#include "Core/ShadowGodsPlayerState.h"
 #include "Data/ShadowGodsCoreTypes.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/InputComponent.h"
 #include "AbilitySystemComponent.h"
-#include "Kismet/GameplayStatics.h"
-#include "Kismet/KismetSystemLibrary.h"
+#include "Engine/OverlapResult.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Net/UnrealNetwork.h"
 
 AShadowGodsPlayerCharacter::AShadowGodsPlayerCharacter()
 {
+	Team = EShadowGodsTeam::Players;
 	bUseControllerRotationYaw = false;
+	BodyColor = FLinearColor(0.2f, 0.35f, 0.7f);
 
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
@@ -21,12 +28,19 @@ AShadowGodsPlayerCharacter::AShadowGodsPlayerCharacter()
 
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
-	CameraBoom->TargetArmLength = 400.f;
+	CameraBoom->TargetArmLength = 450.f;
+	CameraBoom->SocketOffset = FVector(0.f, 0.f, 120.f);
 	CameraBoom->bUsePawnControlRotation = true;
 
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
+}
+
+void AShadowGodsPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AShadowGodsPlayerCharacter, LockOnTarget);
 }
 
 void AShadowGodsPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -55,11 +69,64 @@ void AShadowGodsPlayerCharacter::SetupPlayerInputComponent(UInputComponent* Play
 	PlayerInputComponent->BindAction("Ability3", IE_Released, this, &AShadowGodsPlayerCharacter::OnAbility3Released);
 	PlayerInputComponent->BindAction("Ability4", IE_Pressed, this, &AShadowGodsPlayerCharacter::OnAbility4Pressed);
 	PlayerInputComponent->BindAction("Ability4", IE_Released, this, &AShadowGodsPlayerCharacter::OnAbility4Released);
+	PlayerInputComponent->BindAction("UseItem", IE_Pressed, this, &AShadowGodsPlayerCharacter::OnUseItemPressed);
 
 	PlayerInputComponent->BindAction("Interact", IE_Pressed, this, &AShadowGodsPlayerCharacter::AttemptInteract);
-	PlayerInputComponent->BindAction("LockOn", IE_Pressed, this, &AShadowGodsPlayerCharacter::OnLockOnRequested);
+	PlayerInputComponent->BindAction("LockOn", IE_Pressed, this, &AShadowGodsPlayerCharacter::ToggleLockOn);
 	PlayerInputComponent->BindAction("OpenInventory", IE_Pressed, this, &AShadowGodsPlayerCharacter::OnInventoryToggleRequested);
-	PlayerInputComponent->BindAction("OpenTalentTree", IE_Pressed, this, &AShadowGodsPlayerCharacter::OnTalentTreeToggleRequested);
+	PlayerInputComponent->BindAction("OpenTalentTree", IE_Pressed, this, &AShadowGodsPlayerCharacter::OnTalentTreePressed);
+}
+
+void AShadowGodsPlayerCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (!bClassColorApplied)
+	{
+		ApplyClassColor();
+	}
+
+	// Locked on: face the target (the camera looks at it) and strafe instead of turning to run.
+	// Driven by the replicated LockOnTarget, so server and owning client agree on rotation.
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		const bool bLocked = LockOnTarget != nullptr;
+		Movement->bOrientRotationToMovement = !bLocked;
+		Movement->bUseControllerDesiredRotation = bLocked;
+	}
+
+	if (IsLocallyControlled())
+	{
+		TickLockOn(DeltaSeconds);
+	}
+}
+
+void AShadowGodsPlayerCharacter::ApplyClassColor()
+{
+	const AShadowGodsPlayerState* ShadowGodsPlayerState = GetPlayerState<AShadowGodsPlayerState>();
+	if (!ShadowGodsPlayerState || ShadowGodsPlayerState->ClassID.IsNone())
+	{
+		return;
+	}
+
+	bClassColorApplied = true;
+	const FName ClassID = ShadowGodsPlayerState->ClassID;
+	if (ClassID == TEXT("Class_Cleric"))
+	{
+		SetBodyColor(FLinearColor(0.9f, 0.85f, 0.7f));
+	}
+	else if (ClassID == TEXT("Class_Sorcerer"))
+	{
+		SetBodyColor(FLinearColor(0.25f, 0.2f, 0.75f));
+	}
+	else if (ClassID == TEXT("Class_Rogue"))
+	{
+		SetBodyColor(FLinearColor(0.15f, 0.18f, 0.15f));
+	}
+	else
+	{
+		SetBodyColor(FLinearColor(0.2f, 0.35f, 0.7f));
+	}
 }
 
 void AShadowGodsPlayerCharacter::MoveForward(float Value)
@@ -90,93 +157,234 @@ void AShadowGodsPlayerCharacter::LookUpAtRate(float Rate)
 	AddControllerPitchInput(Rate * BaseLookUpRate * GetWorld()->GetDeltaSeconds());
 }
 
-void AShadowGodsPlayerCharacter::OnDodgePressed()
+void AShadowGodsPlayerCharacter::PressAbilityInput(EShadowGodsAbilityInputID InputID)
 {
-	if (AbilitySystemComponent)
+	if (AbilitySystemComponent && InputID != EShadowGodsAbilityInputID::None)
 	{
-		AbilitySystemComponent->AbilityLocalInputPressed(static_cast<int32>(EShadowGodsAbilityInputID::Dodge));
+		AbilitySystemComponent->AbilityLocalInputPressed(static_cast<int32>(InputID));
 	}
 }
 
-void AShadowGodsPlayerCharacter::OnLightAttackPressed()
+void AShadowGodsPlayerCharacter::ReleaseAbilityInput(EShadowGodsAbilityInputID InputID)
 {
-	if (AbilitySystemComponent)
+	if (AbilitySystemComponent && InputID != EShadowGodsAbilityInputID::None)
 	{
-		AbilitySystemComponent->AbilityLocalInputPressed(static_cast<int32>(EShadowGodsAbilityInputID::LightAttack));
+		AbilitySystemComponent->AbilityLocalInputReleased(static_cast<int32>(InputID));
 	}
 }
 
-void AShadowGodsPlayerCharacter::OnBlockPressed()
+bool AShadowGodsPlayerCharacter::HasAbilityForInput(EShadowGodsAbilityInputID InputID) const
 {
-	if (AbilitySystemComponent)
+	return GetAbilityClassForInput(InputID) != nullptr;
+}
+
+TSubclassOf<UGameplayAbility> AShadowGodsPlayerCharacter::GetAbilityClassForInput(EShadowGodsAbilityInputID InputID) const
+{
+	if (!AbilitySystemComponent)
 	{
-		AbilitySystemComponent->AbilityLocalInputPressed(static_cast<int32>(EShadowGodsAbilityInputID::Block));
+		return nullptr;
+	}
+	for (const FGameplayAbilitySpec& Spec : AbilitySystemComponent->GetActivatableAbilities())
+	{
+		if (Spec.InputID == static_cast<int32>(InputID) && Spec.Ability)
+		{
+			return Spec.Ability->GetClass();
+		}
+	}
+	return nullptr;
+}
+
+void AShadowGodsPlayerCharacter::OnDodgePressed() { PressAbilityInput(EShadowGodsAbilityInputID::Dodge); }
+void AShadowGodsPlayerCharacter::OnLightAttackPressed() { PressAbilityInput(EShadowGodsAbilityInputID::LightAttack); }
+void AShadowGodsPlayerCharacter::OnBlockPressed() { PressAbilityInput(EShadowGodsAbilityInputID::Block); }
+void AShadowGodsPlayerCharacter::OnBlockReleased() { ReleaseAbilityInput(EShadowGodsAbilityInputID::Block); }
+void AShadowGodsPlayerCharacter::OnAbility1Pressed() { PressAbilityInput(EShadowGodsAbilityInputID::Ability1); }
+void AShadowGodsPlayerCharacter::OnAbility1Released() { ReleaseAbilityInput(EShadowGodsAbilityInputID::Ability1); }
+void AShadowGodsPlayerCharacter::OnAbility2Pressed() { PressAbilityInput(EShadowGodsAbilityInputID::Ability2); }
+void AShadowGodsPlayerCharacter::OnAbility2Released() { ReleaseAbilityInput(EShadowGodsAbilityInputID::Ability2); }
+void AShadowGodsPlayerCharacter::OnAbility3Pressed() { PressAbilityInput(EShadowGodsAbilityInputID::Ability3); }
+void AShadowGodsPlayerCharacter::OnAbility3Released() { ReleaseAbilityInput(EShadowGodsAbilityInputID::Ability3); }
+void AShadowGodsPlayerCharacter::OnAbility4Pressed() { PressAbilityInput(EShadowGodsAbilityInputID::Ability4); }
+void AShadowGodsPlayerCharacter::OnAbility4Released() { ReleaseAbilityInput(EShadowGodsAbilityInputID::Ability4); }
+void AShadowGodsPlayerCharacter::OnUseItemPressed() { PressAbilityInput(EShadowGodsAbilityInputID::UseItem); }
+
+void AShadowGodsPlayerCharacter::OnTalentTreePressed()
+{
+	OnTalentTreeToggleRequested();
+	if (AShadowGodsPlayerController* ShadowGodsController = Cast<AShadowGodsPlayerController>(GetController()))
+	{
+		ShadowGodsController->ToggleTalentMenu();
 	}
 }
 
-void AShadowGodsPlayerCharacter::OnBlockReleased()
+AActor* AShadowGodsPlayerCharacter::GetFocusedInteractable() const
 {
-	if (AbilitySystemComponent)
+	UWorld* World = GetWorld();
+	if (!World)
 	{
-		AbilitySystemComponent->AbilityLocalInputReleased(static_cast<int32>(EShadowGodsAbilityInputID::Block));
+		return nullptr;
 	}
-}
 
-void AShadowGodsPlayerCharacter::OnAbility1Pressed() { if (AbilitySystemComponent) { AbilitySystemComponent->AbilityLocalInputPressed(static_cast<int32>(EShadowGodsAbilityInputID::Ability1)); } }
-void AShadowGodsPlayerCharacter::OnAbility1Released() { if (AbilitySystemComponent) { AbilitySystemComponent->AbilityLocalInputReleased(static_cast<int32>(EShadowGodsAbilityInputID::Ability1)); } }
-void AShadowGodsPlayerCharacter::OnAbility2Pressed() { if (AbilitySystemComponent) { AbilitySystemComponent->AbilityLocalInputPressed(static_cast<int32>(EShadowGodsAbilityInputID::Ability2)); } }
-void AShadowGodsPlayerCharacter::OnAbility2Released() { if (AbilitySystemComponent) { AbilitySystemComponent->AbilityLocalInputReleased(static_cast<int32>(EShadowGodsAbilityInputID::Ability2)); } }
-void AShadowGodsPlayerCharacter::OnAbility3Pressed() { if (AbilitySystemComponent) { AbilitySystemComponent->AbilityLocalInputPressed(static_cast<int32>(EShadowGodsAbilityInputID::Ability3)); } }
-void AShadowGodsPlayerCharacter::OnAbility3Released() { if (AbilitySystemComponent) { AbilitySystemComponent->AbilityLocalInputReleased(static_cast<int32>(EShadowGodsAbilityInputID::Ability3)); } }
-void AShadowGodsPlayerCharacter::OnAbility4Pressed() { if (AbilitySystemComponent) { AbilitySystemComponent->AbilityLocalInputPressed(static_cast<int32>(EShadowGodsAbilityInputID::Ability4)); } }
-void AShadowGodsPlayerCharacter::OnAbility4Released() { if (AbilitySystemComponent) { AbilitySystemComponent->AbilityLocalInputReleased(static_cast<int32>(EShadowGodsAbilityInputID::Ability4)); } }
+	// Nearest interactable around the character, preferring what it (or the camera) faces. A
+	// camera line-trace was used before, but the camera sits behind the character, so a short
+	// trace from it could never reach anything in front.
+	TArray<FOverlapResult> Overlaps;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ShadowGodsInteract), false, this);
+	FCollisionObjectQueryParams ObjectParams(FCollisionObjectQueryParams::AllObjects);
+	World->OverlapMultiByObjectType(Overlaps, GetActorLocation(), FQuat::Identity, ObjectParams, FCollisionShape::MakeSphere(InteractRange), Params);
+
+	FVector Facing = GetActorForwardVector();
+	if (Controller)
+	{
+		Facing = FRotator(0.f, Controller->GetControlRotation().Yaw, 0.f).Vector();
+	}
+
+	AActor* Best = nullptr;
+	float BestScore = TNumericLimits<float>::Max();
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		AActor* Candidate = Overlap.GetActor();
+		if (!Candidate || !Candidate->Implements<UShadowGodsInteractable>())
+		{
+			continue;
+		}
+		const FVector ToCandidate = Candidate->GetActorLocation() - GetActorLocation();
+		const float Dot = FVector::DotProduct(Facing.GetSafeNormal2D(), ToCandidate.GetSafeNormal2D());
+		const float Score = ToCandidate.Size2D() * (1.5f - 0.5f * Dot);
+		if (Score < BestScore)
+		{
+			BestScore = Score;
+			Best = Candidate;
+		}
+	}
+	return Best;
+}
 
 void AShadowGodsPlayerCharacter::AttemptInteract()
 {
-	if (!FollowCamera)
+	TriggerInteract();
+}
+
+void AShadowGodsPlayerCharacter::TriggerInteract()
+{
+	if (IsDead())
 	{
 		return;
 	}
 
-	const FVector Start = FollowCamera->GetComponentLocation();
-	const FVector End = Start + FollowCamera->GetForwardVector() * InteractTraceDistance;
-
-	FHitResult Hit;
-	TArray<AActor*> ActorsToIgnore;
-	ActorsToIgnore.Add(this);
-
-	const bool bHit = UKismetSystemLibrary::LineTraceSingle(
-		this, Start, End, UEngineTypes::ConvertToTraceType(ECC_Visibility),
-		false, ActorsToIgnore, EDrawDebugTrace::None, Hit, true);
-
-	if (bHit && Hit.GetActor() && Hit.GetActor()->Implements<UShadowGodsInteractable>())
+	AActor* Target = GetFocusedInteractable();
+	if (!Target)
 	{
-		if (HasAuthority())
-		{
-			IShadowGodsInteractable::Execute_OnInteract(Hit.GetActor(), this);
-		}
-		else
-		{
-			ServerInteract(Hit.GetActor());
-		}
+		return;
+	}
+
+	if (HasAuthority())
+	{
+		IShadowGodsInteractable::Execute_OnInteract(Target, this);
+	}
+	else
+	{
+		ServerInteract(Target);
 	}
 }
 
 void AShadowGodsPlayerCharacter::ServerInteract_Implementation(AActor* Target)
 {
-	if (!Target || !Target->Implements<UShadowGodsInteractable>())
+	if (!Target || !Target->Implements<UShadowGodsInteractable>() || IsDead())
 	{
 		return;
 	}
 
-	// The client traced from its camera, which sits CameraBoom->TargetArmLength behind the pawn,
-	// so allow that plus the trace distance (and a small slack for latency) measured from the pawn.
-	const float ArmLength = CameraBoom ? CameraBoom->TargetArmLength : 0.f;
-	const float MaxDistance = InteractTraceDistance + ArmLength + 100.f;
-	if (FVector::DistSquared(GetActorLocation(), Target->GetActorLocation()) > FMath::Square(MaxDistance))
+	// Allow a little slack over the client's own range check for latency.
+	if (FVector::Dist(GetActorLocation(), Target->GetActorLocation()) > InteractRange + 150.f)
 	{
 		return;
 	}
 
 	IShadowGodsInteractable::Execute_OnInteract(Target, this);
+}
+
+void AShadowGodsPlayerCharacter::ToggleLockOn()
+{
+	OnLockOnRequested();
+
+	if (LockOnTarget)
+	{
+		LockOnTarget = nullptr;
+		ServerSetLockOnTarget(nullptr);
+		return;
+	}
+
+	// Best hostile in front of the camera, within range.
+	const FVector Facing = Controller ? FRotator(0.f, Controller->GetControlRotation().Yaw, 0.f).Vector() : GetActorForwardVector();
+	AActor* Best = nullptr;
+	float BestScore = TNumericLimits<float>::Max();
+	for (TActorIterator<AShadowGodsCharacterBase> It(GetWorld()); It; ++It)
+	{
+		AShadowGodsCharacterBase* Candidate = *It;
+		if (!IsHostileTo(Candidate))
+		{
+			continue;
+		}
+		const FVector ToCandidate = Candidate->GetActorLocation() - GetActorLocation();
+		const float Distance = ToCandidate.Size();
+		const float Dot = FVector::DotProduct(Facing, ToCandidate.GetSafeNormal2D());
+		if (Distance > LockOnRange || Dot < 0.f)
+		{
+			continue;
+		}
+		const float Score = Distance * (2.f - Dot);
+		if (Score < BestScore)
+		{
+			BestScore = Score;
+			Best = Candidate;
+		}
+	}
+
+	LockOnTarget = Best;
+	ServerSetLockOnTarget(Best);
+}
+
+void AShadowGodsPlayerCharacter::ServerSetLockOnTarget_Implementation(AActor* NewTarget)
+{
+	LockOnTarget = (NewTarget && IsHostileTo(NewTarget)) ? NewTarget : nullptr;
+}
+
+void AShadowGodsPlayerCharacter::TickLockOn(float DeltaSeconds)
+{
+	const AShadowGodsCharacterBase* Target = Cast<AShadowGodsCharacterBase>(LockOnTarget);
+	if (!LockOnTarget)
+	{
+		return;
+	}
+
+	if (!Target || Target->IsDead() || FVector::Dist(Target->GetActorLocation(), GetActorLocation()) > LockOnRange * 1.3f)
+	{
+		LockOnTarget = nullptr;
+		ServerSetLockOnTarget(nullptr);
+		return;
+	}
+
+	// Souls-style lock-on: the camera swings to keep the target framed.
+	if (Controller)
+	{
+		const FRotator Current = Controller->GetControlRotation();
+		const FRotator Desired = (Target->GetActorLocation() - GetActorLocation()).Rotation();
+		const FRotator Blended = FMath::RInterpTo(Current, FRotator(-15.f, Desired.Yaw, 0.f), DeltaSeconds, 8.f);
+		Controller->SetControlRotation(Blended);
+	}
+}
+
+void AShadowGodsPlayerCharacter::HandleDeath(AActor* Killer)
+{
+	Super::HandleDeath(Killer);
+
+	LockOnTarget = nullptr;
+	if (HasAuthority())
+	{
+		if (AShadowGodsGameMode* GameMode = GetWorld()->GetAuthGameMode<AShadowGodsGameMode>())
+		{
+			GameMode->HandlePlayerDied(this, Killer);
+		}
+	}
 }

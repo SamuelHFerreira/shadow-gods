@@ -9,6 +9,10 @@ namespace ShadowGodsGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Blocking, "State.Blocking", "Applied while a guard-stance ability is held.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Dodging, "State.Dodging", "Applied for the duration of a dodge roll.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Casting, "State.Casting", "Applied while a channelled/cast-time ability is active.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Attacking_Windup, "State.Attacking.Windup", "Applied during an attack's telegraphed wind-up, before the hit lands - the window in which a player can react.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Stealth, "State.Stealth", "Applied while a character is hidden from AI perception (e.g. Shadow Step).");
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Interruptible, "Ability.Interruptible", "Asset tag on abilities that a stagger cancels (attacks, casts, heals).");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Combat_AggroState_Idle, "Combat.AggroState.Idle", "AI has not noticed any target.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Combat_AggroState_Suspicious, "Combat.AggroState.Suspicious", "AI has partially perceived a target.");
@@ -19,6 +23,7 @@ namespace ShadowGodsGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage_Base, "Data.Damage.Base", "Set-by-Caller: base health damage passed from an ability to ExecCalc_Damage.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage_PoiseBase, "Data.Damage.PoiseBase", "Set-by-Caller: base poise damage passed from an ability to ExecCalc_Damage.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Heal_Base, "Data.Heal.Base", "Set-by-Caller: heal amount passed from GA_TargetedHeal to its heal GameplayEffect.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage_Multiplier, "Data.Damage.Multiplier", "Set-by-Caller: final damage multiplier (difficulty scaling), defaults to 1.");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(World_Eric_Cursed, "World.Eric.Cursed", "Set once the player learns King Eric carries a hidden curse from the last war against the gods.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(World_Eclipse_Approaching, "World.Eclipse.Approaching", "Set once the main-story eclipse countdown has been triggered.");

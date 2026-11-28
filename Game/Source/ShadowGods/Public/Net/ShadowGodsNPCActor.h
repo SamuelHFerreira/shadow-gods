@@ -5,11 +5,28 @@
 #include "Characters/ShadowGodsInteractable.h"
 #include "ShadowGodsNPCActor.generated.h"
 
+class UCapsuleComponent;
+class UStaticMeshComponent;
+class UShadowGodsVendorComponent;
+
+UENUM(BlueprintType)
+enum class EShadowGodsNpcRole : uint8
+{
+	/** Talks (quest hand-ins, LLM dialogue). */
+	Storyteller,
+	/** Talks and opens its UShadowGodsVendorComponent's shop. */
+	Vendor,
+	/** A checkpoint: resting refills health and potions and sets the respawn point. */
+	Shrine
+};
+
 /**
- * An LLM-driven NPC placed (or spawned at runtime) in the world. Interacting with it round-trips
- * through UShadowGodsNpcDialogueProvider to the Node.js Control Plane and back - see
- * GDD/data-dictionary.md for the seeded authored NPC "npc_eric_herald" this is meant to work with
- * out of the box.
+ * An interactable NPC placed (or spawned at runtime) in the world. Interacting with it:
+ *  1. advances any TalkToNpc quest objective targeting QuestNpcID (authored lines, always offline-safe),
+ *  2. opens the shop (Vendor) or rests the player (Shrine),
+ *  3. if NpcControlPlaneId is set and a dialogue provider exists (server builds with the Control
+ *     Plane client), round-trips through UShadowGodsNpcDialogueProvider for an LLM-voiced line.
+ * See GDD/data-dictionary.md for the seeded authored NPC "npc_eric_herald".
  */
 UCLASS()
 class SHADOWGODS_API AShadowGodsNPCActor : public AActor, public IShadowGodsInteractable
@@ -19,6 +36,8 @@ class SHADOWGODS_API AShadowGodsNPCActor : public AActor, public IShadowGodsInte
 public:
 	AShadowGodsNPCActor();
 
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 	/**
 	 * For an authored NPC, must match an id already seeded in the Control Plane's npcs table
 	 * (e.g. "npc_eric_herald"). Left empty on a dynamically-spawned NPC until BeginPlay's
@@ -27,11 +46,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|NPC")
 	FString NpcControlPlaneId;
 
+	/** Matched by DT_Quests.csv TalkToNpc objectives (ObjectiveTargetID). */
+	UPROPERTY(EditAnywhere, Replicated, BlueprintReadOnly, Category = "ShadowGods|NPC")
+	FName QuestNpcID;
+
+	UPROPERTY(EditAnywhere, Replicated, BlueprintReadOnly, Category = "ShadowGods|NPC")
+	EShadowGodsNpcRole NpcRole = EShadowGodsNpcRole::Storyteller;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|NPC")
 	bool bIsDynamicallySpawned = false;
 
-	/** Only used at BeginPlay if bIsDynamicallySpawned and NpcControlPlaneId is still empty. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|NPC")
+	/** Shown on the HUD; also the display name used when registering a dynamic NPC. */
+	UPROPERTY(EditAnywhere, Replicated, BlueprintReadOnly, Category = "ShadowGods|NPC")
 	FString DisplayName;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|NPC")
@@ -40,19 +66,48 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|NPC")
 	TArray<FString> LoreTags;
 
-	virtual void OnInteract_Implementation(APawn* Interactor) override;
+	/** Spoken (in rotation) when there is no quest line and no LLM line. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|NPC")
+	TArray<FString> FallbackLines;
 
-	/** Hook for a speech-bubble/subtitle widget once one exists - see GDD non-goals (no UI this phase). */
+	/** Shrines: the point of interest the player respawns at after resting here. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|NPC")
+	FName RespawnPointID;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|NPC")
+	FLinearColor BodyColor = FLinearColor(0.8f, 0.7f, 0.3f);
+
+	UShadowGodsVendorComponent* GetVendor() const { return Vendor; }
+
+	virtual void OnInteract_Implementation(APawn* Interactor) override;
+	virtual FText GetInteractPrompt_Implementation() const override;
+
+	/** Hook for a speech-bubble/subtitle widget. The HUD message feed already shows the line. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "ShadowGods|NPC")
 	void OnDialogueLineReceived(const FString& Line);
 
 protected:
 	virtual void BeginPlay() override;
 
+	UPROPERTY(VisibleAnywhere, Category = "ShadowGods|NPC")
+	TObjectPtr<UCapsuleComponent> Collision;
+
+	UPROPERTY(VisibleAnywhere, Category = "ShadowGods|NPC")
+	TObjectPtr<UStaticMeshComponent> BodyMesh;
+
+	UPROPERTY(VisibleAnywhere, Category = "ShadowGods|NPC")
+	TObjectPtr<UStaticMeshComponent> HeadMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ShadowGods|NPC")
+	TObjectPtr<UShadowGodsVendorComponent> Vendor;
+
 private:
 	void HandleDialogueLine(const FString& Line);
+	void RequestLlmLine(APawn* Interactor);
 
 	/** Dialogue is produced on the server (Control Plane round-trip); this delivers it to every client. */
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastDialogueLine(const FString& Line);
+
+	int32 NextFallbackLine = 0;
 };

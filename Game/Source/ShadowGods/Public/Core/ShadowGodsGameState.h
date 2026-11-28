@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameplayTagContainer.h"
+#include "Core/ShadowGodsDifficulty.h"
 #include "ShadowGodsGameState.generated.h"
 
 /**
@@ -21,6 +22,13 @@ public:
 
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|World")
 	float EclipseTimerSeconds = 0.f;
+
+	/** Chosen once per session by AShadowGodsGameMode (URL option, command line or start menu). */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|World")
+	EShadowGodsDifficulty Difficulty = EShadowGodsDifficulty::Normal;
+
+	UFUNCTION(BlueprintPure, Category = "ShadowGods|World")
+	FShadowGodsDifficultySettings GetDifficultySettings() const { return ShadowGodsDifficulty::GetSettings(Difficulty); }
 
 	/** Server-only; no-ops on clients. */
 	UFUNCTION(BlueprintCallable, Category = "ShadowGods|World")

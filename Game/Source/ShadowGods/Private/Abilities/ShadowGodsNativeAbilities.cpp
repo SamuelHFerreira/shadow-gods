@@ -1,0 +1,314 @@
+#include "Abilities/ShadowGodsNativeAbilities.h"
+#include "Abilities/ShadowGodsNativeEffects.h"
+#include "Abilities/ShadowGodsCoreAttributeSet.h"
+#include "Core/ShadowGodsGameState.h"
+#include "Core/ShadowGodsPlayerState.h"
+#include "Items/ShadowGodsInventoryComponent.h"
+#include "ShadowGodsGameplayTags.h"
+#include "AbilitySystemComponent.h"
+#include "Abilities/Tasks/AbilityTask_WaitDelay.h"
+#include "GameFramework/Pawn.h"
+#include "Engine/World.h"
+
+// --- Warrior ---------------------------------------------------------------------------------
+
+UGA_War_HeavySlash::UGA_War_HeavySlash()
+{
+	InputID = EShadowGodsAbilityInputID::LightAttack;
+	DamageBase = 20.f;
+	PoiseDamageBase = 22.f;
+	WindupSeconds = 0.32f;
+	RecoverySeconds = 0.38f;
+	StaminaCost = 16.f;
+}
+
+UGA_War_ShieldBlock::UGA_War_ShieldBlock()
+{
+	InputID = EShadowGodsAbilityInputID::Block;
+}
+
+UGA_War_ShieldBash::UGA_War_ShieldBash()
+{
+	InputID = EShadowGodsAbilityInputID::Ability1;
+	DamageBase = 6.f;
+	PoiseDamageBase = 55.f;
+	WindupSeconds = 0.25f;
+	RecoverySeconds = 0.5f;
+	StaminaCost = 22.f;
+	CooldownSeconds = 5.f;
+}
+
+UGA_War_AuraOfFire::UGA_War_AuraOfFire()
+{
+	InputID = EShadowGodsAbilityInputID::Ability2;
+	AuraEffectClass = UGE_Aura_Fire::StaticClass();
+	DurationSeconds = 8.f;
+	StaminaCost = 10.f;
+	CooldownSeconds = 20.f;
+}
+
+UGA_War_BeastformShift::UGA_War_BeastformShift()
+{
+	InputID = EShadowGodsAbilityInputID::Ability3;
+	BeastformEffectClass = UGE_Beastform_Buff::StaticClass();
+	BeastformDurationSeconds = 12.f;
+	CooldownSeconds = 40.f;
+}
+
+// --- Cleric ----------------------------------------------------------------------------------
+
+UGA_Cle_SmiteEcho::UGA_Cle_SmiteEcho()
+{
+	InputID = EShadowGodsAbilityInputID::LightAttack;
+	DamageBase = 17.f;
+	PoiseDamageBase = 18.f;
+	WindupSeconds = 0.34f;
+	RecoverySeconds = 0.4f;
+	StaminaCost = 15.f;
+}
+
+UGA_Cle_LayOnHands::UGA_Cle_LayOnHands()
+{
+	InputID = EShadowGodsAbilityInputID::Ability1;
+	HealAmount = 40.f;
+	ManaCost = 20.f;
+	CooldownSeconds = 6.f;
+	CastSeconds = 0.6f;
+}
+
+UGA_Cle_AuraOfWater::UGA_Cle_AuraOfWater()
+{
+	InputID = EShadowGodsAbilityInputID::Ability2;
+	AuraEffectClass = UGE_Aura_Water::StaticClass();
+	DurationSeconds = 10.f;
+	ManaCost = 25.f;
+	CooldownSeconds = 25.f;
+}
+
+UGA_Cle_Wings::UGA_Cle_Wings()
+{
+	InputID = EShadowGodsAbilityInputID::Ability3;
+	FlightDurationSeconds = 8.f;
+	ManaCost = 30.f;
+	CooldownSeconds = 30.f;
+}
+
+UGA_Cle_DivineIntervention::UGA_Cle_DivineIntervention()
+{
+	InputID = EShadowGodsAbilityInputID::Ability4;
+	WardDurationSeconds = 3.f;
+	ManaCost = 30.f;
+	CooldownSeconds = 30.f;
+}
+
+// --- Sorcerer / Rogue ------------------------------------------------------------------------
+
+UGA_Sor_ArcaneBolt::UGA_Sor_ArcaneBolt()
+{
+	InputID = EShadowGodsAbilityInputID::LightAttack;
+	DamageBase = 18.f;
+	PoiseDamageBase = 10.f;
+	CastSeconds = 0.45f;
+	RecoverySeconds = 0.3f;
+	StaminaCost = 12.f;
+	Range = 2200.f;
+	bReaimOnRelease = true;
+}
+
+UGA_Rog_TwinFang::UGA_Rog_TwinFang()
+{
+	InputID = EShadowGodsAbilityInputID::LightAttack;
+	DamageBase = 12.f;
+	PoiseDamageBase = 8.f;
+	WindupSeconds = 0.18f;
+	RecoverySeconds = 0.22f;
+	StaminaCost = 10.f;
+}
+
+UGA_Rog_ShadowStep::UGA_Rog_ShadowStep()
+{
+	InputID = EShadowGodsAbilityInputID::Ability1;
+	TeleportDistance = 400.f;
+	StaminaCost = 20.f;
+	CooldownSeconds = 4.f;
+}
+
+// --- Enemies ---------------------------------------------------------------------------------
+// Enemy strikes lock their direction at wind-up start (bTrackTargetDuringWindup = false), so a
+// player who reads the telegraph can dodge through or step out of the swing.
+
+UGA_Enemy_WightSlam::UGA_Enemy_WightSlam()
+{
+	DamageBase = 18.f;
+	PoiseDamageBase = 35.f;
+	Range = 110.f;
+	Radius = 110.f;
+	WindupSeconds = 0.9f;
+	RecoverySeconds = 1.1f;
+	StaminaCost = 0.f;
+	AutoTargetDistance = 600.f;
+	bTrackTargetDuringWindup = false;
+	AIMinRange = 0.f;
+	AIMaxRange = 200.f;
+}
+
+UGA_Enemy_BeastkinClaw::UGA_Enemy_BeastkinClaw()
+{
+	DamageBase = 13.f;
+	PoiseDamageBase = 18.f;
+	WindupSeconds = 0.55f;
+	RecoverySeconds = 0.65f;
+	StaminaCost = 0.f;
+	AutoTargetDistance = 600.f;
+	bTrackTargetDuringWindup = false;
+	AIMinRange = 0.f;
+	AIMaxRange = 190.f;
+	AIWeight = 3.f;
+}
+
+UGA_Enemy_BeastkinPounce::UGA_Enemy_BeastkinPounce()
+{
+	DamageBase = 22.f;
+	PoiseDamageBase = 40.f;
+	Range = 110.f;
+	LungeDistance = 300.f;
+	WindupSeconds = 0.75f;
+	RecoverySeconds = 1.1f;
+	CooldownSeconds = 6.f;
+	StaminaCost = 0.f;
+	AutoTargetDistance = 800.f;
+	bTrackTargetDuringWindup = false;
+	AIMinRange = 280.f;
+	AIMaxRange = 600.f;
+}
+
+UGA_Enemy_ForbiddenBolt::UGA_Enemy_ForbiddenBolt()
+{
+	DamageBase = 16.f;
+	PoiseDamageBase = 15.f;
+	CastSeconds = 1.1f;
+	RecoverySeconds = 0.8f;
+	CooldownSeconds = 1.f;
+	StaminaCost = 0.f;
+	Range = 2200.f;
+	bReaimOnRelease = false;
+	AIMinRange = 250.f;
+	AIMaxRange = 1800.f;
+}
+
+UGA_Enemy_CultistShove::UGA_Enemy_CultistShove()
+{
+	DamageBase = 6.f;
+	PoiseDamageBase = 25.f;
+	WindupSeconds = 0.5f;
+	RecoverySeconds = 0.6f;
+	CooldownSeconds = 3.f;
+	StaminaCost = 0.f;
+	AutoTargetDistance = 400.f;
+	bTrackTargetDuringWindup = false;
+	AIMinRange = 0.f;
+	AIMaxRange = 170.f;
+}
+
+UGA_Enemy_WardenCleave::UGA_Enemy_WardenCleave()
+{
+	DamageBase = 26.f;
+	PoiseDamageBase = 45.f;
+	Range = 120.f;
+	Radius = 160.f;
+	MaxTargets = 3;
+	WindupSeconds = 1.05f;
+	RecoverySeconds = 1.1f;
+	StaminaCost = 0.f;
+	AutoTargetDistance = 700.f;
+	bTrackTargetDuringWindup = false;
+	AIMinRange = 0.f;
+	AIMaxRange = 230.f;
+	AIWeight = 2.f;
+}
+
+UGA_Enemy_WardenThrust::UGA_Enemy_WardenThrust()
+{
+	DamageBase = 18.f;
+	PoiseDamageBase = 25.f;
+	Range = 130.f;
+	Radius = 70.f;
+	LungeDistance = 150.f;
+	WindupSeconds = 0.65f;
+	RecoverySeconds = 0.8f;
+	CooldownSeconds = 3.5f;
+	StaminaCost = 0.f;
+	AutoTargetDistance = 700.f;
+	bTrackTargetDuringWindup = false;
+	AIMinRange = 150.f;
+	AIMaxRange = 380.f;
+}
+
+// --- Shared ----------------------------------------------------------------------------------
+
+const FName UGA_DrinkPotion::PotionItemID(TEXT("Item_HealingPotion"));
+
+UGA_DrinkPotion::UGA_DrinkPotion()
+{
+	InputID = EShadowGodsAbilityInputID::UseItem;
+	SetAssetTags(FGameplayTagContainer(ShadowGodsGameplayTags::Ability_Interruptible));
+	ActivationOwnedTags.AddTag(ShadowGodsGameplayTags::State_Casting);
+	ActivationBlockedTags.AddTag(ShadowGodsGameplayTags::State_Attacking);
+	ActivationBlockedTags.AddTag(ShadowGodsGameplayTags::State_Casting);
+	ActivationBlockedTags.AddTag(ShadowGodsGameplayTags::State_Dodging);
+}
+
+static UShadowGodsInventoryComponent* GetAvatarInventory(const FGameplayAbilityActorInfo* ActorInfo)
+{
+	const APawn* Pawn = ActorInfo ? Cast<APawn>(ActorInfo->AvatarActor.Get()) : nullptr;
+	const AShadowGodsPlayerState* PlayerState = Pawn ? Pawn->GetPlayerState<AShadowGodsPlayerState>() : nullptr;
+	return PlayerState ? PlayerState->InventoryComponent.Get() : nullptr;
+}
+
+bool UGA_DrinkPotion::CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags) const
+{
+	const UShadowGodsInventoryComponent* Inventory = GetAvatarInventory(ActorInfo);
+	return Inventory && Inventory->HasItem(PotionItemID) && Super::CheckCost(Handle, ActorInfo, OptionalRelevantTags);
+}
+
+void UGA_DrinkPotion::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
+{
+	if (!CommitAbility(Handle, ActorInfo, ActivationInfo))
+	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	if (UAbilityTask_WaitDelay* Drink = UAbilityTask_WaitDelay::WaitDelay(this, PotionDrinkSeconds))
+	{
+		Drink->OnFinish.AddDynamic(this, &UGA_DrinkPotion::OnDrinkFinished);
+		Drink->ReadyForActivation();
+	}
+	else
+	{
+		OnDrinkFinished();
+	}
+}
+
+void UGA_DrinkPotion::OnDrinkFinished()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+	UShadowGodsInventoryComponent* Inventory = GetAvatarInventory(CurrentActorInfo);
+	if (ASC && Inventory && ASC->IsOwnerActorAuthoritative() && Inventory->RemoveItem(PotionItemID, 1))
+	{
+		const UWorld* World = GetWorld();
+		const AShadowGodsGameState* GameState = World ? World->GetGameState<AShadowGodsGameState>() : nullptr;
+		const float HealFraction = GameState ? GameState->GetDifficultySettings().PotionHealFraction : 0.4f;
+		const float MaxHealth = ASC->GetNumericAttribute(UShadowGodsCoreAttributeSet::GetMaxHealthAttribute());
+
+		const FGameplayEffectContextHandle ContextHandle = ASC->MakeEffectContext();
+		const FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(UGE_ShadowGodsHeal::StaticClass(), 1, ContextHandle);
+		if (SpecHandle.IsValid())
+		{
+			SpecHandle.Data->SetSetByCallerMagnitude(ShadowGodsGameplayTags::Data_Heal_Base, MaxHealth * HealFraction);
+			ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+		}
+	}
+
+	K2_EndAbility();
+}

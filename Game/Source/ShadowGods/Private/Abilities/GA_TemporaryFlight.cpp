@@ -32,13 +32,19 @@ void UGA_TemporaryFlight::ActivateAbility(const FGameplayAbilitySpecHandle Handl
 
 void UGA_TemporaryFlight::EndFlight()
 {
+	K2_EndAbility();
+}
+
+void UGA_TemporaryFlight::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
+{
+	// Land on every exit path, including cancels, or the character would fly forever.
 	if (ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo()))
 	{
-		if (Character->GetCharacterMovement())
+		UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
+		if (Movement && Movement->MovementMode == MOVE_Flying)
 		{
-			Character->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+			Movement->SetMovementMode(MOVE_Falling);
 		}
 	}
-
-	K2_EndAbility();
+	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }

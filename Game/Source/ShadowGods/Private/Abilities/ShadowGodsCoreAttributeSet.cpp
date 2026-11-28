@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "ShadowGodsGameplayTags.h"
+#include "Characters/ShadowGodsCharacterBase.h"
 
 UShadowGodsCoreAttributeSet::UShadowGodsCoreAttributeSet()
 {
@@ -60,26 +61,53 @@ void UShadowGodsCoreAttributeSet::PreAttributeChange(const FGameplayAttribute& A
 	{
 		NewValue = FMath::Clamp(NewValue, 0.f, GetMaxMana());
 	}
+	else if (Attribute == GetMaxHealthAttribute() || Attribute == GetMaxStaminaAttribute() || Attribute == GetMaxPoiseAttribute() || Attribute == GetMaxManaAttribute())
+	{
+		NewValue = FMath::Max(NewValue, 0.f);
+	}
 }
 
 void UShadowGodsCoreAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data)
 {
 	Super::PostGameplayEffectExecute(Data);
 
-	if (Data.EvaluatedData.Attribute == GetIncomingDamageAttribute())
+	AShadowGodsCharacterBase* TargetCharacter = Cast<AShadowGodsCharacterBase>(Data.Target.GetAvatarActor());
+
+	// Whoever caused this effect - the attacking character for damage. Used for kill credit and
+	// so enemies hit from outside their sight cone still turn to fight.
+	const FGameplayEffectContextHandle& Context = Data.EffectSpec.GetContext();
+	const UAbilitySystemComponent* SourceASC = Context.GetOriginalInstigatorAbilitySystemComponent();
+	AActor* SourceActor = SourceASC ? SourceASC->GetAvatarActor() : Context.GetEffectCauser();
+
+	if (Data.EvaluatedData.Attribute == GetHealthAttribute())
+	{
+		// Heals and periodic regen write the base value directly; PreAttributeChange only clamps
+		// the current value, so clamp here too or Health could exceed MaxHealth.
+		SetHealth(FMath::Clamp(GetHealth(), 0.f, GetMaxHealth()));
+	}
+	else if (Data.EvaluatedData.Attribute == GetIncomingDamageAttribute())
 	{
 		const float DamageDone = GetIncomingDamage();
 		SetIncomingDamage(0.f);
 
-		if (DamageDone > 0.f)
+		const bool bWasAlreadyDead = Data.Target.HasMatchingGameplayTag(ShadowGodsGameplayTags::State_Dead);
+		if (DamageDone > 0.f && !bWasAlreadyDead)
 		{
 			SetHealth(FMath::Clamp(GetHealth() - DamageDone, 0.f, GetMaxHealth()));
 
+			if (TargetCharacter)
+			{
+				TargetCharacter->HandleDamageTaken(SourceActor, DamageDone);
+			}
+
 			if (GetHealth() <= 0.f)
 			{
-				// Replicated (TagOnly) so clients can react to death - death reactions/ragdoll/
-				// respawn flow are out of scope this phase, see GDD non-goals.
+				// Replicated (TagOnly) so clients can react to death.
 				Data.Target.SetLooseGameplayTagCount(ShadowGodsGameplayTags::State_Dead, 1, EGameplayTagReplicationState::TagOnly);
+				if (TargetCharacter)
+				{
+					TargetCharacter->HandleDeath(SourceActor);
+				}
 			}
 		}
 	}
@@ -88,29 +116,41 @@ void UShadowGodsCoreAttributeSet::PostGameplayEffectExecute(const FGameplayEffec
 		const float PoiseDamageDone = GetIncomingPoiseDamage();
 		SetIncomingPoiseDamage(0.f);
 
-		if (PoiseDamageDone > 0.f)
+		if (PoiseDamageDone > 0.f && !Data.Target.HasMatchingGameplayTag(ShadowGodsGameplayTags::State_Dead))
 		{
+			UAbilitySystemComponent& TargetASC = Data.Target;
+			if (TargetCharacter && TargetASC.GetWorld())
+			{
+				TargetCharacter->LastPoiseDamageTime = TargetASC.GetWorld()->GetTimeSeconds();
+			}
+
 			const float NewPoise = GetPoise() - PoiseDamageDone;
 			SetPoise(FMath::Max(NewPoise, 0.f));
 
-			if (NewPoise <= 0.f)
+			// A character already reeling can't be re-staggered (no stun-locking).
+			if (NewPoise <= 0.f && !TargetASC.HasMatchingGameplayTag(ShadowGodsGameplayTags::State_Staggered))
 			{
-				// Stagger consumes the poise bar and refills it. Replicated so clients see the
-				// stagger hit-reaction; a Blueprint-authored GameplayCue or anim state can key off
-				// this tag once character art/animation exists (see GDD non-goals).
-				UAbilitySystemComponent& TargetASC = Data.Target;
+				// Stagger consumes the poise bar and refills it. Replicated so clients see it.
 				TargetASC.SetLooseGameplayTagCount(ShadowGodsGameplayTags::State_Staggered, 1, EGameplayTagReplicationState::TagOnly);
 				SetPoise(GetMaxPoise());
 
-				// Clear the stagger after a fixed window - without this the tag was never removed
-				// and the character stayed staggered forever.
+				if (TargetCharacter)
+				{
+					TargetCharacter->HandleStaggered();
+				}
+
+				// Clear the stagger after a fixed window.
 				if (UWorld* World = TargetASC.GetWorld())
 				{
-					constexpr float StaggerDurationSeconds = 1.0f;
+					constexpr float StaggerDurationSeconds = 1.2f;
 					FTimerHandle StaggerTimer;
-					World->GetTimerManager().SetTimer(StaggerTimer, FTimerDelegate::CreateWeakLambda(&TargetASC, [&TargetASC]()
+					TWeakObjectPtr<UAbilitySystemComponent> WeakASC(&TargetASC);
+					World->GetTimerManager().SetTimer(StaggerTimer, FTimerDelegate::CreateWeakLambda(&TargetASC, [WeakASC]()
 					{
-						TargetASC.SetLooseGameplayTagCount(ShadowGodsGameplayTags::State_Staggered, 0, EGameplayTagReplicationState::TagOnly);
+						if (UAbilitySystemComponent* ASC = WeakASC.Get())
+						{
+							ASC->SetLooseGameplayTagCount(ShadowGodsGameplayTags::State_Staggered, 0, EGameplayTagReplicationState::TagOnly);
+						}
 					}), StaggerDurationSeconds, false);
 				}
 			}

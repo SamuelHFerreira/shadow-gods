@@ -15,6 +15,16 @@ void AShadowGodsPlayerState::MarkQuestComplete(FGameplayTag QuestTag)
 	}
 }
 
+const FShadowGodsQuestProgress* AShadowGodsPlayerState::FindQuestProgress(FName QuestID) const
+{
+	return QuestLog.FindByPredicate([QuestID](const FShadowGodsQuestProgress& Entry) { return Entry.QuestID == QuestID; });
+}
+
+FShadowGodsQuestProgress* AShadowGodsPlayerState::FindQuestProgressMutable(FName QuestID)
+{
+	return QuestLog.FindByPredicate([QuestID](const FShadowGodsQuestProgress& Entry) { return Entry.QuestID == QuestID; });
+}
+
 EShadowGodsAbilityInputID AShadowGodsPlayerState::ClaimNextFreeAbilitySlot()
 {
 	static const EShadowGodsAbilityInputID Slots[4] = {
@@ -42,4 +52,13 @@ void AShadowGodsPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty
 	DOREPLIFETIME(AShadowGodsPlayerState, Currency);
 	DOREPLIFETIME(AShadowGodsPlayerState, CharacterLevel);
 	DOREPLIFETIME(AShadowGodsPlayerState, NextFreeAbilitySlotIndex);
+	DOREPLIFETIME(AShadowGodsPlayerState, Experience);
+	DOREPLIFETIME(AShadowGodsPlayerState, QuestLog);
+	DOREPLIFETIME(AShadowGodsPlayerState, bCharacterInitialized);
+	DOREPLIFETIME(AShadowGodsPlayerState, Deaths);
+	DOREPLIFETIME(AShadowGodsPlayerState, EnemiesKilled);
+	DOREPLIFETIME(AShadowGodsPlayerState, bCompletedVerticalSlice);
+	DOREPLIFETIME(AShadowGodsPlayerState, CompletionTimeSeconds);
+	DOREPLIFETIME(AShadowGodsPlayerState, CharacterCreatedAtSeconds);
+	DOREPLIFETIME(AShadowGodsPlayerState, RespawnPointID);
 }

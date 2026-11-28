@@ -1,8 +1,16 @@
 #include "AI/Enemies/ShadowGodsEnemyCharacterBase.h"
 #include "AbilitySystemComponent.h"
-#include "GameFramework/CharacterMovementComponent.h"
-#include "ShadowGodsGameplayTags.h"
+#include "Abilities/GA_ShadowGodsBase.h"
+#include "Abilities/ShadowGodsCoreAttributeSet.h"
 #include "AI/ShadowGodsAIControllerBase.h"
+#include "Core/ShadowGodsGameMode.h"
+#include "Core/ShadowGodsGameState.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Net/UnrealNetwork.h"
+#include "TimerManager.h"
+#include "ShadowGodsGameplayTags.h"
 
 AShadowGodsEnemyCharacterBase::AShadowGodsEnemyCharacterBase()
 {
@@ -11,16 +19,48 @@ AShadowGodsEnemyCharacterBase::AShadowGodsEnemyCharacterBase()
 	// Blueprints can still override AIControllerClass with a subclass that sets BehaviorTreeAsset.
 	AIControllerClass = AShadowGodsAIControllerBase::StaticClass();
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
+	Team = EShadowGodsTeam::Monsters;
+
+	// AI turns towards its focus (the player) rather than its velocity.
+	bUseControllerRotationYaw = false;
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->bOrientRotationToMovement = false;
+		Movement->bUseControllerDesiredRotation = true;
+		Movement->RotationRate = FRotator(0.f, 360.f, 0.f);
+	}
+}
+
+void AShadowGodsEnemyCharacterBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AShadowGodsEnemyCharacterBase, EnemyDisplayName);
+	DOREPLIFETIME(AShadowGodsEnemyCharacterBase, bIsBoss);
 }
 
 void AShadowGodsEnemyCharacterBase::BeginPlay()
 {
+	BaseWalkSpeed = BaseStats.WalkSpeed;
+
 	Super::BeginPlay();
+
+	HomeLocation = GetActorLocation();
 
 	if (!HasAuthority() || !AbilitySystemComponent)
 	{
 		return;
 	}
+
+	auto SetBase = [this](const FGameplayAttribute& Attribute, float Value)
+	{
+		AbilitySystemComponent->SetNumericAttributeBase(Attribute, Value);
+	};
+	SetBase(UShadowGodsCoreAttributeSet::GetMaxHealthAttribute(), BaseStats.MaxHealth);
+	SetBase(UShadowGodsCoreAttributeSet::GetMaxPoiseAttribute(), BaseStats.MaxPoise);
+	SetBase(UShadowGodsCoreAttributeSet::GetAttackPowerAttribute(), BaseStats.AttackPower);
+	SetBase(UShadowGodsCoreAttributeSet::GetDefenseAttribute(), BaseStats.Defense);
+	SetBase(UShadowGodsCoreAttributeSet::GetMaxStaminaAttribute(), 100.f);
+	SetBase(UShadowGodsCoreAttributeSet::GetMaxManaAttribute(), 0.f);
 
 	if (DefaultAttributesEffect)
 	{
@@ -28,22 +68,80 @@ void AShadowGodsEnemyCharacterBase::BeginPlay()
 		AbilitySystemComponent->BP_ApplyGameplayEffectToSelf(DefaultAttributesEffect, 1, ContextHandle);
 	}
 
-	AbilitySystemComponent->RegisterGameplayTagEvent(ShadowGodsGameplayTags::State_Dead, EGameplayTagEventType::NewOrRemoved)
-		.AddUObject(this, &AShadowGodsEnemyCharacterBase::HandleDeathTagChanged);
+	for (const TSubclassOf<UGA_ShadowGodsBase>& AbilityClass : AttackAbilities)
+	{
+		if (AbilityClass)
+		{
+			AttackAbilityHandles.Add(AbilitySystemComponent->GiveAbility(FGameplayAbilitySpec(AbilityClass, 1, INDEX_NONE, this)));
+		}
+	}
+
+	const UWorld* World = GetWorld();
+	const AShadowGodsGameState* GameState = World ? World->GetGameState<AShadowGodsGameState>() : nullptr;
+	ApplyDifficulty(GameState ? GameState->Difficulty : EShadowGodsDifficulty::Normal);
+	RestoreVitals();
 }
 
-void AShadowGodsEnemyCharacterBase::HandleDeathTagChanged(const FGameplayTag Tag, int32 NewCount)
+void AShadowGodsEnemyCharacterBase::ApplyDifficulty(EShadowGodsDifficulty Difficulty)
 {
-	if (NewCount <= 0)
+	if (!HasAuthority() || !AbilitySystemComponent || !CoreAttributes)
 	{
 		return;
 	}
 
-	// No death animation/ragdoll/loot-drop flow this phase (see GDD non-goals) - just stop the
-	// corpse from moving or being hittable so combat doesn't feel broken in the meantime.
-	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	const FShadowGodsDifficultySettings Settings = ShadowGodsDifficulty::GetSettings(Difficulty);
+	const float HealthFraction = bDifficultyApplied ? GetHealthFraction() : 1.f;
+
+	AbilitySystemComponent->SetNumericAttributeBase(UShadowGodsCoreAttributeSet::GetMaxHealthAttribute(), BaseStats.MaxHealth * Settings.EnemyHealthMultiplier);
+	AbilitySystemComponent->SetNumericAttributeBase(UShadowGodsCoreAttributeSet::GetHealthAttribute(), GetMaxHealth() * HealthFraction);
+
+	OutgoingDamageMultiplier = Settings.EnemyDamageMultiplier;
+	OutgoingPoiseDamageMultiplier = Settings.EnemyPoiseDamageMultiplier;
+	AttackWindupScale = Settings.EnemyWindupMultiplier;
+	AttackRecoveryScale = Settings.EnemyRecoveryMultiplier;
+	bDifficultyApplied = true;
+}
+
+void AShadowGodsEnemyCharacterBase::ResetEncounterState()
+{
+	if (!HasAuthority() || IsDead())
 	{
-		Movement->DisableMovement();
+		return;
 	}
-	SetActorEnableCollision(false);
+
+	if (AShadowGodsAIControllerBase* AIController = Cast<AShadowGodsAIControllerBase>(GetController()))
+	{
+		AIController->ResetAggro();
+	}
+	RestoreVitals();
+}
+
+void AShadowGodsEnemyCharacterBase::HandleDeath(AActor* Killer)
+{
+	Super::HandleDeath(Killer);
+
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	// Corpses neither block nor get hit; they lie down (see TickVisuals) and fade after a while.
+	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
+	{
+		Capsule->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	if (AShadowGodsAIControllerBase* AIController = Cast<AShadowGodsAIControllerBase>(GetController()))
+	{
+		AIController->ResetAggro();
+		AIController->StopMovement();
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		if (AShadowGodsGameMode* GameMode = World->GetAuthGameMode<AShadowGodsGameMode>())
+		{
+			GameMode->HandleEnemyKilled(this, Killer);
+		}
+		SetLifeSpan(15.f);
+	}
 }

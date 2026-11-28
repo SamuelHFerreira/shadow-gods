@@ -18,6 +18,7 @@ class SHADOWGODS_API UGA_BeastformTransform : public UGA_ShadowGodsBase
 
 public:
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
+	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 
 protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ShadowGods|Beastform")
@@ -34,6 +35,9 @@ private:
 	UFUNCTION()
 	void EndBeastform();
 
+	void RevertBeastform();
+
 	FVector OriginalScale = FVector::OneVector;
+	bool bTransformed = false;
 	FActiveGameplayEffectHandle ActiveBeastformEffectHandle;
 };

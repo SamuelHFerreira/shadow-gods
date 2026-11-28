@@ -3,6 +3,7 @@
 #include "Items/ShadowGodsInventoryComponent.h"
 #include "Core/ShadowGodsPlayerState.h"
 #include "Engine/DataTable.h"
+#include "Data/ShadowGodsDataSubsystem.h"
 #include "ShadowGods.h"
 
 UShadowGodsVendorComponent::UShadowGodsVendorComponent()
@@ -14,25 +15,44 @@ void UShadowGodsVendorComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
-	ShopTable = LoadObject<UDataTable>(nullptr, TEXT("/Game/Data/DT_Shop_Starting.DT_Shop_Starting"));
-	if (!ShopTable)
+	if (!ShopID.IsNone() && !GetShopTable())
 	{
-		UE_LOG(LogShadowGods, Warning, TEXT("UShadowGodsVendorComponent: failed to load DT_Shop_Starting from /Game/Data/ - import Game/Content/Data/DT_Shop_Starting.csv first (see Game/Docs/data-import-guide.md)."));
+		UE_LOG(LogShadowGods, Warning, TEXT("UShadowGodsVendorComponent: DT_Shop_Starting is not available - check Content/Data/DT_Shop_Starting.csv."));
 	}
+}
+
+UDataTable* UShadowGodsVendorComponent::GetShopTable() const
+{
+	const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(this);
+	return Data ? Data->GetShops() : nullptr;
+}
+
+TArray<const FST_ShopEntry*> UShadowGodsVendorComponent::GetStock() const
+{
+	TArray<const FST_ShopEntry*> Stock;
+	const UDataTable* ShopTable = GetShopTable();
+	if (!ShopTable || ShopID.IsNone())
+	{
+		return Stock;
+	}
+
+	TArray<FST_ShopEntry*> Rows;
+	ShopTable->GetAllRows<FST_ShopEntry>(TEXT("GetStock"), Rows);
+	for (const FST_ShopEntry* Row : Rows)
+	{
+		if (Row && Row->ShopID == ShopID)
+		{
+			Stock.Add(Row);
+		}
+	}
+	return Stock;
 }
 
 const FST_ShopEntry* UShadowGodsVendorComponent::FindShopEntry(FName ItemID) const
 {
-	if (!ShopTable)
+	for (const FST_ShopEntry* Row : GetStock())
 	{
-		return nullptr;
-	}
-
-	TArray<FST_ShopEntry*> Rows;
-	ShopTable->GetAllRows<FST_ShopEntry>(TEXT("FindShopEntry"), Rows);
-	for (const FST_ShopEntry* Row : Rows)
-	{
-		if (Row && Row->ShopID == ShopID && Row->ItemID == ItemID)
+		if (Row->ItemID == ItemID)
 		{
 			return Row;
 		}

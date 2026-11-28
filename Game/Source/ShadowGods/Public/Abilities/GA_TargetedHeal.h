@@ -16,6 +16,8 @@ class SHADOWGODS_API UGA_TargetedHeal : public UGA_ShadowGodsBase
 	GENERATED_BODY()
 
 public:
+	UGA_TargetedHeal();
+
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 
 protected:
@@ -24,4 +26,12 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ShadowGods|Heal")
 	float HealAmount = 30.f;
+
+	/** Channel time before the heal lands; being staggered during it cancels the heal. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ShadowGods|Heal")
+	float CastSeconds = 0.6f;
+
+private:
+	UFUNCTION()
+	void OnCastFinished();
 };

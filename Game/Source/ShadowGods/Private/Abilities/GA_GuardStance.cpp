@@ -1,5 +1,14 @@
 #include "Abilities/GA_GuardStance.h"
 #include "AbilitySystemComponent.h"
+#include "ShadowGodsGameplayTags.h"
+
+UGA_GuardStance::UGA_GuardStance()
+{
+	InputID = EShadowGodsAbilityInputID::Block;
+	ActivationOwnedTags.AddTag(ShadowGodsGameplayTags::State_Blocking);
+	ActivationBlockedTags.AddTag(ShadowGodsGameplayTags::State_Attacking);
+	ActivationBlockedTags.AddTag(ShadowGodsGameplayTags::State_Dodging);
+}
 
 void UGA_GuardStance::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
 {

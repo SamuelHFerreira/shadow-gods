@@ -1,0 +1,155 @@
+#include "Abilities/ShadowGodsNativeEffects.h"
+#include "Abilities/ShadowGodsCoreAttributeSet.h"
+#include "Abilities/ExecCalc_Damage.h"
+#include "ShadowGodsGameplayTags.h"
+
+using UAttrs = UShadowGodsCoreAttributeSet;
+
+void UGE_ShadowGodsNativeBase::AddModifier(const FGameplayAttribute& Attribute, EGameplayModOp::Type Op, float Magnitude)
+{
+	FGameplayModifierInfo& Modifier = Modifiers.AddDefaulted_GetRef();
+	Modifier.Attribute = Attribute;
+	Modifier.ModifierOp = Op;
+	Modifier.ModifierMagnitude = FGameplayEffectModifierMagnitude(FScalableFloat(Magnitude));
+}
+
+void UGE_ShadowGodsNativeBase::AddSetByCallerModifier(const FGameplayAttribute& Attribute, EGameplayModOp::Type Op, const FGameplayTag& DataTag)
+{
+	FSetByCallerFloat SetByCaller;
+	SetByCaller.DataTag = DataTag;
+
+	FGameplayModifierInfo& Modifier = Modifiers.AddDefaulted_GetRef();
+	Modifier.Attribute = Attribute;
+	Modifier.ModifierOp = Op;
+	Modifier.ModifierMagnitude = FGameplayEffectModifierMagnitude(SetByCaller);
+}
+
+void UGE_ShadowGodsNativeBase::MakeDuration(float Seconds)
+{
+	DurationPolicy = EGameplayEffectDurationType::HasDuration;
+	DurationMagnitude = FGameplayEffectModifierMagnitude(FScalableFloat(Seconds));
+}
+
+void UGE_ShadowGodsNativeBase::MakeInfinite()
+{
+	DurationPolicy = EGameplayEffectDurationType::Infinite;
+}
+
+UGE_ShadowGodsDamage::UGE_ShadowGodsDamage()
+{
+	DurationPolicy = EGameplayEffectDurationType::Instant;
+
+	FGameplayEffectExecutionDefinition& Execution = Executions.AddDefaulted_GetRef();
+	Execution.CalculationClass = UExecCalc_Damage::StaticClass();
+}
+
+UGE_ShadowGodsHeal::UGE_ShadowGodsHeal()
+{
+	DurationPolicy = EGameplayEffectDurationType::Instant;
+	AddSetByCallerModifier(UAttrs::GetHealthAttribute(), EGameplayModOp::Additive, ShadowGodsGameplayTags::Data_Heal_Base);
+}
+
+void UGE_ClassStartBase::SetBaseStats(float MaxHealth, float MaxStamina, float MaxPoise, float MaxMana, float AttackPower, float Defense)
+{
+	DurationPolicy = EGameplayEffectDurationType::Instant;
+
+	// Max values first so the current-value overrides below are not clamped to the old maximum.
+	AddModifier(UAttrs::GetMaxHealthAttribute(), EGameplayModOp::Override, MaxHealth);
+	AddModifier(UAttrs::GetMaxStaminaAttribute(), EGameplayModOp::Override, MaxStamina);
+	AddModifier(UAttrs::GetMaxPoiseAttribute(), EGameplayModOp::Override, MaxPoise);
+	AddModifier(UAttrs::GetMaxManaAttribute(), EGameplayModOp::Override, MaxMana);
+	AddModifier(UAttrs::GetHealthAttribute(), EGameplayModOp::Override, MaxHealth);
+	AddModifier(UAttrs::GetStaminaAttribute(), EGameplayModOp::Override, MaxStamina);
+	AddModifier(UAttrs::GetPoiseAttribute(), EGameplayModOp::Override, MaxPoise);
+	AddModifier(UAttrs::GetManaAttribute(), EGameplayModOp::Override, MaxMana);
+	AddModifier(UAttrs::GetAttackPowerAttribute(), EGameplayModOp::Override, AttackPower);
+	AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Override, Defense);
+}
+
+// Base stats per class (GDD/classes-and-talents.md): Warrior is the sturdy frontliner, Cleric
+// trades some toughness for mana-fuelled healing, Sorcerer is fragile, Rogue has the most stamina.
+UGE_ClassStart_Warrior::UGE_ClassStart_Warrior() { SetBaseStats(160.f, 110.f, 70.f, 0.f, 8.f, 6.f); }
+UGE_ClassStart_Cleric::UGE_ClassStart_Cleric() { SetBaseStats(135.f, 100.f, 55.f, 60.f, 6.f, 5.f); }
+UGE_ClassStart_Sorcerer::UGE_ClassStart_Sorcerer() { SetBaseStats(100.f, 90.f, 35.f, 100.f, 6.f, 2.f); }
+UGE_ClassStart_Rogue::UGE_ClassStart_Rogue() { SetBaseStats(115.f, 125.f, 40.f, 0.f, 7.f, 3.f); }
+
+// Move-speed differences come from FST_RaceDefinition::BaseMoveSpeedMultiplier, not from here.
+UGE_RaceMod_Human::UGE_RaceMod_Human()
+{
+	MakeInfinite();
+}
+
+UGE_RaceMod_Dwarf::UGE_RaceMod_Dwarf()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetMaxPoiseAttribute(), EGameplayModOp::Additive, 20.f);
+	AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 2.f);
+}
+
+UGE_RaceMod_Halfling::UGE_RaceMod_Halfling()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetMaxHealthAttribute(), EGameplayModOp::Additive, -15.f);
+	AddModifier(UAttrs::GetMaxStaminaAttribute(), EGameplayModOp::Additive, 10.f);
+}
+
+UGE_RaceMod_Elf::UGE_RaceMod_Elf()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetMaxManaAttribute(), EGameplayModOp::Additive, 20.f);
+	AddModifier(UAttrs::GetMaxPoiseAttribute(), EGameplayModOp::Additive, -10.f);
+}
+
+UGE_Aura_Fire::UGE_Aura_Fire()
+{
+	MakeDuration(8.f);
+	AddModifier(UAttrs::GetAttackPowerAttribute(), EGameplayModOp::Additive, 10.f);
+}
+
+UGE_Aura_Water::UGE_Aura_Water()
+{
+	MakeDuration(10.f);
+	Period = FScalableFloat(1.f);
+	bExecutePeriodicEffectOnApplication = true;
+	AddModifier(UAttrs::GetHealthAttribute(), EGameplayModOp::Additive, 5.f);
+}
+
+UGE_Beastform_Buff::UGE_Beastform_Buff()
+{
+	MakeDuration(12.f);
+	AddModifier(UAttrs::GetAttackPowerAttribute(), EGameplayModOp::Additive, 15.f);
+	AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 4.f);
+	AddModifier(UAttrs::GetMoveSpeedMultiplierAttribute(), EGameplayModOp::Additive, 0.2f);
+}
+
+UGE_PhaseTwo_Beastkin::UGE_PhaseTwo_Beastkin()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetAttackPowerAttribute(), EGameplayModOp::Additive, 8.f);
+	AddModifier(UAttrs::GetMoveSpeedMultiplierAttribute(), EGameplayModOp::Additive, 0.35f);
+}
+
+UGE_Talent_Acceleration::UGE_Talent_Acceleration()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetMoveSpeedMultiplierAttribute(), EGameplayModOp::Additive, 0.1f);
+	AddModifier(UAttrs::GetMaxStaminaAttribute(), EGameplayModOp::Additive, 15.f);
+}
+
+UGE_Talent_SpecialWeapon::UGE_Talent_SpecialWeapon()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetAttackPowerAttribute(), EGameplayModOp::Additive, 6.f);
+}
+
+UGE_Talent_Unstoppable::UGE_Talent_Unstoppable()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetMaxPoiseAttribute(), EGameplayModOp::Additive, 35.f);
+}
+
+UGE_Talent_ShadowMantle::UGE_Talent_ShadowMantle()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 3.f);
+}

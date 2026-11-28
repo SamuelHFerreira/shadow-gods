@@ -16,9 +16,15 @@ class SHADOWGODS_API UGA_DivineWard : public UGA_ShadowGodsBase
 	GENERATED_BODY()
 
 public:
+	UGA_DivineWard();
+
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 
 protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ShadowGods|Ward")
 	TSubclassOf<UGameplayEffect> WardEffectClass;
+
+	/** How long State.Invulnerable is held (the ability owns the tag while active). */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ShadowGods|Ward")
+	float WardDurationSeconds = 3.f;
 };

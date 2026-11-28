@@ -19,6 +19,10 @@ namespace ShadowGodsGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Blocking);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dodging);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Casting);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Attacking_Windup);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Stealth);
+
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Interruptible);
 
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Combat_AggroState_Idle);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Combat_AggroState_Suspicious);
@@ -27,6 +31,7 @@ namespace ShadowGodsGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage_Base);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage_PoiseBase);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Heal_Base);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage_Multiplier);
 
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(World_Eric_Cursed);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(World_Eclipse_Approaching);
