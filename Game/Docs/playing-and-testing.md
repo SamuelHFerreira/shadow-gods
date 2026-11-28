@@ -56,6 +56,7 @@ talent points. It is a model of a player, not an aimbot:
 
 | Profile | Reaction time | Reads a telegraph | Badly timed | Greed | Heal discipline |
 |---|---|---|---|---|---|
+| masher | 0.60 s +/- 0.15 | 15% | 50% | 60% | 20% |
 | novice | 0.45 s +/- 0.12 | 55% | 35% | 35% | 40% |
 | average | 0.33 s +/- 0.08 | 75% | 20% | 20% | 70% |
 | skilled | 0.25 s +/- 0.05 | 92% | 8% | 5% | 90% |

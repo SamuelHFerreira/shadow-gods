@@ -78,7 +78,7 @@ enum class EShadowGodsBotGoal : uint8
  * shops for potions, rests at the shrine, spends talent points, and writes a JSON report when
  * the slice is finished, the time limit runs out, or it gets stuck.
  *
- * Enable with -autoplay=<novice|average|skilled> (or ?autoplay= on the URL, or the
+ * Enable with -autoplay=<masher|novice|average|skilled> (or ?autoplay= on the URL, or the
  * SGAutoPlay console command). Options: -AutoPlayTimeLimit=<game seconds>,
  * -AutoPlayReport=<file name>, -AutoPlayNoExit (keep the game running after the report),
  * -AutoPlayScreenshotEvery=<game seconds> (rendered runs: saves screenshots under Saved/Screenshots).
@@ -187,6 +187,7 @@ private:
 	double LastEnemySwingEndedAt = -100.0;
 	double NextAttackDecisionTime = 0.0;
 	double BackOffUntil = 0.0;
+	double BlockedLineSince = -1.0;
 	int32 SwingsThisOpening = 0;
 	double NextHealCheckTime = 0.0;
 	double LastInteractTime = -100.0;

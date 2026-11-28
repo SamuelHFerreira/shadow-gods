@@ -27,7 +27,7 @@ def parse_args():
     parser.add_argument("--engine", required=True, help="Unreal Engine 5.8 install root (contains Engine/Binaries)")
     parser.add_argument("--project", default=str(pathlib.Path(__file__).resolve().parent.parent / "ShadowGods.uproject"))
     parser.add_argument("--difficulty", nargs="+", default=["easy"], choices=["easy", "normal", "hard"])
-    parser.add_argument("--profile", nargs="+", default=["novice", "average", "skilled"], choices=["novice", "average", "skilled"])
+    parser.add_argument("--profile", nargs="+", default=["novice", "average", "skilled"], choices=["masher", "novice", "average", "skilled"])
     parser.add_argument("--class", dest="classes", nargs="+", default=["Class_Warrior"],
                         choices=["Class_Warrior", "Class_Cleric", "Class_Sorcerer", "Class_Rogue"])
     parser.add_argument("--race", default="Race_Human")

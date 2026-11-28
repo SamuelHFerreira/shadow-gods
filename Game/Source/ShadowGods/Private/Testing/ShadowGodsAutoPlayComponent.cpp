@@ -61,6 +61,22 @@ FShadowGodsBotProfile FShadowGodsBotProfile::FromName(const FString& ProfileName
 		Profile.MaxSwingsPerOpening = 3;
 		Profile.PotionShoppingThreshold = 2;
 	}
+	else if (ProfileName.Equals(TEXT("masher"), ESearchCase::IgnoreCase))
+	{
+		// The floor of "a usual player": mashes attack, rarely reads a telegraph, drinks late.
+		Profile.Name = TEXT("masher");
+		Profile.ReactionTimeMean = 0.6f;
+		Profile.ReactionTimeStdDev = 0.15f;
+		Profile.TelegraphReadChance = 0.15f;
+		Profile.MisTimingChance = 0.5f;
+		Profile.PunishSkill = 0.2f;
+		Profile.Greed = 0.6f;
+		Profile.BlockPreference = 0.6f;
+		Profile.HealThreshold = 0.3f;
+		Profile.HealDiscipline = 0.2f;
+		Profile.MaxSwingsPerOpening = 4;
+		Profile.PotionShoppingThreshold = 1;
+	}
 	else if (ProfileName.Equals(TEXT("skilled"), ESearchCase::IgnoreCase))
 	{
 		Profile.Name = TEXT("skilled");
@@ -766,13 +782,27 @@ void UShadowGodsAutoPlayComponent::TickCombat(double Now, float DeltaTime, AShad
 		return;
 	}
 
-	// A caster with a tree or wall in the way repositions instead of wasting bolts.
+	// A caster with a tree or wall in the way repositions instead of wasting bolts: a quick
+	// sidestep first, then (if the wall is still there) walk around it along the navmesh.
 	if (bRanged && !HasClearPath(Character, MyLocation, EnemyLocation))
 	{
-		const FVector Side = FVector::CrossProduct(ToEnemy, FVector::UpVector);
-		SteerTowards(Character, MyLocation + (Side + ToEnemy * 0.5f) * 300.f);
+		if (BlockedLineSince < 0.0)
+		{
+			BlockedLineSince = Now;
+		}
+		if (Now - BlockedLineSince < 1.5)
+		{
+			const FVector Side = FVector::CrossProduct(ToEnemy, FVector::UpVector);
+			SteerTowards(Character, MyLocation + (Side + ToEnemy * 0.5f) * 300.f);
+		}
+		else
+		{
+			SetTravelGoal(EnemyLocation, 300.f);
+			TickTravel(Now, Character);
+		}
 		return;
 	}
+	BlockedLineSince = -1.0;
 
 	if (Distance > DesiredDistance + 40.f)
 	{
