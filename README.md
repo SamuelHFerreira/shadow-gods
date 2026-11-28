@@ -32,6 +32,15 @@ work).
    `Game/Docs/control-plane-integration.md` covers the dedicated server, the Control Plane and
    testing a client from a second machine.
 
+## Status
+
+The Emberfall Vale vertical slice is playable start to finish (about 5-10 minutes) as any of the
+four classes, single-player or on a dedicated server, with Easy / Normal / Hard difficulty. It is
+tested by 14 automation tests and by an autoplay bot that plays through the real inputs:
+in 144 simulated playthroughs every player profile - down to a button-masher - finished Easy with
+every class. See `Game/Docs/playtest-report.md` for the numbers, the bugs the playtests found, and
+the open items.
+
 ## Design docs
 
 Start at `GDD/overview.md`. `GDD/data-dictionary.md` is the canonical ID reference (races,
