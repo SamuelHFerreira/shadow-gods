@@ -1,0 +1,184 @@
+#include "Testing/ShadowGodsArtReviewDirector.h"
+#include "AI/Enemies/ShadowGodsEnemy_BarrowWarden.h"
+#include "AI/Enemies/ShadowGodsEnemy_Beastkin.h"
+#include "AI/Enemies/ShadowGodsEnemy_CultistCaster.h"
+#include "AI/Enemies/ShadowGodsEnemy_Undead.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Characters/ShadowGodsPlayerCharacter.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/HUD.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "UnrealClient.h"
+#include "World/ShadowGodsSliceLayout.h"
+#include "ShadowGods.h"
+#if WITH_EDITOR
+#include "ShaderCompiler.h"
+#endif
+
+namespace ShadowGodsArtReview
+{
+	const FVector LineupOrigin(-1500.f, -2300.f, 0.f);
+}
+
+AShadowGodsArtReviewDirector::AShadowGodsArtReviewDirector()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bTickEvenWhenPaused = true;
+}
+
+void AShadowGodsArtReviewDirector::BeginPlay()
+{
+	Super::BeginPlay();
+	using namespace ShadowGodsArtReview;
+	using namespace ShadowGodsSliceLayout;
+
+	const FVector L = LineupOrigin;
+	Shots = {
+		{ TEXT("lineup_wide"), L + FVector(-1000.f, 60.f, 210.f), L + FVector(0.f, 60.f, 95.f), 75.f },
+		{ TEXT("lineup_heroes"), L + FVector(-380.f, -380.f, 150.f), L + FVector(0.f, -380.f, 100.f), 62.f },
+		{ TEXT("lineup_enemies"), L + FVector(-430.f, 420.f, 170.f), L + FVector(0.f, 420.f, 115.f), 66.f },
+		{ TEXT("lineup_back"), L + FVector(420.f, 150.f, 200.f), L + FVector(0.f, 0.f, 100.f), 70.f },
+		{ TEXT("gizmo_hand"), L + FVector(-75.f, -680.f, 120.f), L + FVector(0.f, -625.f, 95.f), 55.f },
+		{ TEXT("gizmo_side"), L + FVector(-20.f, -760.f, 120.f), L + FVector(0.f, -600.f, 110.f), 60.f },
+		{ TEXT("village"), FVector(-1700.f, -1900.f, 650.f), FVector(300.f, 300.f, 120.f), 70.f },
+		{ TEXT("village_square"), FVector(560.f, -650.f, 230.f), FVector(-50.f, 650.f, 140.f), 70.f },
+		{ TEXT("house"), FVector(420.f, -760.f, 210.f), FVector(1300.f, -1250.f, 300.f), 65.f },
+		{ TEXT("mill"), FVector(700.f, -1300.f, 260.f), MillCenter + FVector(0.f, 0.f, 600.f), 70.f },
+		{ TEXT("shrine"), FVector(-80.f, -180.f, 200.f), FVector(-470.f, -570.f, 170.f), 60.f },
+		{ TEXT("sunken_field"), FVector(-1700.f, -1100.f, 380.f), FVector(-3400.f, 300.f, 80.f), 70.f },
+		{ TEXT("thornhollow"), FVector(120.f, 3500.f, 230.f), FVector(-200.f, 6000.f, 320.f), 70.f },
+		{ TEXT("thornhollow_clearing"), FVector(420.f, 6000.f, 260.f), FVector(0.f, 7000.f, 80.f), 70.f },
+		{ TEXT("duskwatch"), FVector(3900.f, -1100.f, 420.f), TowerPlatformCenter + FVector(0.f, 0.f, 700.f), 70.f },
+		{ TEXT("duskwatch_top"), TowerPlatformCenter + FVector(-450.f, -520.f, 640.f), TowerPlatformCenter + FVector(0.f, 100.f, 420.f), 70.f },
+		{ TEXT("barrow_entrance"), FVector(-4400.f, 700.f, 320.f), FVector(BarrowNorthX, 0.f, 240.f), 70.f },
+		{ TEXT("barrow_hall"), FVector(BarrowInnerX - 150.f, 950.f, 330.f), SarcophagusCenter + FVector(0.f, 0.f, 80.f), 70.f },
+		{ TEXT("eclipse"), FVector(0.f, 0.f, 300.f), EclipseCenter, 60.f },
+		{ TEXT("overview"), FVector(-5200.f, -7600.f, 5200.f), FVector(-400.f, 800.f, 0.f), 75.f },
+	};
+
+	FString Filter;
+	if (FParse::Value(FCommandLine::Get(), TEXT("SGArtReview="), Filter) && !Filter.IsEmpty())
+	{
+		Shots.RemoveAll([&Filter](const FShot& Shot) { return !Shot.Name.Contains(Filter); });
+	}
+
+	SpawnLineup();
+	Camera = GetWorld()->SpawnActor<ACameraActor>(FVector::ZeroVector, FRotator::ZeroRotator);
+	if (Camera)
+	{
+		Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+	}
+	NextActionTime = FPlatformTime::Seconds() + 4.0;
+	UE_LOG(LogShadowGods, Display, TEXT("Art review: %d shots."), Shots.Num());
+}
+
+void AShadowGodsArtReviewDirector::SpawnLineup()
+{
+	using namespace ShadowGodsArtReview;
+	UWorld* World = GetWorld();
+
+	struct FHero { FName Class; FName Race; };
+	const FHero Heroes[] = {
+		{ TEXT("Class_Warrior"), TEXT("Race_Human") },
+		{ TEXT("Class_Cleric"), TEXT("Race_Dwarf") },
+		{ TEXT("Class_Sorcerer"), TEXT("Race_Elf") },
+		{ TEXT("Class_Rogue"), TEXT("Race_Halfling") },
+	};
+	float Y = -600.f;
+	for (const FHero& Hero : Heroes)
+	{
+		const FTransform Spawn(FRotator(0.f, 180.f, 0.f), LineupOrigin + FVector(0.f, Y, 100.f));
+		if (AShadowGodsPlayerCharacter* Character = World->SpawnActorDeferred<AShadowGodsPlayerCharacter>(AShadowGodsPlayerCharacter::StaticClass(), Spawn, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+		{
+			Character->ArtArchetypeOverride = Hero.Class;
+			Character->ArtRaceOverride = Hero.Race;
+			Character->AutoPossessPlayer = EAutoReceiveInput::Disabled;
+			Character->FinishSpawning(Spawn);
+		}
+		Y += 150.f;
+	}
+
+	const TSubclassOf<AShadowGodsCharacterBase> Enemies[] = {
+		AShadowGodsEnemy_Undead::StaticClass(),
+		AShadowGodsEnemy_CultistCaster::StaticClass(),
+		AShadowGodsEnemy_Beastkin::StaticClass(),
+		AShadowGodsEnemy_BarrowWarden::StaticClass(),
+	};
+	Y = 150.f;
+	for (const TSubclassOf<AShadowGodsCharacterBase>& EnemyClass : Enemies)
+	{
+		const FTransform Spawn(FRotator(0.f, 180.f, 0.f), LineupOrigin + FVector(0.f, Y, 130.f));
+		if (AShadowGodsCharacterBase* Enemy = World->SpawnActorDeferred<AShadowGodsCharacterBase>(EnemyClass, Spawn, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+		{
+			Enemy->AutoPossessAI = EAutoPossessAI::Disabled;
+			Enemy->FinishSpawning(Spawn);
+		}
+		Y += 190.f;
+	}
+}
+
+void AShadowGodsArtReviewDirector::FrameShot(const FShot& Shot)
+{
+	APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	if (!Camera || !Controller)
+	{
+		return;
+	}
+	Camera->SetActorLocationAndRotation(Shot.Camera, (Shot.Target - Shot.Camera).Rotation());
+	Camera->GetCameraComponent()->SetFieldOfView(Shot.FieldOfView);
+	Controller->SetViewTarget(Camera);
+	if (Controller->GetHUD())
+	{
+		Controller->GetHUD()->bShowHUD = false;
+	}
+}
+
+void AShadowGodsArtReviewDirector::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const double Now = FPlatformTime::Seconds();
+	if (ShotIndex >= 0)
+	{
+		FrameSeconds += DeltaSeconds;
+		++Frames;
+	}
+	if (Now < NextActionTime)
+	{
+		return;
+	}
+#if WITH_EDITOR
+	// New materials compile their shaders on first use; shots wait for them.
+	if (GShaderCompilingManager && GShaderCompilingManager->HasShaderJobs())
+	{
+		NextActionTime = Now + 0.5;
+		return;
+	}
+#endif
+
+	if (bWaitingForCapture)
+	{
+		const FShot& Shot = Shots[ShotIndex];
+		FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("artreview_%02d_%s.png"), ShotIndex, *Shot.Name), false, false);
+		UE_LOG(LogShadowGods, Display, TEXT("Art review: captured %s."), *Shot.Name);
+		bWaitingForCapture = false;
+		NextActionTime = Now + 0.6;
+		return;
+	}
+
+	++ShotIndex;
+	if (!Shots.IsValidIndex(ShotIndex))
+	{
+		UE_LOG(LogShadowGods, Display, TEXT("Art review: done (average frame %.1f ms over %d frames)."), Frames > 0 ? FrameSeconds * 1000.0 / Frames : 0.0, Frames);
+		FPlatformMisc::RequestExit(false);
+		SetActorTickEnabled(false);
+		return;
+	}
+	FrameShot(Shots[ShotIndex]);
+	bWaitingForCapture = true;
+	NextActionTime = Now + (ShotIndex == 0 ? 5.0 : 2.5);
+}

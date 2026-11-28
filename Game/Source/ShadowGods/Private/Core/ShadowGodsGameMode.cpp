@@ -1,4 +1,5 @@
 #include "Core/ShadowGodsGameMode.h"
+#include "Testing/ShadowGodsArtReviewDirector.h"
 #include "GameFramework/PlayerStart.h"
 #include "Engine/PlayerStartPIE.h"
 #include "Core/ShadowGodsPlayerState.h"
@@ -89,6 +90,17 @@ void AShadowGodsGameMode::InitGame(const FString& MapName, const FString& Option
 			UE_LOG(LogShadowGods, Display, TEXT("SGQuitAfter reached - exiting."));
 			FPlatformMisc::RequestExit(false);
 		}), QuitAfterSeconds, false);
+	}
+
+	// Art review: a scripted camera tour with screenshots (see AShadowGodsArtReviewDirector).
+	FString ArtReviewFilter;
+	if (FParse::Param(FCommandLine::Get(), TEXT("SGArtReview")) || FParse::Value(FCommandLine::Get(), TEXT("SGArtReview="), ArtReviewFilter))
+	{
+		FTimerHandle ReviewTimer;
+		GetWorldTimerManager().SetTimer(ReviewTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			GetWorld()->SpawnActor<AShadowGodsArtReviewDirector>();
+		}), 1.0f, false);
 	}
 #endif
 }
