@@ -127,9 +127,15 @@ private:
 	AShadowGodsCharacterBase* FindObjectiveEnemy(const AShadowGodsPlayerCharacter* Character) const;
 	AActor* FindNpcByQuestId(FName QuestNpcID) const;
 
+	/** Where a player stands to talk to an NPC: in front of it, not inside its collision. */
+	static FVector GetInteractionSpot(const AActor* Npc);
+
 	void SetTravelGoal(const FVector& Goal, float AcceptanceRadius);
 	void RebuildPath(const FVector& From);
 	void SteerTowards(AShadowGodsPlayerCharacter* Character, const FVector& Location, float Scale = 1.f);
+
+	/** True if a character-sized sweep from From to To hits no level geometry. */
+	bool HasClearPath(const AActor* Ignore, const FVector& From, const FVector& To) const;
 	void FaceTowards(AShadowGodsPlayerCharacter* Character, const FVector& Location, float DeltaTime);
 	float SampleReactionTime();
 
@@ -161,8 +167,12 @@ private:
 	double UnstickUntil = 0.0;
 	FVector UnstickDirection = FVector::ZeroVector;
 	int32 StuckEvents = 0;
+	int32 NavPathsFound = 0;
+	int32 NavPathsMissing = 0;
 	int32 ConsecutiveStuck = 0;
 	bool bUseRouteFallback = false;
+	FVector DetourGoal = FVector::ZeroVector;
+	double DetourUntil = 0.0;
 
 	// Combat
 	TWeakObjectPtr<AShadowGodsCharacterBase> CombatTarget;
@@ -194,6 +204,11 @@ private:
 	int32 TelegraphsMissed = 0;
 	int32 AttacksPressed = 0;
 	int32 LastSeenDeaths = 0;
+	TMap<FString, float> DamageBySource;
+	TMap<FString, int32> HitsBySource;
+	TMap<FString, int32> DeathsBySource;
+	int32 PotionsActuallyDrunk = 0;
+	int32 LastPotionCount = -1;
 	TArray<FString> Events;
 	TArray<FString> TalentsBought;
 };
