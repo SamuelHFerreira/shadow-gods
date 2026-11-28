@@ -28,6 +28,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "ShadowGodsGameplayTags.h"
+#include "UnrealClient.h"
 #include "ShadowGods.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogShadowGodsBot, Log, All);
@@ -104,6 +105,8 @@ void UShadowGodsAutoPlayComponent::BeginPlay()
 	}
 	Random.Initialize(Seed ^ 0x5EED);
 	StartTime = GetWorld()->GetTimeSeconds();
+	FParse::Value(FCommandLine::Get(), TEXT("AutoPlayScreenshotEvery="), ScreenshotInterval);
+	NextScreenshotTime = StartTime + 3.0;
 	UE_LOG(LogShadowGodsBot, Display, TEXT("Autoplay started: profile '%s', time limit %.0fs, seed %d."), *Profile.Name, TimeLimitSeconds, Seed);
 }
 
@@ -223,6 +226,12 @@ void UShadowGodsAutoPlayComponent::TickComponent(float DeltaTime, ELevelTick Tic
 	}
 
 	TickPerception(Now, Character);
+
+	if (ScreenshotInterval > 0.f && Now >= NextScreenshotTime)
+	{
+		NextScreenshotTime = Now + ScreenshotInterval;
+		FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("autoplay_%03d.png"), ScreenshotIndex++), true, false);
+	}
 
 	if (Now >= NextPlanTime)
 	{

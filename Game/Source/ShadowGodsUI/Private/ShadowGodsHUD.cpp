@@ -1,0 +1,538 @@
+#include "ShadowGodsHUD.h"
+#include "AI/Enemies/ShadowGodsEnemyCharacterBase.h"
+#include "Abilities/ShadowGodsNativeAbilities.h"
+#include "Characters/ShadowGodsInteractable.h"
+#include "Characters/ShadowGodsPlayerCharacter.h"
+#include "Core/ShadowGodsGameState.h"
+#include "Core/ShadowGodsPlayerController.h"
+#include "Core/ShadowGodsPlayerState.h"
+#include "Items/ShadowGodsInventoryComponent.h"
+#include "Items/ShadowGodsItemTypes.h"
+#include "Items/ShadowGodsVendorComponent.h"
+#include "Net/ShadowGodsNPCActor.h"
+#include "Progression/ShadowGodsProgressionSubsystem.h"
+#include "Quests/ShadowGodsQuestSubsystem.h"
+#include "Testing/ShadowGodsAutoPlayComponent.h"
+#include "World/ShadowGodsSliceWorldSubsystem.h"
+#include "Data/ShadowGodsDataSubsystem.h"
+#include "Engine/Canvas.h"
+#include "Engine/DataTable.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+
+namespace ShadowGodsHUDStyle
+{
+	static const FLinearColor Text(0.95f, 0.92f, 0.85f);
+	static const FLinearColor Muted(0.65f, 0.62f, 0.58f);
+	static const FLinearColor Gold(1.f, 0.82f, 0.35f);
+	static const FLinearColor Health(0.75f, 0.12f, 0.1f);
+	static const FLinearColor Stamina(0.25f, 0.7f, 0.25f);
+	static const FLinearColor Poise(0.85f, 0.75f, 0.2f);
+	static const FLinearColor Mana(0.25f, 0.4f, 0.9f);
+	static const FLinearColor Danger(1.f, 0.3f, 0.15f);
+	static const FLinearColor Quest(0.95f, 0.8f, 0.45f);
+	static const FLinearColor Dialogue(0.85f, 0.9f, 1.f);
+	static const FLinearColor Reward(0.6f, 0.95f, 0.5f);
+
+	static constexpr double MessageLifetimeSeconds = 12.0;
+	static constexpr double ControlsHintSeconds = 40.0;
+}
+
+float AShadowGodsHUD::GetUIScale() const
+{
+	return Canvas ? FMath::Clamp(Canvas->ClipY / 1080.f, 0.6f, 2.f) : 1.f;
+}
+
+void AShadowGodsHUD::DrawPanel(float X, float Y, float Width, float Height, float Opacity)
+{
+	DrawRect(FLinearColor(0.02f, 0.02f, 0.03f, Opacity), X, Y, Width, Height);
+}
+
+void AShadowGodsHUD::DrawTextLine(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale, bool bCentered)
+{
+	UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
+	const float FinalScale = Scale * GetUIScale();
+	if (bCentered)
+	{
+		float Width = 0.f;
+		float Height = 0.f;
+		GetTextSize(Text, Width, Height, Font, FinalScale);
+		X -= Width * 0.5f;
+	}
+	// Drop shadow keeps text legible over bright terrain.
+	DrawText(Text, FLinearColor(0.f, 0.f, 0.f, 0.8f), X + 2.f, Y + 2.f, Font, FinalScale);
+	DrawText(Text, Color, X, Y, Font, FinalScale);
+}
+
+void AShadowGodsHUD::DrawBar(float X, float Y, float Width, float Height, float Fraction, const FLinearColor& Color, const FString& Label)
+{
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.65f), X - 2.f, Y - 2.f, Width + 4.f, Height + 4.f);
+	DrawRect(Color * 0.3f, X, Y, Width, Height);
+	DrawRect(Color, X, Y, Width * FMath::Clamp(Fraction, 0.f, 1.f), Height);
+	if (!Label.IsEmpty())
+	{
+		DrawTextLine(Label, X + 6.f, Y + Height * 0.5f - 9.f * GetUIScale(), ShadowGodsHUDStyle::Text, 0.75f);
+	}
+}
+
+void AShadowGodsHUD::DrawHUD()
+{
+	Super::DrawHUD();
+
+	AShadowGodsPlayerController* Controller = Cast<AShadowGodsPlayerController>(PlayerOwner);
+	if (!Controller || !Canvas)
+	{
+		return;
+	}
+	if (FirstDrawTime < 0.0)
+	{
+		FirstDrawTime = FPlatformTime::Seconds();
+	}
+
+	const AShadowGodsPlayerState* PlayerState = Controller->GetPlayerState<AShadowGodsPlayerState>();
+	const AShadowGodsPlayerCharacter* Character = Cast<AShadowGodsPlayerCharacter>(Controller->GetPawn());
+
+	if (Controller->GetOpenMenu() == EShadowGodsMenu::Start || !PlayerState || !PlayerState->bCharacterInitialized)
+	{
+		DrawStartMenu(*Controller);
+		return;
+	}
+
+	if (Character)
+	{
+		DrawEnemyInfo(*Character);
+		DrawVitals(*Character, *PlayerState);
+		DrawQuestTracker(*Character, *PlayerState);
+		DrawInteractionPrompt(*Character);
+	}
+	DrawMessages(*Controller);
+	DrawControls();
+
+	if (const UShadowGodsAutoPlayComponent* AutoPlay = Controller->FindComponentByClass<UShadowGodsAutoPlayComponent>())
+	{
+		DrawTextLine(AutoPlay->GetStatusLine(), Canvas->ClipX * 0.5f, 8.f, ShadowGodsHUDStyle::Muted, 0.8f, true);
+	}
+
+	switch (Controller->GetOpenMenu())
+	{
+	case EShadowGodsMenu::Talents:
+		DrawTalentMenu(*Controller, *PlayerState);
+		break;
+	case EShadowGodsMenu::Shop:
+		DrawShopMenu(*Controller, *PlayerState);
+		break;
+	default:
+		break;
+	}
+
+	if (Character && Character->IsDead())
+	{
+		DrawDeathScreen();
+	}
+	else if (PlayerState->bCompletedVerticalSlice)
+	{
+		DrawCompletionScreen(*PlayerState);
+	}
+}
+
+void AShadowGodsHUD::DrawVitals(const AShadowGodsPlayerCharacter& Character, const AShadowGodsPlayerState& PlayerState)
+{
+	const float S = GetUIScale();
+	const float X = 30.f * S;
+	float Y = 30.f * S;
+	const float Height = 22.f * S;
+
+	auto Fraction = [](float Value, float Max) { return Max > 0.f ? Value / Max : 0.f; };
+
+	DrawBar(X, Y, 360.f * S, Height, Fraction(Character.GetHealth(), Character.GetMaxHealth()), ShadowGodsHUDStyle::Health,
+		FString::Printf(TEXT("HP %.0f / %.0f"), Character.GetHealth(), Character.GetMaxHealth()));
+	Y += Height + 8.f * S;
+	DrawBar(X, Y, 300.f * S, Height * 0.75f, Fraction(Character.GetStamina(), Character.GetMaxStamina()), ShadowGodsHUDStyle::Stamina,
+		FString::Printf(TEXT("Stamina %.0f"), Character.GetStamina()));
+	Y += Height * 0.75f + 8.f * S;
+	DrawBar(X, Y, 220.f * S, Height * 0.5f, Fraction(Character.GetPoise(), Character.GetMaxPoise()), ShadowGodsHUDStyle::Poise, FString());
+	Y += Height * 0.5f + 8.f * S;
+	if (Character.GetMaxMana() > 0.f)
+	{
+		DrawBar(X, Y, 260.f * S, Height * 0.75f, Fraction(Character.GetMana(), Character.GetMaxMana()), ShadowGodsHUDStyle::Mana,
+			FString::Printf(TEXT("Mana %.0f"), Character.GetMana()));
+		Y += Height * 0.75f + 8.f * S;
+	}
+
+	const int32 Potions = PlayerState.InventoryComponent ? PlayerState.InventoryComponent->GetItemQuantity(UGA_DrinkPotion::PotionItemID) : 0;
+	const int32 NextLevelXP = UShadowGodsProgressionSubsystem::GetExperienceForLevel(PlayerState.CharacterLevel + 1);
+	DrawTextLine(FString::Printf(TEXT("Level %d   XP %d / %d   Gold %d   Potions %d [F]"), PlayerState.CharacterLevel, PlayerState.Experience, NextLevelXP, PlayerState.Currency, Potions),
+		X, Y, ShadowGodsHUDStyle::Gold, 0.85f);
+	Y += 24.f * S;
+	if (PlayerState.TalentPoints > 0)
+	{
+		DrawTextLine(FString::Printf(TEXT("%d talent point(s) to spend - press T"), PlayerState.TalentPoints), X, Y, ShadowGodsHUDStyle::Reward, 0.85f);
+		Y += 24.f * S;
+	}
+
+	if (Character.HasGameplayTag(FGameplayTag::RequestGameplayTag(TEXT("State.Staggered"), false)))
+	{
+		DrawTextLine(TEXT("STAGGERED"), X, Y, ShadowGodsHUDStyle::Poise, 1.f);
+	}
+
+	if (const AShadowGodsGameState* GameState = GetWorld()->GetGameState<AShadowGodsGameState>())
+	{
+		DrawTextLine(FString::Printf(TEXT("%s   Deaths %d"), *ShadowGodsDifficulty::ToString(GameState->Difficulty), PlayerState.Deaths), X, Canvas->ClipY - 40.f * S, ShadowGodsHUDStyle::Muted, 0.75f);
+	}
+}
+
+void AShadowGodsHUD::DrawQuestTracker(const AShadowGodsPlayerCharacter& Character, const AShadowGodsPlayerState& PlayerState)
+{
+	const UShadowGodsQuestSubsystem* Quests = UShadowGodsQuestSubsystem::Get(this);
+	const UShadowGodsSliceWorldSubsystem* Slice = GetWorld()->GetSubsystem<UShadowGodsSliceWorldSubsystem>();
+	if (!Quests)
+	{
+		return;
+	}
+
+	const float S = GetUIScale();
+	const float Width = 470.f * S;
+	const float X = Canvas->ClipX - Width - 30.f * S;
+	float Y = 30.f * S;
+
+	TArray<const FShadowGodsQuestProgress*> Active;
+	for (const FName& QuestID : Quests->GetQuestOrder())
+	{
+		const FShadowGodsQuestProgress* Entry = PlayerState.FindQuestProgress(QuestID);
+		if (Entry && Entry->State == EShadowGodsQuestState::Active)
+		{
+			Active.Add(Entry);
+		}
+	}
+	if (Active.Num() == 0)
+	{
+		return;
+	}
+
+	DrawPanel(X - 12.f * S, Y - 10.f * S, Width + 24.f * S, (34.f + 62.f * Active.Num()) * S);
+	DrawTextLine(TEXT("QUESTS"), X, Y, ShadowGodsHUDStyle::Muted, 0.8f);
+	Y += 26.f * S;
+
+	const FShadowGodsQuestProgress* Tracked = Quests->GetTrackedQuest(&PlayerState, true);
+	for (const FShadowGodsQuestProgress* Entry : Active)
+	{
+		const FST_QuestDefinition* Quest = Quests->FindQuest(Entry->QuestID);
+		if (!Quest)
+		{
+			continue;
+		}
+
+		const bool bTracked = Entry == Tracked;
+		FString Title = Quest->DisplayName.ToString();
+		if (Quest->bOptional)
+		{
+			Title += TEXT(" (side)");
+		}
+		if (Quest->ObjectiveCount > 1)
+		{
+			Title += FString::Printf(TEXT("  %d/%d"), Entry->Progress, Quest->ObjectiveCount);
+		}
+		DrawTextLine(Title, X, Y, bTracked ? ShadowGodsHUDStyle::Quest : ShadowGodsHUDStyle::Text, 0.9f);
+		Y += 24.f * S;
+
+		FString Detail = Quest->ObjectiveText.ToString();
+		FVector Location;
+		if (Slice && Slice->GetPointOfInterest(Quest->ObjectiveLocationID, Location))
+		{
+			const FVector ToObjective = Location - Character.GetActorLocation();
+			const float Meters = ToObjective.Size2D() / 100.f;
+			const float CameraYaw = PlayerOwner ? PlayerOwner->GetControlRotation().Yaw : Character.GetActorRotation().Yaw;
+			const float Relative = FRotator::NormalizeAxis(ToObjective.Rotation().Yaw - CameraYaw);
+			const TCHAR* Direction = FMath::Abs(Relative) < 30.f ? TEXT("ahead") : FMath::Abs(Relative) > 150.f ? TEXT("behind you") : Relative > 0.f ? TEXT("to your right") : TEXT("to your left");
+			Detail = FString::Printf(TEXT("%.0f m %s - %s"), Meters, Direction, *Detail);
+		}
+		if (Detail.Len() > 70)
+		{
+			Detail = Detail.Left(67) + TEXT("...");
+		}
+		DrawTextLine(Detail, X + 10.f * S, Y, ShadowGodsHUDStyle::Muted, 0.7f);
+		Y += 38.f * S;
+	}
+}
+
+void AShadowGodsHUD::DrawEnemyInfo(const AShadowGodsPlayerCharacter& Character)
+{
+	const float S = GetUIScale();
+	const AShadowGodsEnemyCharacterBase* Boss = nullptr;
+
+	for (TActorIterator<AShadowGodsEnemyCharacterBase> It(GetWorld()); It; ++It)
+	{
+		const AShadowGodsEnemyCharacterBase* Enemy = *It;
+		if (Enemy->IsDead())
+		{
+			continue;
+		}
+		const float Distance = FVector::Dist(Enemy->GetActorLocation(), Character.GetActorLocation());
+		if (Distance > 2500.f)
+		{
+			continue;
+		}
+
+		const bool bEngaged = Enemy->HasGameplayTag(FGameplayTag::RequestGameplayTag(TEXT("Combat.AggroState.Engaged"), false));
+		if (Enemy->bIsBoss && bEngaged && (!Boss || Distance < FVector::Dist(Boss->GetActorLocation(), Character.GetActorLocation())))
+		{
+			Boss = Enemy;
+		}
+
+		// Small bar and telegraph warning over each nearby enemy.
+		const FVector ScreenPosition = Project(Enemy->GetActorLocation() + FVector(0.f, 0.f, 150.f * Enemy->GetActorScale3D().Z), true);
+		if (ScreenPosition.Z <= 0.f || Distance > 1800.f)
+		{
+			continue;
+		}
+		if (!Enemy->bIsBoss && (bEngaged || Enemy->GetHealthFraction() < 1.f))
+		{
+			DrawBar(ScreenPosition.X - 50.f * S, ScreenPosition.Y, 100.f * S, 8.f * S, Enemy->GetHealthFraction(), ShadowGodsHUDStyle::Health, FString());
+		}
+		if (Enemy->IsWindingUpAttack())
+		{
+			DrawTextLine(TEXT("!"), ScreenPosition.X, ScreenPosition.Y - 40.f * S, ShadowGodsHUDStyle::Danger, 2.f, true);
+		}
+		if (Character.GetLockOnTarget() == Enemy)
+		{
+			DrawTextLine(TEXT("[ ]"), ScreenPosition.X, ScreenPosition.Y + 14.f * S, ShadowGodsHUDStyle::Text, 1.f, true);
+		}
+	}
+
+	if (Boss)
+	{
+		const float Width = 700.f * S;
+		const float X = (Canvas->ClipX - Width) * 0.5f;
+		const float Y = Canvas->ClipY - 140.f * S;
+		DrawTextLine(Boss->EnemyDisplayName.ToString(), X, Y - 30.f * S, ShadowGodsHUDStyle::Text, 1.f);
+		DrawBar(X, Y, Width, 16.f * S, Boss->GetHealthFraction(), ShadowGodsHUDStyle::Health, FString());
+	}
+}
+
+void AShadowGodsHUD::DrawInteractionPrompt(const AShadowGodsPlayerCharacter& Character)
+{
+	AActor* Focused = Character.GetFocusedInteractable();
+	if (!Focused || Character.IsDead())
+	{
+		return;
+	}
+	const FText Prompt = IShadowGodsInteractable::Execute_GetInteractPrompt(Focused);
+	DrawTextLine(FString::Printf(TEXT("[E] %s"), *Prompt.ToString()), Canvas->ClipX * 0.5f, Canvas->ClipY * 0.62f, ShadowGodsHUDStyle::Text, 1.f, true);
+}
+
+void AShadowGodsHUD::DrawMessages(const AShadowGodsPlayerController& Controller)
+{
+	const float S = GetUIScale();
+	const double Now = FPlatformTime::Seconds();
+	const TArray<FShadowGodsMessage>& Messages = Controller.GetMessages();
+
+	TArray<const FShadowGodsMessage*> Visible;
+	for (int32 Index = Messages.Num() - 1; Index >= 0 && Visible.Num() < 7; --Index)
+	{
+		if (Now - Messages[Index].ReceivedAt < ShadowGodsHUDStyle::MessageLifetimeSeconds)
+		{
+			Visible.Insert(&Messages[Index], 0);
+		}
+	}
+	if (Visible.Num() == 0)
+	{
+		return;
+	}
+
+	const float X = 30.f * S;
+	const float LineHeight = 24.f * S;
+	float Y = Canvas->ClipY - 80.f * S - LineHeight * Visible.Num() * 1.5f;
+	for (const FShadowGodsMessage* Message : Visible)
+	{
+		FLinearColor Color = ShadowGodsHUDStyle::Text;
+		switch (Message->Kind)
+		{
+		case EShadowGodsMessageKind::Dialogue: Color = ShadowGodsHUDStyle::Dialogue; break;
+		case EShadowGodsMessageKind::Quest: Color = ShadowGodsHUDStyle::Quest; break;
+		case EShadowGodsMessageKind::Reward: Color = ShadowGodsHUDStyle::Reward; break;
+		case EShadowGodsMessageKind::Warning: Color = ShadowGodsHUDStyle::Danger; break;
+		default: break;
+		}
+		const float Age = static_cast<float>(Now - Message->ReceivedAt);
+		Color.A = FMath::Clamp((static_cast<float>(ShadowGodsHUDStyle::MessageLifetimeSeconds) - Age) / 2.f, 0.f, 1.f);
+
+		// Long dialogue lines wrap at roughly 95 characters.
+		FString Text = Message->Speaker.IsEmpty() ? Message->Text : FString::Printf(TEXT("%s: %s"), *Message->Speaker, *Message->Text);
+		while (!Text.IsEmpty())
+		{
+			FString Line = Text;
+			if (Text.Len() > 95)
+			{
+				int32 Split = Text.Left(95).Find(TEXT(" "), ESearchCase::IgnoreCase, ESearchDir::FromEnd);
+				Split = Split > 40 ? Split : 95;
+				Line = Text.Left(Split);
+				Text = Text.Mid(Split).TrimStart();
+			}
+			else
+			{
+				Text.Reset();
+			}
+			DrawTextLine(Line, X, Y, Color, 0.75f);
+			Y += LineHeight;
+		}
+	}
+}
+
+void AShadowGodsHUD::DrawControls()
+{
+	if (FPlatformTime::Seconds() - FirstDrawTime > ShadowGodsHUDStyle::ControlsHintSeconds)
+	{
+		return;
+	}
+	const float S = GetUIScale();
+	DrawTextLine(TEXT("WASD move  Mouse look  LMB attack  RMB block  Shift dodge  F potion  E interact  Q/R/1/2 abilities  MMB lock-on  T talents"),
+		Canvas->ClipX * 0.5f, Canvas->ClipY - 36.f * S, ShadowGodsHUDStyle::Muted, 0.7f, true);
+}
+
+void AShadowGodsHUD::DrawDeathScreen()
+{
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
+	DrawTextLine(TEXT("YOU DIED"), Canvas->ClipX * 0.5f, Canvas->ClipY * 0.42f, FLinearColor(0.7f, 0.05f, 0.05f), 3.f, true);
+	DrawTextLine(TEXT("You will wake at the shrine. The enemies you fought have recovered."), Canvas->ClipX * 0.5f, Canvas->ClipY * 0.52f, ShadowGodsHUDStyle::Text, 0.9f, true);
+}
+
+void AShadowGodsHUD::DrawCompletionScreen(const AShadowGodsPlayerState& PlayerState)
+{
+	const float S = GetUIScale();
+	const float Width = 760.f * S;
+	const float X = (Canvas->ClipX - Width) * 0.5f;
+	const float Y = Canvas->ClipY * 0.22f;
+	DrawPanel(X, Y, Width, 230.f * S, 0.75f);
+	DrawTextLine(TEXT("VERTICAL SLICE COMPLETE"), Canvas->ClipX * 0.5f, Y + 20.f * S, ShadowGodsHUDStyle::Gold, 1.8f, true);
+	DrawTextLine(TEXT("You have earned an audience with King Eric."), Canvas->ClipX * 0.5f, Y + 80.f * S, ShadowGodsHUDStyle::Text, 0.9f, true);
+	const int32 Minutes = FMath::FloorToInt(PlayerState.CompletionTimeSeconds / 60.f);
+	const int32 Seconds = FMath::FloorToInt(PlayerState.CompletionTimeSeconds) % 60;
+	DrawTextLine(FString::Printf(TEXT("Time %d:%02d   Deaths %d   Level %d   Enemies slain %d"), Minutes, Seconds, PlayerState.Deaths, PlayerState.CharacterLevel, PlayerState.EnemiesKilled),
+		Canvas->ClipX * 0.5f, Y + 120.f * S, ShadowGodsHUDStyle::Quest, 0.9f, true);
+	DrawTextLine(TEXT("Keep exploring: Duskwatch Tower still holds the cult's secrets."), Canvas->ClipX * 0.5f, Y + 170.f * S, ShadowGodsHUDStyle::Muted, 0.75f, true);
+}
+
+void AShadowGodsHUD::DrawStartMenu(const AShadowGodsPlayerController& Controller)
+{
+	const float S = GetUIScale();
+	DrawRect(FLinearColor(0.03f, 0.02f, 0.02f, 0.92f), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
+	const float CX = Canvas->ClipX * 0.5f;
+	float Y = Canvas->ClipY * 0.18f;
+	DrawTextLine(TEXT("SHADOW GODS"), CX, Y, ShadowGodsHUDStyle::Gold, 2.6f, true);
+	Y += 90.f * S;
+	DrawTextLine(TEXT("Emberfall Vale - vertical slice"), CX, Y, ShadowGodsHUDStyle::Muted, 1.f, true);
+	Y += 80.f * S;
+
+	if (Controller.GetOpenMenu() != EShadowGodsMenu::Start)
+	{
+		DrawTextLine(TEXT("Preparing your character..."), CX, Y, ShadowGodsHUDStyle::Text, 1.f, true);
+		return;
+	}
+
+	auto DrawOptions = [this, CX, S, &Y](const FString& Title, const TArray<FString>& Options)
+	{
+		DrawTextLine(Title, CX, Y, ShadowGodsHUDStyle::Quest, 1.2f, true);
+		Y += 50.f * S;
+		for (int32 Index = 0; Index < Options.Num(); ++Index)
+		{
+			DrawTextLine(FString::Printf(TEXT("[%d]  %s"), Index + 1, *Options[Index]), CX, Y, ShadowGodsHUDStyle::Text, 1.f, true);
+			Y += 38.f * S;
+		}
+	};
+
+	switch (Controller.GetStartMenuStep())
+	{
+	case 0:
+		DrawOptions(TEXT("Choose a difficulty"), {
+			TEXT("Easy - slower, clearer enemy attacks; one attacker at a time; 5 potions"),
+			TEXT("Normal - the intended challenge"),
+			TEXT("Hard - faster, deadlier enemies; 2 potions") });
+		break;
+	case 1:
+		DrawOptions(TEXT("Choose a class"), {
+			TEXT("Warrior - sturdy, shield block, heavy strikes (recommended)"),
+			TEXT("Cleric - mace and healing magic"),
+			TEXT("Sorcerer - ranged arcane bolts, fragile"),
+			TEXT("Rogue - fast daggers, shadow step") });
+		break;
+	default:
+		DrawOptions(TEXT("Choose a race"), {
+			TEXT("Human - balanced"),
+			TEXT("Dwarf - more poise and defense, slower"),
+			TEXT("Halfling - faster, less health"),
+			TEXT("Elf - more mana, less poise") });
+		break;
+	}
+	Y += 20.f * S;
+	DrawTextLine(TEXT("Press a number key.  Esc goes back."), CX, Y, ShadowGodsHUDStyle::Muted, 0.8f, true);
+}
+
+void AShadowGodsHUD::DrawTalentMenu(const AShadowGodsPlayerController& Controller, const AShadowGodsPlayerState& PlayerState)
+{
+	const UShadowGodsProgressionSubsystem* Progression = GetGameInstance() ? GetGameInstance()->GetSubsystem<UShadowGodsProgressionSubsystem>() : nullptr;
+	if (!Progression)
+	{
+		return;
+	}
+
+	const float S = GetUIScale();
+	const TArray<FName> Options = Controller.GetTalentMenuOptions();
+	const float Width = 900.f * S;
+	const float X = (Canvas->ClipX - Width) * 0.5f;
+	float Y = Canvas->ClipY * 0.15f;
+	DrawPanel(X, Y, Width, (110.f + 34.f * FMath::Min(Options.Num(), 9)) * S, 0.85f);
+	Y += 16.f * S;
+	DrawTextLine(FString::Printf(TEXT("TALENTS - %d point(s) available"), PlayerState.TalentPoints), X + 20.f * S, Y, ShadowGodsHUDStyle::Gold, 1.1f);
+	Y += 46.f * S;
+
+	for (int32 Index = 0; Index < Options.Num() && Index < 9; ++Index)
+	{
+		const FST_TalentDefinition* Talent = Progression->FindTalent(Options[Index]);
+		if (!Talent)
+		{
+			continue;
+		}
+		const bool bOwned = PlayerState.HasUnlockedTalent(Options[Index]);
+		const FString Blocker = bOwned ? FString(TEXT("learned")) : Progression->GetPurchaseBlocker(&PlayerState, Options[Index]);
+		const FLinearColor Color = bOwned ? ShadowGodsHUDStyle::Muted : Blocker.IsEmpty() ? ShadowGodsHUDStyle::Reward : ShadowGodsHUDStyle::Text;
+		DrawTextLine(FString::Printf(TEXT("[%d] %s (%d pt) - %s"), Index + 1, *Talent->DisplayName.ToString(), Talent->PointCost,
+			Blocker.IsEmpty() ? *Talent->Description.ToString() : *Blocker), X + 20.f * S, Y, Color, 0.8f);
+		Y += 34.f * S;
+	}
+	DrawTextLine(TEXT("Number key: learn.  T or Esc: close."), X + 20.f * S, Y + 6.f * S, ShadowGodsHUDStyle::Muted, 0.75f);
+}
+
+void AShadowGodsHUD::DrawShopMenu(const AShadowGodsPlayerController& Controller, const AShadowGodsPlayerState& PlayerState)
+{
+	const AShadowGodsNPCActor* Vendor = Controller.GetShopVendor();
+	const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(this);
+	if (!Vendor || !Vendor->GetVendor())
+	{
+		return;
+	}
+
+	const TArray<const FST_ShopEntry*> Stock = Vendor->GetVendor()->GetStock();
+	const float S = GetUIScale();
+	const float Width = 640.f * S;
+	const float X = (Canvas->ClipX - Width) * 0.5f;
+	float Y = Canvas->ClipY * 0.15f;
+	DrawPanel(X, Y, Width, (110.f + 34.f * FMath::Min(Stock.Num(), 9)) * S, 0.85f);
+	Y += 16.f * S;
+	DrawTextLine(FString::Printf(TEXT("%s - you have %d gold"), *Vendor->DisplayName, PlayerState.Currency), X + 20.f * S, Y, ShadowGodsHUDStyle::Gold, 1.1f);
+	Y += 46.f * S;
+
+	for (int32 Index = 0; Index < Stock.Num() && Index < 9; ++Index)
+	{
+		const FST_ItemDefinition* Item = (Data && Data->GetItems()) ? Data->GetItems()->FindRow<FST_ItemDefinition>(Stock[Index]->ItemID, TEXT("Shop"), false) : nullptr;
+		const FString Name = Item ? Item->DisplayName.ToString() : Stock[Index]->ItemID.ToString();
+		const int32 Owned = PlayerState.InventoryComponent ? PlayerState.InventoryComponent->GetItemQuantity(Stock[Index]->ItemID) : 0;
+		const bool bAffordable = PlayerState.Currency >= Stock[Index]->Price;
+		DrawTextLine(FString::Printf(TEXT("[%d] %s - %d gold   (owned %d)"), Index + 1, *Name, Stock[Index]->Price, Owned), X + 20.f * S, Y,
+			bAffordable ? ShadowGodsHUDStyle::Text : ShadowGodsHUDStyle::Muted, 0.85f);
+		Y += 34.f * S;
+	}
+	DrawTextLine(TEXT("Number key: buy one.  Esc: close."), X + 20.f * S, Y + 6.f * S, ShadowGodsHUDStyle::Muted, 0.75f);
+}

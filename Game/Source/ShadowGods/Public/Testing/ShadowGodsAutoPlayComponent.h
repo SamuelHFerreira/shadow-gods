@@ -80,7 +80,8 @@ enum class EShadowGodsBotGoal : uint8
  *
  * Enable with -autoplay=<novice|average|skilled> (or ?autoplay= on the URL, or the
  * SGAutoPlay console command). Options: -AutoPlayTimeLimit=<game seconds>,
- * -AutoPlayReport=<file name>, -AutoPlayNoExit (keep the game running after the report).
+ * -AutoPlayReport=<file name>, -AutoPlayNoExit (keep the game running after the report),
+ * -AutoPlayScreenshotEvery=<game seconds> (rendered runs: saves screenshots under Saved/Screenshots).
  * Headless example (fast, deterministic): see Game/Tools/run-playtests.sh.
  */
 UCLASS(ClassGroup = (ShadowGods), meta = (BlueprintSpawnableComponent))
@@ -179,6 +180,11 @@ private:
 	int32 SwingsThisOpening = 0;
 	double NextHealCheckTime = 0.0;
 	double LastInteractTime = -100.0;
+
+	// Screenshots (rendered runs)
+	float ScreenshotInterval = 0.f;
+	double NextScreenshotTime = 0.0;
+	int32 ScreenshotIndex = 0;
 
 	// Report
 	int32 PotionsUsed = 0;
