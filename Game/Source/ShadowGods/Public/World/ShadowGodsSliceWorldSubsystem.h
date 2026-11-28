@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "World/ShadowGodsSliceLayout.h"
 #include "ShadowGodsSliceWorldSubsystem.generated.h"
 
 class AStaticMeshActor;
@@ -68,11 +69,13 @@ private:
 
 	void BuildGeometry();
 	void BuildLighting();
+	/** Dresses the blockout with the ShadowGodsArt plugin's look, when available (clients only). */
+	void BuildArt();
 	void SpawnGameplayActors();
 
 	AStaticMeshActor* SpawnBlock(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color, bool bCollision = true);
-	void SpawnBox(const FVector& Center, const FVector& Size, const FLinearColor& Color, float Yaw = 0.f);
-	void SpawnWallSegment(const FVector& From, const FVector& To, float Height, float Thickness, const FLinearColor& Color);
+	AStaticMeshActor* SpawnBox(const FVector& Center, const FVector& Size, const FLinearColor& Color, float Yaw = 0.f);
+	void SpawnWallSegment(const FVector& From, const FVector& To, float Height, float Thickness, const FLinearColor& Color, uint8 Kind);
 	UMaterialInstanceDynamic* GetColorMaterial(const FLinearColor& Color);
 
 	FDelegateHandle ActorsInitializedHandle;
@@ -80,6 +83,12 @@ private:
 	bool bSliceActive = false;
 
 	TMap<FName, FVector> PointsOfInterest;
+
+	/** What the blockout placed, for the art layer. */
+	FShadowGodsSliceArtLayout ArtLayout;
+
+	/** Every blockout block; hidden (collision kept) once the art layer replaces their look. */
+	TArray<TWeakObjectPtr<AStaticMeshActor>> BlockoutActors;
 
 	UPROPERTY(Transient)
 	TMap<uint32, TObjectPtr<UMaterialInstanceDynamic>> MaterialCache;

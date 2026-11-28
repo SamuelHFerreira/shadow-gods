@@ -1,4 +1,6 @@
 #include "World/ShadowGodsSliceWorldSubsystem.h"
+#include "World/ShadowGodsSliceArt.h"
+#include "Art/ShadowGodsArtSubsystem.h"
 #include "AI/Enemies/ShadowGodsEnemy_Undead.h"
 #include "AI/Enemies/ShadowGodsEnemy_Beastkin.h"
 #include "AI/Enemies/ShadowGodsEnemy_CultistCaster.h"
@@ -46,45 +48,6 @@ const FName UShadowGodsSliceWorldSubsystem::POI_DuskwatchTop(TEXT("POI_Duskwatch
 const FName UShadowGodsSliceWorldSubsystem::POI_AshgraveEntrance(TEXT("POI_AshgraveEntrance"));
 const FName UShadowGodsSliceWorldSubsystem::POI_AshgraveHall(TEXT("POI_AshgraveHall"));
 
-namespace ShadowGodsSliceLayout
-{
-	// Coordinates in cm. +X is north, +Y is east; Millhaven's square is the origin. The layout
-	// follows Game/Docs/vertical-slice-level-blockout.md, compressed to ~180 m across so the slice
-	// plays in minutes: Player Start (west) - Millhaven - Thornhollow Wood (east), Duskwatch Tower
-	// to the north, the Sunken Field and Ashgrave Barrow beneath it to the south.
-	static constexpr float GroundHalfExtent = 9000.f;
-	static constexpr float BoundaryWallHeight = 600.f;
-
-	// Duskwatch: a raised platform reached by a ramp from the south.
-	static constexpr float TowerPlatformHeight = 400.f;
-	static const FVector TowerPlatformCenter(6000.f, 0.f, 0.f);
-	static constexpr float TowerPlatformHalfSize = 600.f;
-	static constexpr float RampStartX = 4700.f;
-
-	// Ashgrave Barrow: a walled, roofless burial complex. North wall (with the entrance) at
-	// BarrowNorthX, an inner wall with a doorway at BarrowInnerX, the burial hall beyond it.
-	static constexpr float BarrowNorthX = -5200.f;
-	static constexpr float BarrowInnerX = -6400.f;
-	static constexpr float BarrowSouthX = -8000.f;
-	static constexpr float BarrowHalfWidth = 1400.f;
-	static constexpr float BarrowSideWallY = 500.f;
-	static constexpr float DoorHalfWidth = 260.f;
-	static constexpr float BarrowWallHeight = 450.f;
-
-	// Albedo kept well below 0.5: the low sun plus auto-exposure blew brighter values out to white.
-	static const FLinearColor GroundColor(0.16f, 0.085f, 0.035f);
-	static const FLinearColor PathColor(0.24f, 0.18f, 0.11f);
-	static const FLinearColor StoneColor(0.26f, 0.26f, 0.27f);
-	static const FLinearColor DarkStoneColor(0.13f, 0.135f, 0.14f);
-	static const FLinearColor BarrowFloorColor(0.09f, 0.09f, 0.1f);
-	static const FLinearColor WallColor(0.32f, 0.26f, 0.19f);
-	static const FLinearColor RoofColor(0.38f, 0.12f, 0.06f);
-	static const FLinearColor TrunkColor(0.22f, 0.13f, 0.07f);
-	static const FLinearColor CanopyColor(0.7f, 0.28f, 0.04f);
-	static const FLinearColor CanopyColorAlt(0.55f, 0.15f, 0.03f);
-	static const FLinearColor GraveColor(0.4f, 0.4f, 0.42f);
-	static const FLinearColor ShrineColor(0.95f, 0.85f, 0.45f);
-}
 
 bool UShadowGodsSliceWorldSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
@@ -307,11 +270,35 @@ void UShadowGodsSliceWorldSubsystem::EnsureBuilt()
 	if (World->GetNetMode() != NM_DedicatedServer)
 	{
 		BuildLighting();
+		BuildArt();
 	}
 	if (World->GetNetMode() != NM_Client)
 	{
 		SpawnGameplayActors();
 	}
+}
+
+void UShadowGodsSliceWorldSubsystem::BuildArt()
+{
+	UShadowGodsArtSubsystem* Art = UShadowGodsArtSubsystem::Get(this);
+	if (!Art || !Art->IsAvailable())
+	{
+		return;
+	}
+
+	const double StartSeconds = FPlatformTime::Seconds();
+	FShadowGodsSliceArt Builder(*GetWorld(), *Art, ArtLayout, PointsOfInterest);
+	const int32 Triangles = Builder.Build();
+
+	// The blockout stays for collision and navigation; only its look is replaced.
+	for (const TWeakObjectPtr<AStaticMeshActor>& Block : BlockoutActors)
+	{
+		if (AStaticMeshActor* Actor = Block.Get())
+		{
+			Actor->GetStaticMeshComponent()->SetVisibility(false);
+		}
+	}
+	UE_LOG(LogShadowGods, Display, TEXT("Art: dressed the slice (%d triangles) in %.2f s."), Triangles, FPlatformTime::Seconds() - StartSeconds);
 }
 
 UMaterialInstanceDynamic* UShadowGodsSliceWorldSubsystem::GetColorMaterial(const FLinearColor& Color)
@@ -360,16 +347,17 @@ AStaticMeshActor* UShadowGodsSliceWorldSubsystem::SpawnBlock(UStaticMesh* Mesh, 
 	}
 	Actor->SetFlags(RF_Transient);
 	Actor->FinishSpawning(Transform);
+	BlockoutActors.Add(Actor);
 	return Actor;
 }
 
-void UShadowGodsSliceWorldSubsystem::SpawnBox(const FVector& Center, const FVector& Size, const FLinearColor& Color, float Yaw)
+AStaticMeshActor* UShadowGodsSliceWorldSubsystem::SpawnBox(const FVector& Center, const FVector& Size, const FLinearColor& Color, float Yaw)
 {
 	// The engine cube is 100 cm with its pivot at the centre.
-	SpawnBlock(CubeMesh, Center, FRotator(0.f, Yaw, 0.f), Size / 100.f, Color);
+	return SpawnBlock(CubeMesh, Center, FRotator(0.f, Yaw, 0.f), Size / 100.f, Color);
 }
 
-void UShadowGodsSliceWorldSubsystem::SpawnWallSegment(const FVector& From, const FVector& To, float Height, float Thickness, const FLinearColor& Color)
+void UShadowGodsSliceWorldSubsystem::SpawnWallSegment(const FVector& From, const FVector& To, float Height, float Thickness, const FLinearColor& Color, uint8 Kind)
 {
 	const FVector Delta = To - From;
 	const float Length = Delta.Size2D();
@@ -377,6 +365,7 @@ void UShadowGodsSliceWorldSubsystem::SpawnWallSegment(const FVector& From, const
 	{
 		return;
 	}
+	ArtLayout.Walls.Add({ From, To, Height, Thickness, static_cast<FShadowGodsSliceArtLayout::EWallKind>(Kind) });
 	const FVector Center = (From + To) * 0.5f + FVector(0.f, 0.f, Height * 0.5f);
 	SpawnBox(Center, FVector(Length, Thickness, Height), Color, Delta.Rotation().Yaw);
 }
@@ -388,10 +377,10 @@ void UShadowGodsSliceWorldSubsystem::BuildGeometry()
 	// --- Ground and the edge of the world ---------------------------------------------------
 	SpawnBox(FVector(0.f, 0.f, -50.f), FVector(GroundHalfExtent * 2.f, GroundHalfExtent * 2.f, 100.f), GroundColor);
 	const float E = GroundHalfExtent;
-	SpawnWallSegment(FVector(-E, -E, 0.f), FVector(E, -E, 0.f), BoundaryWallHeight, 200.f, DarkStoneColor);
-	SpawnWallSegment(FVector(E, -E, 0.f), FVector(E, E, 0.f), BoundaryWallHeight, 200.f, DarkStoneColor);
-	SpawnWallSegment(FVector(E, E, 0.f), FVector(-E, E, 0.f), BoundaryWallHeight, 200.f, DarkStoneColor);
-	SpawnWallSegment(FVector(-E, E, 0.f), FVector(-E, -E, 0.f), BoundaryWallHeight, 200.f, DarkStoneColor);
+	SpawnWallSegment(FVector(-E, -E, 0.f), FVector(E, -E, 0.f), BoundaryWallHeight, BoundaryWallThickness, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Boundary));
+	SpawnWallSegment(FVector(E, -E, 0.f), FVector(E, E, 0.f), BoundaryWallHeight, BoundaryWallThickness, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Boundary));
+	SpawnWallSegment(FVector(E, E, 0.f), FVector(-E, E, 0.f), BoundaryWallHeight, BoundaryWallThickness, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Boundary));
+	SpawnWallSegment(FVector(-E, E, 0.f), FVector(-E, -E, 0.f), BoundaryWallHeight, BoundaryWallThickness, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Boundary));
 
 	// Dirt roads (visual only) from the square to every point of interest.
 	SpawnBlock(CubeMesh, FVector(0.f, 1700.f, 1.f), FRotator::ZeroRotator, FVector(4.f, 68.f, 0.02f), PathColor, false);
@@ -410,7 +399,8 @@ void UShadowGodsSliceWorldSubsystem::BuildGeometry()
 	};
 	for (const FHouse& House : Houses)
 	{
-		SpawnBox(House.Center + FVector(0.f, 0.f, 175.f), FVector(560.f, 460.f, 350.f), WallColor, House.Yaw);
+		SpawnBox(House.Center + FVector(0.f, 0.f, 175.f), FVector(HouseLength, HouseWidth, HouseWallHeight), WallColor, House.Yaw);
+		ArtLayout.Houses.Add({ House.Center, FRotator(0.f, House.Yaw, 0.f) });
 		SpawnBlock(ConeMesh, House.Center + FVector(0.f, 0.f, 350.f + 110.f), FRotator(0.f, House.Yaw + 45.f, 0.f), FVector(5.f, 5.f, 2.2f), RoofColor, false);
 	}
 	SpawnBlock(CylinderMesh, FVector(1600.f, -2300.f, 450.f), FRotator::ZeroRotator, FVector(4.f, 4.f, 9.f), WallColor);
@@ -436,11 +426,17 @@ void UShadowGodsSliceWorldSubsystem::BuildGeometry()
 		if (Index % 5 == 0)
 		{
 			const float Height = FieldRandom.FRandRange(150.f, 380.f);
-			SpawnBlock(CylinderMesh, Spot + FVector(0.f, 0.f, Height * 0.5f), FRotator(FieldRandom.FRandRange(-8.f, 8.f), 0.f, FieldRandom.FRandRange(-8.f, 8.f)), FVector(0.9f, 0.9f, Height / 100.f), StoneColor);
+			if (const AStaticMeshActor* Pillar = SpawnBlock(CylinderMesh, Spot + FVector(0.f, 0.f, Height * 0.5f), FRotator(FieldRandom.FRandRange(-8.f, 8.f), 0.f, FieldRandom.FRandRange(-8.f, 8.f)), FVector(0.9f, 0.9f, Height / 100.f), StoneColor))
+			{
+				ArtLayout.Pillars.Add({ Spot, Pillar->GetActorRotation(), Height, 45.f });
+			}
 		}
 		else
 		{
-			SpawnBox(Spot + FVector(0.f, 0.f, 45.f), FVector(40.f, 110.f, 90.f), GraveColor, FieldRandom.FRandRange(-25.f, 25.f));
+			if (const AStaticMeshActor* Grave = SpawnBox(Spot + FVector(0.f, 0.f, 45.f), FVector(40.f, 110.f, 90.f), GraveColor, FieldRandom.FRandRange(-25.f, 25.f)))
+			{
+				ArtLayout.Graves.Add({ Spot, Grave->GetActorRotation(), 90.f, 0.f });
+			}
 		}
 	}
 
@@ -460,6 +456,7 @@ void UShadowGodsSliceWorldSubsystem::BuildGeometry()
 		SpawnBlock(CylinderMesh, Spot + FVector(0.f, 0.f, TrunkHeight * 0.5f), FRotator::ZeroRotator, FVector(0.6f, 0.6f, TrunkHeight / 100.f), TrunkColor);
 		const float CanopySize = WoodRandom.FRandRange(2.6f, 4.0f);
 		SpawnBlock(SphereMesh, Spot + FVector(0.f, 0.f, TrunkHeight + CanopySize * 30.f), FRotator::ZeroRotator, FVector(CanopySize), (Index % 3 == 0) ? CanopyColorAlt : CanopyColor, false);
+		ArtLayout.Trees.Add({ Spot, FRotator::ZeroRotator, TrunkHeight, CanopySize * 50.f });
 	}
 
 	// --- Duskwatch Tower: platform, ramp, broken tower -------------------------------------
@@ -482,27 +479,27 @@ void UShadowGodsSliceWorldSubsystem::BuildGeometry()
 	// Parapets (low, so casters stay visible) on three sides.
 	const float P = TowerPlatformHalfSize;
 	const FVector PC = TowerPlatformCenter + FVector(0.f, 0.f, TowerPlatformHeight);
-	SpawnWallSegment(PC + FVector(P, -P, 0.f), PC + FVector(P, P, 0.f), 90.f, 40.f, DarkStoneColor);
-	SpawnWallSegment(PC + FVector(-P, P, 0.f), PC + FVector(P, P, 0.f), 90.f, 40.f, DarkStoneColor);
-	SpawnWallSegment(PC + FVector(-P, -P, 0.f), PC + FVector(P, -P, 0.f), 90.f, 40.f, DarkStoneColor);
+	SpawnWallSegment(PC + FVector(P, -P, 0.f), PC + FVector(P, P, 0.f), ParapetHeight, 40.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Parapet));
+	SpawnWallSegment(PC + FVector(-P, P, 0.f), PC + FVector(P, P, 0.f), ParapetHeight, 40.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Parapet));
+	SpawnWallSegment(PC + FVector(-P, -P, 0.f), PC + FVector(P, -P, 0.f), ParapetHeight, 40.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Parapet));
 
 	// --- Ashgrave Barrow: walled rooms with single doorways ---------------------------------
 	const float W = BarrowHalfWidth;
 	const float H = BarrowWallHeight;
 	const float D = DoorHalfWidth;
 	// North wall with the entrance.
-	SpawnWallSegment(FVector(BarrowNorthX, -W, 0.f), FVector(BarrowNorthX, -D, 0.f), H, 80.f, DarkStoneColor);
-	SpawnWallSegment(FVector(BarrowNorthX, D, 0.f), FVector(BarrowNorthX, W, 0.f), H, 80.f, DarkStoneColor);
+	SpawnWallSegment(FVector(BarrowNorthX, -W, 0.f), FVector(BarrowNorthX, -D, 0.f), H, 80.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
+	SpawnWallSegment(FVector(BarrowNorthX, D, 0.f), FVector(BarrowNorthX, W, 0.f), H, 80.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
 	// Outer walls.
-	SpawnWallSegment(FVector(BarrowNorthX, -W, 0.f), FVector(BarrowSouthX, -W, 0.f), H, 80.f, DarkStoneColor);
-	SpawnWallSegment(FVector(BarrowNorthX, W, 0.f), FVector(BarrowSouthX, W, 0.f), H, 80.f, DarkStoneColor);
-	SpawnWallSegment(FVector(BarrowSouthX, -W, 0.f), FVector(BarrowSouthX, W, 0.f), H, 80.f, DarkStoneColor);
+	SpawnWallSegment(FVector(BarrowNorthX, -W, 0.f), FVector(BarrowSouthX, -W, 0.f), H, 80.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
+	SpawnWallSegment(FVector(BarrowNorthX, W, 0.f), FVector(BarrowSouthX, W, 0.f), H, 80.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
+	SpawnWallSegment(FVector(BarrowSouthX, -W, 0.f), FVector(BarrowSouthX, W, 0.f), H, 80.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
 	// Inner wall with the doorway into the burial hall.
-	SpawnWallSegment(FVector(BarrowInnerX, -W, 0.f), FVector(BarrowInnerX, -D, 0.f), H, 80.f, DarkStoneColor);
-	SpawnWallSegment(FVector(BarrowInnerX, D, 0.f), FVector(BarrowInnerX, W, 0.f), H, 80.f, DarkStoneColor);
+	SpawnWallSegment(FVector(BarrowInnerX, -W, 0.f), FVector(BarrowInnerX, -D, 0.f), H, 80.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
+	SpawnWallSegment(FVector(BarrowInnerX, D, 0.f), FVector(BarrowInnerX, W, 0.f), H, 80.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
 	// Side chamber off the antechamber, with its own doorway.
-	SpawnWallSegment(FVector(BarrowNorthX, BarrowSideWallY, 0.f), FVector(-5600.f, BarrowSideWallY, 0.f), H, 60.f, DarkStoneColor);
-	SpawnWallSegment(FVector(-6050.f, BarrowSideWallY, 0.f), FVector(BarrowInnerX, BarrowSideWallY, 0.f), H, 60.f, DarkStoneColor);
+	SpawnWallSegment(FVector(BarrowNorthX, BarrowSideWallY, 0.f), FVector(-5600.f, BarrowSideWallY, 0.f), H, 60.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
+	SpawnWallSegment(FVector(-6050.f, BarrowSideWallY, 0.f), FVector(BarrowInnerX, BarrowSideWallY, 0.f), H, 60.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
 	// Floor slab and a sarcophagus in the hall.
 	SpawnBlock(CubeMesh, FVector((BarrowNorthX + BarrowSouthX) * 0.5f, 0.f, 1.f), FRotator::ZeroRotator, FVector((BarrowNorthX - BarrowSouthX) / 100.f, W * 2.f / 100.f, 0.02f), BarrowFloorColor, false);
 	SpawnBox(FVector(-7700.f, 0.f, 50.f), FVector(220.f, 120.f, 100.f), GraveColor);
@@ -511,6 +508,7 @@ void UShadowGodsSliceWorldSubsystem::BuildGeometry()
 	{
 		const float Y = (Index % 2 == 0 ? -1 : 1) * (W + 500.f + Index * 150.f);
 		SpawnBlock(SphereMesh, FVector(-6200.f - Index * 400.f, Y, -150.f), FRotator::ZeroRotator, FVector(8.f, 8.f, 4.f), GroundColor);
+		ArtLayout.Mounds.Add({ FVector(-6200.f - Index * 400.f, Y, -150.f), FRotator::ZeroRotator, 200.f, 400.f });
 	}
 }
 
@@ -520,13 +518,19 @@ void UShadowGodsSliceWorldSubsystem::BuildLighting()
 	FActorSpawnParameters Params;
 	Params.ObjectFlags |= RF_Transient;
 
+	// The dressed level (ShadowGodsArt) gets a darker dusk: lower sun, colder fill, volumetric fog.
+	const UShadowGodsArtSubsystem* Art = UShadowGodsArtSubsystem::Get(this);
+	const bool bMood = Art && Art->IsAvailable();
+
 	// A low autumn sun: the eclipse is coming, so the light is warm but long-shadowed.
-	if (ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector(0.f, 0.f, 3000.f), FRotator(-38.f, 35.f, 0.f), Params))
+	if (ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector(0.f, 0.f, 3000.f), bMood ? FRotator(-9.f, 22.f, 0.f) : FRotator(-38.f, 35.f, 0.f), Params))
 	{
 		UDirectionalLightComponent* Light = Cast<UDirectionalLightComponent>(Sun->GetLightComponent());
 		Light->SetMobility(EComponentMobility::Movable);
-		Light->SetIntensity(7.f);
-		Light->SetLightColor(FLinearColor(1.f, 0.82f, 0.62f));
+		Light->SetIntensity(bMood ? 4.f : 7.f);
+		Light->SetLightColor(bMood ? FLinearColor(1.f, 0.5f, 0.27f) : FLinearColor(1.f, 0.82f, 0.62f));
+		Light->bEnableLightShaftBloom = bMood;
+		Light->SetVolumetricScatteringIntensity(bMood ? 1.4f : 1.f);
 		Light->SetAtmosphereSunLight(true);
 		// The sun, not the fill light, drives forward shading / fog (avoids the engine's on-screen warning).
 		Light->SetForwardShadingPriority(1);
@@ -537,6 +541,13 @@ void UShadowGodsSliceWorldSubsystem::BuildLighting()
 	{
 		USkyAtmosphereComponent* Atmosphere = NewObject<USkyAtmosphereComponent>(Sky, TEXT("SkyAtmosphere"));
 		Sky->SetRootComponent(Atmosphere);
+		if (bMood)
+		{
+			// Ash-laden dusk: more haze, a dimmer blue.
+			Atmosphere->SetMieScatteringScale(0.03f);
+			Atmosphere->SetMieAnisotropy(0.85f);
+			Atmosphere->SetRayleighScattering(FLinearColor(0.0331f, 0.0697f, 0.1649f) * 0.55f);
+		}
 		Atmosphere->RegisterComponent();
 	}
 
@@ -546,8 +557,8 @@ void UShadowGodsSliceWorldSubsystem::BuildLighting()
 		Light->SetMobility(EComponentMobility::Movable);
 		Light->bRealTimeCapture = true;
 		Light->bLowerHemisphereIsBlack = false;
-		Light->SetLowerHemisphereColor(FLinearColor(0.12f, 0.08f, 0.05f));
-		Light->SetIntensity(1.5f);
+		Light->SetLowerHemisphereColor(bMood ? FLinearColor(0.06f, 0.045f, 0.04f) : FLinearColor(0.12f, 0.08f, 0.05f));
+		Light->SetIntensity(bMood ? 0.75f : 1.5f);
 		SkyLight->FinishSpawning(FTransform::Identity);
 		Light->RecaptureSky();
 	}
@@ -558,8 +569,8 @@ void UShadowGodsSliceWorldSubsystem::BuildLighting()
 	{
 		UDirectionalLightComponent* Light = Cast<UDirectionalLightComponent>(Fill->GetLightComponent());
 		Light->SetMobility(EComponentMobility::Movable);
-		Light->SetIntensity(2.2f);
-		Light->SetLightColor(FLinearColor(0.6f, 0.68f, 0.9f));
+		Light->SetIntensity(bMood ? 0.9f : 2.2f);
+		Light->SetLightColor(bMood ? FLinearColor(0.45f, 0.55f, 0.9f) : FLinearColor(0.6f, 0.68f, 0.9f));
 		Light->SetCastShadows(false);
 		Light->SetAtmosphereSunLight(false);
 	}
@@ -576,16 +587,42 @@ void UShadowGodsSliceWorldSubsystem::BuildLighting()
 	if (APostProcessVolume* PostProcess = World->SpawnActor<APostProcessVolume>(FVector::ZeroVector, FRotator::ZeroRotator, Params))
 	{
 		PostProcess->bUnbound = true;
-		PostProcess->Settings.bOverride_AutoExposureBias = true;
-		PostProcess->Settings.AutoExposureBias = -0.3f;
-		PostProcess->Settings.bOverride_VignetteIntensity = true;
-		PostProcess->Settings.VignetteIntensity = 0.5f;
+		FPostProcessSettings& Settings = PostProcess->Settings;
+		Settings.bOverride_AutoExposureBias = true;
+		Settings.AutoExposureBias = bMood ? -0.85f : -0.3f;
+		Settings.bOverride_VignetteIntensity = true;
+		Settings.VignetteIntensity = bMood ? 0.65f : 0.5f;
+		if (bMood)
+		{
+			// Muted, contrasty, cool shadows and warm highlights - the reference art's grade.
+			Settings.bOverride_ColorSaturation = true;
+			Settings.ColorSaturation = FVector4(0.82f, 0.82f, 0.82f, 1.f);
+			Settings.bOverride_ColorContrast = true;
+			Settings.ColorContrast = FVector4(1.12f, 1.12f, 1.12f, 1.f);
+			Settings.bOverride_ColorGainShadows = true;
+			Settings.ColorGainShadows = FVector4(0.9f, 0.95f, 1.08f, 1.f);
+			Settings.bOverride_ColorGainHighlights = true;
+			Settings.ColorGainHighlights = FVector4(1.06f, 1.f, 0.92f, 1.f);
+			Settings.bOverride_BloomIntensity = true;
+			Settings.BloomIntensity = 0.9f;
+			Settings.bOverride_FilmGrainIntensity = true;
+			Settings.FilmGrainIntensity = 0.12f;
+		}
 	}
 
 	if (AExponentialHeightFog* Fog = World->SpawnActor<AExponentialHeightFog>(FVector(0.f, 0.f, -200.f), FRotator::ZeroRotator, Params))
 	{
-		Fog->GetComponent()->SetFogDensity(0.012f);
-		Fog->GetComponent()->SetFogInscatteringColor(FLinearColor(0.45f, 0.32f, 0.25f));
+		UExponentialHeightFogComponent* FogComponent = Fog->GetComponent();
+		FogComponent->SetFogDensity(bMood ? 0.03f : 0.012f);
+		FogComponent->SetFogInscatteringColor(bMood ? FLinearColor(0.26f, 0.17f, 0.2f) : FLinearColor(0.45f, 0.32f, 0.25f));
+		if (bMood)
+		{
+			FogComponent->SetFogHeightFalloff(0.35f);
+			FogComponent->SetVolumetricFog(true);
+			FogComponent->SetVolumetricFogScatteringDistribution(0.55f);
+			FogComponent->SetVolumetricFogExtinctionScale(1.2f);
+			FogComponent->SetVolumetricFogAlbedo(FColor(200, 185, 180));
+		}
 	}
 
 	auto SpawnPointLight = [World, &Params](const FVector& Location, const FLinearColor& Color, float Intensity, float Radius)
