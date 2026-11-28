@@ -18,6 +18,7 @@ AShadowGodsEnemy_BarrowWarden::AShadowGodsEnemy_BarrowWarden()
 	AttackAbilities.Add(UGA_Enemy_WardenCleave::StaticClass());
 	AttackAbilities.Add(UGA_Enemy_WardenThrust::StaticClass());
 	PostAttackPause = FVector2D(0.4f, 0.9f);
+	LeashRadius = 3500.f;
 	AggroRadius = 1400.f;
 	ExperienceReward = 350;
 	CurrencyReward = 120;

@@ -45,8 +45,12 @@ public:
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** Drops the current target and walks home. */
-	void ResetAggro();
+	/**
+	 * Drops the current target and walks home. bHealOnArrival restores full health once home - the
+	 * Souls-like reset after the player dies. A leashed boss keeps its wounds, so kiting it out of
+	 * its arena doesn't undo the fight.
+	 */
+	void ResetAggro(bool bHealOnArrival = true);
 
 	/** Engage Target immediately (e.g. it hit us from outside our sight cone). */
 	void EngageTarget(AShadowGodsCharacterBase* NewTarget);
@@ -94,4 +98,5 @@ private:
 	double NextRepathTime = 0.0;
 	float StrafeSign = 1.f;
 	bool bUseNativeBrain = true;
+	bool bHealWhenHome = true;
 };

@@ -184,8 +184,9 @@ void AShadowGodsAIControllerBase::EngageTarget(AShadowGodsCharacterBase* NewTarg
 	}
 }
 
-void AShadowGodsAIControllerBase::ResetAggro()
+void AShadowGodsAIControllerBase::ResetAggro(bool bHealOnArrival)
 {
+	bHealWhenHome = bHealOnArrival;
 	Target.Reset();
 	ClearFocus(EAIFocusPriority::Gameplay);
 	SetEngaged(false, nullptr);
@@ -238,18 +239,21 @@ void AShadowGodsAIControllerBase::TickBrain(float DeltaSeconds)
 	if (CurrentTarget)
 	{
 		const FVector Home = Enemy->GetHomeLocation();
-		const bool bTargetLost = CurrentTarget->IsDead() || CurrentTarget->HasGameplayTag(ShadowGodsGameplayTags::State_Stealth);
+		// Stealth breaks pursuit, not a fight at arm's length - otherwise Shadow Step would reset
+		// (and fully heal) any enemy on demand.
+		const bool bTargetLost = CurrentTarget->IsDead()
+			|| (CurrentTarget->HasGameplayTag(ShadowGodsGameplayTags::State_Stealth) && FVector::Dist(CurrentTarget->GetActorLocation(), Enemy->GetActorLocation()) > 900.f);
 		const bool bLeashed = FVector::Dist(Enemy->GetActorLocation(), Home) > Enemy->LeashRadius
 			|| FVector::Dist(CurrentTarget->GetActorLocation(), Home) > Enemy->LeashRadius * 1.2f;
 		if (bTargetLost || bLeashed)
 		{
-			ResetAggro();
+			ResetAggro(!Enemy->bIsBoss);
 			CurrentTarget = nullptr;
 		}
 	}
 	else if (BrainState == EShadowGodsAIState::Engaged || BrainState == EShadowGodsAIState::Recovering)
 	{
-		ResetAggro();
+		ResetAggro(!Enemy->bIsBoss);
 	}
 
 	switch (BrainState)
@@ -271,7 +275,10 @@ void AShadowGodsAIControllerBase::TickBrain(float DeltaSeconds)
 		if (FVector::Dist2D(Enemy->GetActorLocation(), Home) <= ShadowGodsAITuning::HomeArrivalRadius)
 		{
 			StopMovement();
-			Enemy->RestoreVitals();
+			if (bHealWhenHome)
+			{
+				Enemy->RestoreVitals();
+			}
 			SetBrainState(EShadowGodsAIState::Idle);
 		}
 		else

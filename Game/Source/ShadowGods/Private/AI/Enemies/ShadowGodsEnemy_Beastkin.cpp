@@ -28,6 +28,7 @@ AShadowGodsEnemy_Beastkin::AShadowGodsEnemy_Beastkin()
 	AttackAbilities.Add(UGA_Enemy_BeastkinPounce::StaticClass());
 	PhaseTwoEffectClass = UGE_PhaseTwo_Beastkin::StaticClass();
 	PostAttackPause = FVector2D(0.3f, 0.7f);
+	LeashRadius = 4200.f;
 	AggroRadius = 1300.f;
 	ExperienceReward = 250;
 	CurrencyReward = 90;
@@ -87,7 +88,7 @@ void AShadowGodsEnemy_Beastkin::SetPhaseTwo(bool bEnable)
 		}
 		PhaseOneWindupScale = AttackWindupScale;
 		PhaseOneRecoveryScale = AttackRecoveryScale;
-		AttackWindupScale *= 0.8f;
+		AttackWindupScale *= 0.9f;
 		AttackRecoveryScale *= 0.75f;
 	}
 	else
