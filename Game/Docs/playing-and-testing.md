@@ -134,6 +134,16 @@ is open.) The result is `<output folder>\Windows\ShadowGods.exe` (about 0.9 GB);
 staged into the pak, and the packaged game accepts the same switches as above (`-difficulty=`,
 `-autoplay=`, `-skipmenu`, ...).
 
+## Art review
+
+With the ShadowGodsArt plugin mounted (`art-pipeline.md`), `-SGArtReview` lines up every class,
+race and enemy, flies a camera through the slice's locations, saves screenshots to
+`Saved/Screenshots/<platform>/artreview_*.png`, logs the average frame time, and quits:
+
+```text
+UnrealEditor.exe <path>\ShadowGods.uproject -game -windowed -ResX=1280 -ResY=720 -skipmenu -SGArtReview
+```
+
 ## Debug console commands (development builds)
 
 `SGCompleteQuest <QuestID>`, `SGGiveXP <n>`, `SGTeleport <POI_*>`, `SGDifficulty easy|normal|hard`,
