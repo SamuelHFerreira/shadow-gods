@@ -1,0 +1,13 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "Shadow Gods Art",
+	"Description": "Generated art for Shadow Gods: PBR textures, surface and terrain materials, and the dressed UE5 mannequin. Built by Game/Tools/art/build_art.bat; lives outside the repository (see Game/Docs/art-pipeline.md).",
+	"Category": "Content",
+	"CreatedBy": "Shadow Gods art pipeline",
+	"CanContainContent": true,
+	"EnabledByDefault": true,
+	"IsBetaVersion": false,
+	"Installed": false
+}

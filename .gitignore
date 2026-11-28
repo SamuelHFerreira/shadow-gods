@@ -28,3 +28,6 @@ ControlPlane/npm-debug.log*
 # --- OS ---
 .DS_Store
 Thumbs.db
+
+# --- Python ---
+__pycache__/
