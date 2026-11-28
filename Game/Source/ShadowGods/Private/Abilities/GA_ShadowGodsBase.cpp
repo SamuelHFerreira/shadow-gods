@@ -299,6 +299,14 @@ void UGA_ShadowGodsBase::SetTelegraph(bool bActive, float Reach, AActor* Target)
 	}
 }
 
+void UGA_ShadowGodsBase::EndAbilityFromServer()
+{
+	if (!IsPredictingClient())
+	{
+		K2_EndAbility();
+	}
+}
+
 void UGA_ShadowGodsBase::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
 	SetTelegraph(false, 0.f, nullptr);

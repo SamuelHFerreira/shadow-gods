@@ -537,11 +537,36 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 
 	case EShadowGodsQuestObjectiveType::KillEncounter:
 	case EShadowGodsQuestObjectiveType::KillEnemyType:
+	{
 		if (const AShadowGodsCharacterBase* Enemy = FindObjectiveEnemy(Character, Quest))
 		{
 			SetTravelGoal(Enemy->GetActorLocation(), 250.f);
 			break;
 		}
+		// Can't tell which enemies count (or they're out of view): at the objective, go after
+		// whatever hostile is nearby, as a player would.
+		FVector Objective;
+		if (Slice && Slice->GetPointOfInterest(Quest->ObjectiveLocationID, Objective)
+			&& FVector::Dist2D(Objective, Character->GetActorLocation()) < 600.f)
+		{
+			const AShadowGodsEnemyCharacterBase* Nearest = nullptr;
+			float NearestDistance = 3000.f;
+			for (TActorIterator<AShadowGodsEnemyCharacterBase> It(GetWorld()); It; ++It)
+			{
+				const float Distance = FVector::Dist2D(It->GetActorLocation(), Objective);
+				if (Character->IsHostileTo(*It) && Distance < NearestDistance)
+				{
+					NearestDistance = Distance;
+					Nearest = *It;
+				}
+			}
+			if (Nearest)
+			{
+				SetTravelGoal(Nearest->GetActorLocation(), 250.f);
+				break;
+			}
+		}
+	}
 		[[fallthrough]];
 
 	case EShadowGodsQuestObjectiveType::ReachLocation:

@@ -32,7 +32,7 @@ void UGA_TemporaryFlight::ActivateAbility(const FGameplayAbilitySpecHandle Handl
 
 void UGA_TemporaryFlight::EndFlight()
 {
-	K2_EndAbility();
+	EndAbilityFromServer();
 }
 
 void UGA_TemporaryFlight::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)

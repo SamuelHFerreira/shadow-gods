@@ -46,5 +46,5 @@ void UGA_TargetedHeal::OnCastFinished()
 		}
 	}
 
-	K2_EndAbility();
+	EndAbilityFromServer();
 }

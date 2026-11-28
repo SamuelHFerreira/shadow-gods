@@ -28,7 +28,7 @@ void UGA_DivineWard::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 
 	if (UAbilityTask_WaitDelay* WaitTask = UAbilityTask_WaitDelay::WaitDelay(this, WardDurationSeconds))
 	{
-		WaitTask->OnFinish.AddDynamic(this, &UGA_DivineWard::K2_EndAbility);
+		WaitTask->OnFinish.AddDynamic(this, &UGA_DivineWard::EndAbilityFromServer);
 		WaitTask->ReadyForActivation();
 	}
 	else

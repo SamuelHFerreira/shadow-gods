@@ -96,6 +96,22 @@ available in the editor under Tools > Session Frontend > Automation):
   `ShadowGods.World.*` - archetype stats and AI-usable attacks, character creation and talent
   purchase rules, the XP curve, the main quest chain to the ending, the runtime slice build.
 
+## Multiplayer smoke test (dedicated server + autoplay client)
+
+With a launcher engine the dedicated server runs from the editor binary (see
+`control-plane-integration.md`):
+
+```text
+UnrealEditor-Cmd.exe <path>\ShadowGods.uproject /Game/Maps/Continent_01/Continent_01_P -server -difficulty=easy -log
+UnrealEditor-Cmd.exe <path>\ShadowGods.uproject 127.0.0.1 -game -nullrhi -autoplay=average -AutoPlayReport=mpclient
+```
+
+Don't use `-benchmark` here: server and client must both run in real time. The client gets the
+start menu from the server (class options on the client command line aren't sent at login), and
+the bot answers it through the same server RPC a player's key press uses. This exercises every
+client-to-server path the slice has: movement, predicted abilities, interaction, the shop,
+talents, quest and message replication, death and respawn.
+
 ## Debug console commands (development builds)
 
 `SGCompleteQuest <QuestID>`, `SGGiveXP <n>`, `SGTeleport <POI_*>`, `SGDifficulty easy|normal|hard`,

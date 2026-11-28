@@ -62,7 +62,7 @@ void UGA_Dodge::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const F
 	// a stale timer from an earlier activation could otherwise end a later one early.
 	if (UAbilityTask_WaitDelay* WaitTask = UAbilityTask_WaitDelay::WaitDelay(this, DodgeDurationSeconds))
 	{
-		WaitTask->OnFinish.AddDynamic(this, &UGA_Dodge::K2_EndAbility);
+		WaitTask->OnFinish.AddDynamic(this, &UGA_Dodge::EndAbilityFromServer);
 		WaitTask->ReadyForActivation();
 	}
 	else

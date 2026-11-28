@@ -43,7 +43,7 @@ void UGA_ShortTeleportStealth::ActivateAbility(const FGameplayAbilitySpecHandle 
 
 	if (UAbilityTask_WaitDelay* WaitTask = UAbilityTask_WaitDelay::WaitDelay(this, StealthSeconds))
 	{
-		WaitTask->OnFinish.AddDynamic(this, &UGA_ShortTeleportStealth::K2_EndAbility);
+		WaitTask->OnFinish.AddDynamic(this, &UGA_ShortTeleportStealth::EndAbilityFromServer);
 		WaitTask->ReadyForActivation();
 	}
 	else

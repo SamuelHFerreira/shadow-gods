@@ -310,5 +310,5 @@ void UGA_DrinkPotion::OnDrinkFinished()
 		}
 	}
 
-	K2_EndAbility();
+	EndAbilityFromServer();
 }

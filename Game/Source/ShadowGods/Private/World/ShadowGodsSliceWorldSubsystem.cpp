@@ -119,10 +119,15 @@ void UShadowGodsSliceWorldSubsystem::Initialize(FSubsystemCollectionBase& Collec
 	{
 		if (AWorldSettings* WorldSettings = World->GetWorldSettings(false, false))
 		{
-			if (UNavigationSystemConfig* NavigationConfig = WorldSettings->GetNavigationSystemConfig())
+			// A fresh module config picks up the project's navigation system class and copies that
+			// class's settings (bAllowClientSideNavigation -> create on clients); the one saved in
+			// the map still carries the stock class's values.
+			UNavigationSystemModuleConfig* NavigationConfig = NewObject<UNavigationSystemModuleConfig>(WorldSettings);
+			if (NavigationConfig->NavigationSystemClass.ResolveClass() != UShadowGodsNavigationSystem::StaticClass())
 			{
 				NavigationConfig->NavigationSystemClass = FSoftClassPath(UShadowGodsNavigationSystem::StaticClass());
 			}
+			WorldSettings->SetNavigationSystemConfigOverride(NavigationConfig);
 		}
 	}
 }

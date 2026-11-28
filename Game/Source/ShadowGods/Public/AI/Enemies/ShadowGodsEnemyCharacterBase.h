@@ -58,8 +58,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|Enemy")
 	FName EnemyID;
 
-	/** Which encounter this enemy belongs to, matched by KillEncounter quest objectives. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|Enemy")
+	/** Which encounter this enemy belongs to, matched by KillEncounter quest objectives. Replicated so clients' HUD/autoplay can tell which enemies a quest wants. */
+	UPROPERTY(EditAnywhere, Replicated, BlueprintReadOnly, Category = "ShadowGods|Enemy")
 	FName EncounterID;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ShadowGods|Enemy")

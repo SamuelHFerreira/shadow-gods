@@ -35,6 +35,7 @@ void AShadowGodsEnemyCharacterBase::GetLifetimeReplicatedProps(TArray<FLifetimeP
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AShadowGodsEnemyCharacterBase, EnemyDisplayName);
+	DOREPLIFETIME(AShadowGodsEnemyCharacterBase, EncounterID);
 	DOREPLIFETIME(AShadowGodsEnemyCharacterBase, bIsBoss);
 }
 

@@ -109,5 +109,5 @@ void UGA_RangedBolt::OnCastFinished()
 
 void UGA_RangedBolt::OnRecoveryFinished()
 {
-	K2_EndAbility();
+	EndAbilityFromServer();
 }

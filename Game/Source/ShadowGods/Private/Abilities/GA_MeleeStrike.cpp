@@ -85,7 +85,7 @@ void UGA_MeleeStrike::OnWindupFinished()
 
 void UGA_MeleeStrike::OnRecoveryFinished()
 {
-	K2_EndAbility();
+	EndAbilityFromServer();
 }
 
 void UGA_MeleeStrike::PerformHit()

@@ -46,7 +46,7 @@ void UGA_BeastformTransform::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 
 void UGA_BeastformTransform::EndBeastform()
 {
-	K2_EndAbility();
+	EndAbilityFromServer();
 }
 
 void UGA_BeastformTransform::RevertBeastform()

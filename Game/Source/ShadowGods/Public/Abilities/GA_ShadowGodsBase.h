@@ -81,6 +81,15 @@ protected:
 	float GetWindupScale() const;
 	float GetRecoveryScale() const;
 
+	/**
+	 * Ends the ability - except on a predicting client. Timed abilities whose effect the server
+	 * applies when a timer runs out (a potion, a heal cast, i-frames, a swing's hit) must not be
+	 * ended by the client first: the client's replicated EndAbility would cancel the server's
+	 * instance before the effect lands. The server's end replicates back to the client.
+	 */
+	UFUNCTION()
+	void EndAbilityFromServer();
+
 	/** Adds/removes State.Attacking.Windup (replicated) and the telegraph reach on the avatar. */
 	void SetTelegraph(bool bActive, float Reach, AActor* Target);
 
