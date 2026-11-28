@@ -306,12 +306,8 @@ AShadowGodsCharacterBase* UShadowGodsAutoPlayComponent::FindThreat(const AShadow
 	return Best;
 }
 
-AShadowGodsCharacterBase* UShadowGodsAutoPlayComponent::FindObjectiveEnemy(const AShadowGodsPlayerCharacter* Character) const
+AShadowGodsCharacterBase* UShadowGodsAutoPlayComponent::FindObjectiveEnemy(const AShadowGodsPlayerCharacter* Character, const FST_QuestDefinition* Quest) const
 {
-	const AShadowGodsPlayerState* PlayerState = GetShadowGodsPlayerState();
-	const UShadowGodsQuestSubsystem* Quests = UShadowGodsQuestSubsystem::Get(Character);
-	const FShadowGodsQuestProgress* Tracked = Quests ? Quests->GetTrackedQuest(PlayerState, Profile.bDoOptionalQuests) : nullptr;
-	const FST_QuestDefinition* Quest = Tracked ? Quests->FindQuest(Tracked->QuestID) : nullptr;
 	if (!Quest)
 	{
 		return nullptr;
@@ -494,6 +490,22 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 
 	const FShadowGodsQuestProgress* Tracked = Quests->GetTrackedQuest(PlayerState, Profile.bDoOptionalQuests);
 	const FST_QuestDefinition* Quest = Tracked ? Quests->FindQuest(Tracked->QuestID) : nullptr;
+
+	// Completionists clear the side quests before the hand-in that ends the slice.
+	if (Profile.bDoOptionalQuests && Quest && Quest->bEndsVerticalSlice)
+	{
+		for (const FShadowGodsQuestProgress& Entry : PlayerState->QuestLog)
+		{
+			const FST_QuestDefinition* SideQuest = Quests->FindQuest(Entry.QuestID);
+			if (Entry.State == EShadowGodsQuestState::Active && SideQuest && SideQuest->bOptional)
+			{
+				Tracked = &Entry;
+				Quest = SideQuest;
+				break;
+			}
+		}
+	}
+
 	if (!Quest)
 	{
 		Goal = EShadowGodsBotGoal::None;
@@ -525,7 +537,7 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 
 	case EShadowGodsQuestObjectiveType::KillEncounter:
 	case EShadowGodsQuestObjectiveType::KillEnemyType:
-		if (const AShadowGodsCharacterBase* Enemy = FindObjectiveEnemy(Character))
+		if (const AShadowGodsCharacterBase* Enemy = FindObjectiveEnemy(Character, Quest))
 		{
 			SetTravelGoal(Enemy->GetActorLocation(), 250.f);
 			break;

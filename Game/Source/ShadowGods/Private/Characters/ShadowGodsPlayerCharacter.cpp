@@ -132,9 +132,19 @@ void AShadowGodsPlayerCharacter::ApplyClassColor()
 	}
 }
 
+namespace ShadowGodsPlayerInput
+{
+	/** No walking around behind the start menu: input waits until race and class are chosen. */
+	static bool IsCharacterReady(const APawn* Pawn)
+	{
+		const AShadowGodsPlayerState* ShadowGodsPlayerState = Pawn ? Pawn->GetPlayerState<AShadowGodsPlayerState>() : nullptr;
+		return ShadowGodsPlayerState && ShadowGodsPlayerState->bCharacterInitialized;
+	}
+}
+
 void AShadowGodsPlayerCharacter::MoveForward(float Value)
 {
-	if (Controller && Value != 0.f)
+	if (Controller && Value != 0.f && ShadowGodsPlayerInput::IsCharacterReady(this))
 	{
 		const FRotator YawRotation(0.f, Controller->GetControlRotation().Yaw, 0.f);
 		AddMovementInput(FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X), Value);
@@ -143,7 +153,7 @@ void AShadowGodsPlayerCharacter::MoveForward(float Value)
 
 void AShadowGodsPlayerCharacter::MoveRight(float Value)
 {
-	if (Controller && Value != 0.f)
+	if (Controller && Value != 0.f && ShadowGodsPlayerInput::IsCharacterReady(this))
 	{
 		const FRotator YawRotation(0.f, Controller->GetControlRotation().Yaw, 0.f);
 		AddMovementInput(FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y), Value);

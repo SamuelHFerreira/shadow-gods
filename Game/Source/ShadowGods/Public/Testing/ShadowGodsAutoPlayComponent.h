@@ -124,7 +124,7 @@ private:
 	void SpendTalentPoints();
 
 	AShadowGodsCharacterBase* FindThreat(const AShadowGodsPlayerCharacter* Character) const;
-	AShadowGodsCharacterBase* FindObjectiveEnemy(const AShadowGodsPlayerCharacter* Character) const;
+	AShadowGodsCharacterBase* FindObjectiveEnemy(const AShadowGodsPlayerCharacter* Character, const struct FST_QuestDefinition* Quest) const;
 	AActor* FindNpcByQuestId(FName QuestNpcID) const;
 
 	/** Where a player stands to talk to an NPC: in front of it, not inside its collision. */

@@ -502,6 +502,8 @@ void UShadowGodsSliceWorldSubsystem::BuildLighting()
 		Light->SetIntensity(7.f);
 		Light->SetLightColor(FLinearColor(1.f, 0.82f, 0.62f));
 		Light->SetAtmosphereSunLight(true);
+		// The sun, not the fill light, drives forward shading / fog (avoids the engine's on-screen warning).
+		Light->SetForwardShadingPriority(1);
 		Light->SetDynamicShadowDistanceMovableLight(12000.f);
 	}
 
@@ -517,8 +519,23 @@ void UShadowGodsSliceWorldSubsystem::BuildLighting()
 		USkyLightComponent* Light = SkyLight->GetLightComponent();
 		Light->SetMobility(EComponentMobility::Movable);
 		Light->bRealTimeCapture = true;
-		Light->SetIntensity(1.2f);
+		Light->bLowerHemisphereIsBlack = false;
+		Light->SetLowerHemisphereColor(FLinearColor(0.12f, 0.08f, 0.05f));
+		Light->SetIntensity(1.5f);
 		SkyLight->FinishSpawning(FTransform::Identity);
+		Light->RecaptureSky();
+	}
+
+	// Shadow-less cool fill from the opposite side: without it every shadowed face rendered pure
+	// black in playtest screenshots (the runtime sky capture contributes little ambient).
+	if (ADirectionalLight* Fill = World->SpawnActor<ADirectionalLight>(FVector(0.f, 0.f, 3000.f), FRotator(-30.f, 215.f, 0.f), Params))
+	{
+		UDirectionalLightComponent* Light = Cast<UDirectionalLightComponent>(Fill->GetLightComponent());
+		Light->SetMobility(EComponentMobility::Movable);
+		Light->SetIntensity(2.2f);
+		Light->SetLightColor(FLinearColor(0.6f, 0.68f, 0.9f));
+		Light->SetCastShadows(false);
+		Light->SetAtmosphereSunLight(false);
 	}
 
 	// The coming eclipse hangs over the Vale (GDD/continents/continent-01-valcrest.md): a dark disc
@@ -534,7 +551,7 @@ void UShadowGodsSliceWorldSubsystem::BuildLighting()
 	{
 		PostProcess->bUnbound = true;
 		PostProcess->Settings.bOverride_AutoExposureBias = true;
-		PostProcess->Settings.AutoExposureBias = -0.6f;
+		PostProcess->Settings.AutoExposureBias = -0.3f;
 		PostProcess->Settings.bOverride_VignetteIntensity = true;
 		PostProcess->Settings.VignetteIntensity = 0.5f;
 	}
