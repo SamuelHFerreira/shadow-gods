@@ -79,6 +79,12 @@ public:
 	void ToggleTalentMenu();
 	void CloseMenu();
 
+	/**
+	 * What number key Index+1 does in the open menu (start menu steps, talent purchase, shop, pause).
+	 * Public so the autoplay bot answers menus through the same path as a player's key press.
+	 */
+	void HandleMenuKey(int32 Index);
+
 	/** Race/class requested through login options (server-side), consumed by AShadowGodsGameMode. */
 	FName PendingRaceID;
 	FName PendingClassID;
@@ -116,7 +122,6 @@ private:
 	void ServerDebugCommand(const FString& Command, const FString& Argument);
 
 	void SetMenu(EShadowGodsMenu Menu);
-	void HandleMenuKey(int32 Index);
 	void HandleMenuBack();
 	void HandlePauseKey();
 

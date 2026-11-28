@@ -188,11 +188,33 @@ void UShadowGodsAutoPlayComponent::TickComponent(float DeltaTime, ELevelTick Tic
 
 	if (!PlayerState->bCharacterInitialized)
 	{
-		// Started without -skipmenu: answer the start menu like a player would.
+		// Started without -skipmenu (e.g. a client joining a server): answer the start menu with the
+		// number keys, like a player - keeping the offered difficulty, then -class= and -race=
+		// from this process's command line (default Warrior, Human).
 		if (Controller->GetOpenMenu() == EShadowGodsMenu::Start && Now - StartTime > 1.0)
 		{
-			Controller->ServerSelectRaceAndClass(TEXT("Race_Human"), TEXT("Class_Warrior"));
-			Controller->CloseMenu();
+			FString ClassName = TEXT("Class_Warrior");
+			FString RaceName = TEXT("Race_Human");
+			FParse::Value(FCommandLine::Get(), TEXT("class="), ClassName);
+			FParse::Value(FCommandLine::Get(), TEXT("race="), RaceName);
+			for (int32 Press = 0; Press < 3 && Controller->GetOpenMenu() == EShadowGodsMenu::Start; ++Press)
+			{
+				int32 Key = 0;
+				if (Controller->GetStartMenuStep() == 0)
+				{
+					const AShadowGodsGameState* GameState = World->GetGameState<AShadowGodsGameState>();
+					Key = GameState ? static_cast<int32>(GameState->Difficulty) : 0;
+				}
+				else if (Controller->GetStartMenuStep() == 1)
+				{
+					Key = FMath::Max(0, AShadowGodsPlayerController::GetStartClassOptions().IndexOfByKey(FName(*ClassName)));
+				}
+				else
+				{
+					Key = FMath::Max(0, AShadowGodsPlayerController::GetStartRaceOptions().IndexOfByKey(FName(*RaceName)));
+				}
+				Controller->HandleMenuKey(Key);
+			}
 		}
 		return;
 	}
