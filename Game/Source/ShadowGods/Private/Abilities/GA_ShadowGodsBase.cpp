@@ -278,7 +278,7 @@ float UGA_ShadowGodsBase::GetRecoveryScale() const
 	return Avatar ? FMath::Max(0.1f, Avatar->AttackRecoveryScale) : 1.f;
 }
 
-void UGA_ShadowGodsBase::SetTelegraph(bool bActive, float Reach, AActor* Target)
+void UGA_ShadowGodsBase::SetTelegraph(bool bActive, float Reach, AActor* Target, float Duration)
 {
 	if (bActive == bTelegraphActive)
 	{
@@ -298,12 +298,14 @@ void UGA_ShadowGodsBase::SetTelegraph(bool bActive, float Reach, AActor* Target)
 		ASC->AddLooseGameplayTag(ShadowGodsGameplayTags::State_Attacking_Windup, 1, EGameplayTagReplicationState::TagOnly);
 		Avatar->TelegraphReach = Reach;
 		Avatar->TelegraphTarget = Target;
+		Avatar->TelegraphDuration = Duration;
 	}
 	else
 	{
 		ASC->RemoveLooseGameplayTag(ShadowGodsGameplayTags::State_Attacking_Windup, 1, EGameplayTagReplicationState::TagOnly);
 		Avatar->TelegraphReach = 0.f;
 		Avatar->TelegraphTarget = nullptr;
+		Avatar->TelegraphDuration = 0.f;
 	}
 }
 

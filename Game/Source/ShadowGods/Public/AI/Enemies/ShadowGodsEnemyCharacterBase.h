@@ -54,6 +54,8 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ShadowGods|Enemy")
 	TSubclassOf<UGameplayEffect> DefaultAttributesEffect;
 
+	virtual FName GetArtArchetype() const override { return ArtArchetypeOverride.IsNone() ? EnemyID : ArtArchetypeOverride; }
+
 	/** Canonical bestiary ID (GDD/data-dictionary.md), matched by KillEnemyType quest objectives. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|Enemy")
 	FName EnemyID;

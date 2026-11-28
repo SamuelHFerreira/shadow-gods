@@ -1,4 +1,6 @@
 #include "Net/ShadowGodsNPCActor.h"
+#include "Art/ShadowGodsArtSubsystem.h"
+#include "Art/ShadowGodsCharacterArtComponent.h"
 #include "Net/ShadowGodsNpcDialogueProvider.h"
 #include "Core/ShadowGodsGameMode.h"
 #include "Core/ShadowGodsGameState.h"
@@ -81,6 +83,23 @@ void AShadowGodsNPCActor::BeginPlay()
 		{
 			Material->SetVectorParameterValue(TEXT("Color"), BodyColor);
 			HeadMesh->SetMaterial(0, Material);
+		}
+
+		// The art layer: dressed figures for the people; the shrine itself is part of the level art.
+		const UShadowGodsArtSubsystem* Art = UShadowGodsArtSubsystem::Get(this);
+		if (Art && Art->IsAvailable())
+		{
+			bool bHidePlaceholder = NpcRole == EShadowGodsNpcRole::Shrine;
+			if (!bHidePlaceholder)
+			{
+				const FName Look = NpcRole == EShadowGodsNpcRole::Vendor ? FName(TEXT("Npc_Trader")) : FName(TEXT("Npc_Herald"));
+				bHidePlaceholder = UShadowGodsCharacterArtComponent::AddToFigure(this, Collision, Collision->GetUnscaledCapsuleHalfHeight(), Look) != nullptr;
+			}
+			if (bHidePlaceholder)
+			{
+				BodyMesh->SetVisibility(false);
+				HeadMesh->SetVisibility(false);
+			}
 		}
 	}
 

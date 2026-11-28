@@ -1,0 +1,97 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "ShadowGodsCharacterArtComponent.generated.h"
+
+class AShadowGodsCharacterBase;
+class UAnimMontage;
+class UAnimSequenceBase;
+class UMaterialInstanceDynamic;
+class UProceduralMeshComponent;
+class USkeletalMeshComponent;
+
+/**
+ * Dresses a character with the ShadowGodsArt plugin's mannequin (Game/Docs/art-pipeline.md): a
+ * per-class / per-enemy look (materials, scale, generated weapons and headgear) and animation driven
+ * entirely by replicated gameplay state, so it runs on every client:
+ *  - an attack wind-up plays a swing time-stretched so its impact lands when the hit does
+ *    (AShadowGodsCharacterBase::TelegraphDuration), and the weapon glows ember-red meanwhile;
+ *  - blocking lights the shield blue, hits flash, staggers glow yellow;
+ *  - dodges play the mannequin's dash; death plays and holds a death animation.
+ * Purely cosmetic: never created on dedicated servers, and the placeholder shapes return when the
+ * art plugin is missing.
+ */
+UCLASS()
+class SHADOWGODS_API UShadowGodsCharacterArtComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UShadowGodsCharacterArtComponent();
+
+	/** Adds the component when the art is available; returns null otherwise. */
+	static UShadowGodsCharacterArtComponent* AddTo(AShadowGodsCharacterBase* Character);
+
+	/**
+	 * Dresses a non-character figure (an NPC): a mannequin under Parent with its feet HalfHeight below
+	 * it, in a fixed look ("Npc_Herald", "Npc_Trader"). Returns null when the art is unavailable.
+	 */
+	static UShadowGodsCharacterArtComponent* AddToFigure(AActor* Owner, USceneComponent* Parent, float HalfHeight, FName Archetype);
+
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+	bool IsDressed() const { return bDressed; }
+
+	/** Re-tints the body (e.g. the Beastkin Alpha's second phase). */
+	void SetBodyTint(const FLinearColor& Tint);
+
+private:
+	struct FLook;
+	static FLook MakeLook(FName Archetype, FName Race);
+
+	bool TryDress();
+	void BuildGear(const FLook& Look);
+	UProceduralMeshComponent* AttachGear(class FShadowGodsMeshBuilder& Builder, FName Bone, const FTransform& Offset, bool bTracksGlow);
+	UAnimMontage* PlayAnimation(UAnimSequenceBase* Animation, float PlayRate, float StartAt = 0.f, float BlendIn = 0.12f);
+	void UpdateAttack(bool bWindingUp);
+	void UpdateGlow(double Now);
+
+	TWeakObjectPtr<AShadowGodsCharacterBase> Character;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USkeletalMeshComponent> TargetMesh;
+
+	FName FixedArchetype;
+	float FigureHalfHeight = 0.f;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> BodyMaterials;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> WeaponMaterials;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> ShieldMaterials;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UProceduralMeshComponent>> Gear;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> AttackMontage;
+
+	bool bDressed = false;
+	bool bWasEnraged = false;
+	FLinearColor BaseBodyTint = FLinearColor::White;
+	bool bCaster = false;
+	FLinearColor EyeGlow = FLinearColor::Black;
+	float DressAttemptTime = 0.f;
+	int32 AttackCount = 0;
+	float AttackImpactTime = 0.f;
+	double WindupStartedAt = -1.0;
+	bool bWasWindingUp = false;
+	bool bWasDodging = false;
+	bool bWasDead = false;
+	float LastHealth = -1.f;
+	double HitFlashUntil = 0.0;
+};

@@ -1,4 +1,5 @@
 #include "Characters/ShadowGodsCharacterBase.h"
+#include "Art/ShadowGodsCharacterArtComponent.h"
 #include "AbilitySystemComponent.h"
 #include "Abilities/ShadowGodsCoreAttributeSet.h"
 #include "Abilities/GA_Dodge.h"
@@ -91,6 +92,7 @@ void AShadowGodsCharacterBase::GetLifetimeReplicatedProps(TArray<FLifetimeProper
 	DOREPLIFETIME(AShadowGodsCharacterBase, AttackWindupScale);
 	DOREPLIFETIME(AShadowGodsCharacterBase, AttackRecoveryScale);
 	DOREPLIFETIME(AShadowGodsCharacterBase, TelegraphReach);
+	DOREPLIFETIME(AShadowGodsCharacterBase, TelegraphDuration);
 	DOREPLIFETIME(AShadowGodsCharacterBase, TelegraphTarget);
 }
 
@@ -151,6 +153,7 @@ void AShadowGodsCharacterBase::BeginPlay()
 	if (GetNetMode() != NM_DedicatedServer)
 	{
 		SetupPlaceholderMaterials();
+		ArtComponent = UShadowGodsCharacterArtComponent::AddTo(this);
 	}
 }
 
@@ -382,6 +385,18 @@ void AShadowGodsCharacterBase::TickVisuals()
 {
 	if (!WeaponMesh || !BodyMesh)
 	{
+		return;
+	}
+
+	// Dressed by the art layer: the placeholder shapes step aside.
+	if (ArtComponent && ArtComponent->IsDressed())
+	{
+		if (BodyMesh->IsVisible())
+		{
+			BodyMesh->SetVisibility(false);
+			HeadMesh->SetVisibility(false);
+			WeaponMesh->SetVisibility(false);
+		}
 		return;
 	}
 

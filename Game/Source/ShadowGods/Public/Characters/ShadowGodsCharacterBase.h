@@ -11,6 +11,7 @@ class UShadowGodsCoreAttributeSet;
 class UGameplayAbility;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UShadowGodsCharacterArtComponent;
 class AShadowGodsCharacterBase;
 struct FOnAttributeChangeData;
 
@@ -106,6 +107,21 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Combat")
 	float TelegraphReach = 0.f;
 
+	/** How long the current wind-up lasts, so every client can time the attack animation's impact to the hit. */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Combat")
+	float TelegraphDuration = 0.f;
+
+	/** Which look the art layer dresses this character in: a class or enemy id (UShadowGodsCharacterArtComponent). */
+	virtual FName GetArtArchetype() const { return ArtArchetypeOverride; }
+	virtual FName GetArtRace() const { return ArtRaceOverride; }
+
+	/** Forces a look regardless of class/enemy id (the art review lineup). */
+	FName ArtArchetypeOverride;
+	FName ArtRaceOverride;
+
+	/** True in an enraged second phase (tints the dressed look). */
+	virtual bool IsEnraged() const { return false; }
+
 	/** The actor the current attack is aimed at, if any. */
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Combat")
 	TObjectPtr<AActor> TelegraphTarget;
@@ -189,6 +205,9 @@ private:
 
 	bool bAbilitiesInitialized = false;
 	double LastStaminaSpendTime = -1000.0;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UShadowGodsCharacterArtComponent> ArtComponent;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;

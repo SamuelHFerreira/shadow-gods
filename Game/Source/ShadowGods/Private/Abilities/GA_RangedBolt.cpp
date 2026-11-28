@@ -37,7 +37,7 @@ void UGA_RangedBolt::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
 			: Avatar->GetActorForwardVector();
 	}
 
-	SetTelegraph(true, Range, Target);
+	SetTelegraph(true, Range, Target, CastSeconds * GetWindupScale());
 
 	if (UAbilityTask_WaitDelay* CastTask = UAbilityTask_WaitDelay::WaitDelay(this, CastSeconds * GetWindupScale()))
 	{

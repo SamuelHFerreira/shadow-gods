@@ -29,6 +29,7 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "ShadowGods|Beastkin")
 	bool IsInPhaseTwo() const { return bPhaseTwoTriggered; }
+	virtual bool IsEnraged() const override { return bPhaseTwoTriggered; }
 
 protected:
 	virtual void BeginPlay() override;

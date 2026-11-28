@@ -34,6 +34,8 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void HandleDeath(AActor* Killer) override;
 	virtual void PossessedBy(AController* NewController) override;
+	virtual FName GetArtArchetype() const override;
+	virtual FName GetArtRace() const override;
 
 	/**
 	 * Server-only. Equips the most valuable usable item per slot (DT_Items EquipSlot, class/race/

@@ -93,8 +93,8 @@ protected:
 	UFUNCTION()
 	void EndAbilityFromServer();
 
-	/** Adds/removes State.Attacking.Windup (replicated) and the telegraph reach on the avatar. */
-	void SetTelegraph(bool bActive, float Reach, AActor* Target);
+	/** Adds/removes State.Attacking.Windup (replicated) and the telegraph reach and duration on the avatar. */
+	void SetTelegraph(bool bActive, float Reach, AActor* Target, float Duration = 0.f);
 
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 

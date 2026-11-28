@@ -46,7 +46,7 @@ void UGA_MeleeStrike::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
 		FaceActor(Target);
 	}
 
-	SetTelegraph(true, GetReach() + LungeDistance, Target);
+	SetTelegraph(true, GetReach() + LungeDistance, Target, WindupSeconds * GetWindupScale());
 
 	if (UAbilityTask_WaitDelay* Windup = UAbilityTask_WaitDelay::WaitDelay(this, WindupSeconds * GetWindupScale()))
 	{

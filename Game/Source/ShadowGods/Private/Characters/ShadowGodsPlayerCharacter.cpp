@@ -489,3 +489,23 @@ void AShadowGodsPlayerCharacter::HandleDeath(AActor* Killer)
 		}
 	}
 }
+
+FName AShadowGodsPlayerCharacter::GetArtArchetype() const
+{
+	if (!ArtArchetypeOverride.IsNone())
+	{
+		return ArtArchetypeOverride;
+	}
+	const AShadowGodsPlayerState* State = GetPlayerState<AShadowGodsPlayerState>();
+	return State && State->bCharacterInitialized ? State->ClassID : NAME_None;
+}
+
+FName AShadowGodsPlayerCharacter::GetArtRace() const
+{
+	if (!ArtRaceOverride.IsNone())
+	{
+		return ArtRaceOverride;
+	}
+	const AShadowGodsPlayerState* State = GetPlayerState<AShadowGodsPlayerState>();
+	return State ? State->RaceID : NAME_None;
+}
