@@ -68,6 +68,9 @@ protected:
 
 	AShadowGodsCharacterBase* GetShadowGodsAvatar() const;
 
+	/** True if the avatar is a player who has learned TalentID (passive talents that modify attacks). */
+	bool AvatarHasTalent(FName TalentID) const;
+
 	/**
 	 * Picks what an attack should aim at: the AI controller's focus, the player's lock-on target,
 	 * or else the nearest living hostile within MaxDistance and roughly in front (soft lock-on).

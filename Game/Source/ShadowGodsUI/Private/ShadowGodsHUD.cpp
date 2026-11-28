@@ -241,9 +241,14 @@ void AShadowGodsHUD::DrawVitals(const AShadowGodsPlayerCharacter& Character, con
 	}
 
 	const int32 Potions = PlayerState.InventoryComponent ? PlayerState.InventoryComponent->GetItemQuantity(UGA_DrinkPotion::PotionItemID) : 0;
+	const int32 Tonics = PlayerState.InventoryComponent ? PlayerState.InventoryComponent->GetItemQuantity(UGA_DrinkTonic::TonicItemID) : 0;
 	const int32 NextLevelXP = UShadowGodsProgressionSubsystem::GetExperienceForLevel(PlayerState.CharacterLevel + 1);
-	DrawTextLine(FString::Printf(TEXT("Level %d   XP %d / %d   Gold %d   Potions %d [F]"), PlayerState.CharacterLevel, PlayerState.Experience, NextLevelXP, PlayerState.Currency, Potions),
-		X, Y, ShadowGodsHUDStyle::Gold, 0.85f);
+	FString Line = FString::Printf(TEXT("Level %d   XP %d / %d   Gold %d   Potions %d [F]"), PlayerState.CharacterLevel, PlayerState.Experience, NextLevelXP, PlayerState.Currency, Potions);
+	if (Tonics > 0)
+	{
+		Line += FString::Printf(TEXT("   Tonics %d [G]"), Tonics);
+	}
+	DrawTextLine(Line, X, Y, ShadowGodsHUDStyle::Gold, 0.85f);
 	Y += 24.f * S;
 	if (const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(this); Data && Data->GetItems() && Character.GetEquippedItemIDs().Num() > 0)
 	{

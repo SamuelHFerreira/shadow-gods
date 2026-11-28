@@ -4,7 +4,19 @@
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
 #include "Abilities/Tasks/AbilityTask_ApplyRootMotionConstantForce.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Abilities/ShadowGodsNativeEffects.h"
+#include "AbilitySystemComponent.h"
+#include "AbilitySystemBlueprintLibrary.h"
 #include "Engine/EngineTypes.h"
+
+namespace ShadowGodsMelee
+{
+	// Rogue passives (DT_Talents.csv) that modify every melee strike once learned.
+	static const FName BackstabTalentID(TEXT("Talent_Rog_Backstab"));
+	static const FName PoisonBladeTalentID(TEXT("Talent_Rog_PoisonBlade"));
+	static constexpr float BackstabMultiplier = 1.75f;
+	static constexpr int32 MaxPoisonStacks = 3;
+}
 
 UGA_MeleeStrike::UGA_MeleeStrike()
 {
@@ -117,6 +129,9 @@ void UGA_MeleeStrike::PerformHit()
 		return FVector::DistSquared(A.GetActorLocation(), Origin) < FVector::DistSquared(B.GetActorLocation(), Origin);
 	});
 
+	const bool bBackstab = AvatarHasTalent(ShadowGodsMelee::BackstabTalentID);
+	const bool bPoison = AvatarHasTalent(ShadowGodsMelee::PoisonBladeTalentID);
+
 	int32 HitCount = 0;
 	for (AActor* Target : OverlappedActors)
 	{
@@ -128,7 +143,30 @@ void UGA_MeleeStrike::PerformHit()
 		{
 			continue;
 		}
-		ApplyDamageToTarget(Target, DamageBase, PoiseDamageBase);
+
+		// Talent_Rog_Backstab: a strike from behind the target hits much harder.
+		float Damage = DamageBase;
+		const FVector TargetToAttacker = (Avatar->GetActorLocation() - Target->GetActorLocation()).GetSafeNormal2D();
+		const bool bFromBehind = FVector::DotProduct(Target->GetActorForwardVector().GetSafeNormal2D(), TargetToAttacker) < -0.2f;
+		if (bFromBehind && bBackstab)
+		{
+			Damage *= ShadowGodsMelee::BackstabMultiplier;
+		}
+		ApplyDamageToTarget(Target, Damage, PoiseDamageBase);
+
+		// Talent_Rog_PoisonBlade: each hit adds a short poison, up to three at once.
+		UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
+		UAbilitySystemComponent* SourceASC = GetAbilitySystemComponentFromActorInfo();
+		if (bPoison && TargetASC && SourceASC && TargetASC->GetGameplayEffectCount(UGE_Rogue_Poison::StaticClass(), nullptr) < ShadowGodsMelee::MaxPoisonStacks)
+		{
+			FGameplayEffectContextHandle Context = SourceASC->MakeEffectContext();
+			Context.AddSourceObject(Avatar);
+			const FGameplayEffectSpecHandle Spec = SourceASC->MakeOutgoingSpec(UGE_Rogue_Poison::StaticClass(), 1, Context);
+			if (Spec.IsValid())
+			{
+				SourceASC->ApplyGameplayEffectSpecToTarget(*Spec.Data.Get(), TargetASC);
+			}
+		}
 		++HitCount;
 	}
 }

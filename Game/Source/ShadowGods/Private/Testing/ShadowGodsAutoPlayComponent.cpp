@@ -506,7 +506,10 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 	const AShadowGodsNPCActor* Trader = Cast<AShadowGodsNPCActor>(FindNpcByQuestId(TEXT("npc_millhaven_trader")));
 	const int32 PotionPrice = 10;
 	const FName Upgrade = (Trader && bNearTown) ? FindAffordableUpgrade(Trader) : NAME_None;
-	if (Trader && ((Potions < Profile.PotionShoppingThreshold && PlayerState->Currency >= PotionPrice && (bNearTown || Potions == 0)) || !Upgrade.IsNone()))
+	// A couple of tonics when gold is plentiful (they're cheap).
+	const int32 HeldTonics = PlayerState->InventoryComponent ? PlayerState->InventoryComponent->GetItemQuantity(UGA_DrinkTonic::TonicItemID) : 0;
+	const bool bWantsTonics = bNearTown && HeldTonics < 2 && PlayerState->Currency >= 80;
+	if (Trader && ((Potions < Profile.PotionShoppingThreshold && PlayerState->Currency >= PotionPrice && (bNearTown || Potions == 0)) || !Upgrade.IsNone() || bWantsTonics))
 	{
 		Goal = EShadowGodsBotGoal::Shop;
 		GoalDescription = TEXT("buying potions");
@@ -520,7 +523,11 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 			}
 			else if (Controller->GetOpenMenu() == EShadowGodsMenu::Shop)
 			{
-				const FName ToBuy = Upgrade.IsNone() ? UGA_DrinkPotion::PotionItemID : Upgrade;
+				FName ToBuy = Upgrade.IsNone() ? UGA_DrinkPotion::PotionItemID : Upgrade;
+				if (Upgrade.IsNone() && Potions >= Profile.PotionShoppingThreshold && bWantsTonics)
+				{
+					ToBuy = UGA_DrinkTonic::TonicItemID;
+				}
 				Controller->ServerBuyItem(const_cast<AShadowGodsNPCActor*>(Trader), ToBuy);
 				LogEvent(FString::Printf(TEXT("Bought %s (had %d potions, %d gold)."), *ToBuy.ToString(), Potions, PlayerState->Currency));
 				if (!Upgrade.IsNone())
@@ -838,6 +845,17 @@ void UShadowGodsAutoPlayComponent::TickCombat(double Now, float DeltaTime, AShad
 			// Back off and wait for a safer moment.
 			BackOffUntil = Now + 1.0;
 		}
+	}
+
+	// Out of stamina with a tonic in the pack and a quiet moment: drink it.
+	const int32 Tonics = PlayerState->InventoryComponent ? PlayerState->InventoryComponent->GetItemQuantity(UGA_DrinkTonic::TonicItemID) : 0;
+	if (Tonics > 0 && !bBusy && Character->GetMaxStamina() > 0.f && Character->GetStamina() / Character->GetMaxStamina() < 0.15f
+		&& !Enemy->IsWindingUpAttack() && Now >= NextHealCheckTime)
+	{
+		Character->PressAbilityInput(EShadowGodsAbilityInputID::UseTonic);
+		NextHealCheckTime = Now + 1.0;
+		LogEvent(FString::Printf(TEXT("Drinking a stamina tonic (%d held)."), Tonics));
+		return;
 	}
 
 	// --- Spacing and offence --------------------------------------------------------------------

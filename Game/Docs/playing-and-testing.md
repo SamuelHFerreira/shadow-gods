@@ -14,6 +14,7 @@
 | Right mouse (hold) | Block - frontal hits cost stamina instead of health; an empty stamina bar means a guard break |
 | Left Shift | Dodge roll - brief invulnerability, costs stamina |
 | F | Drink a healing potion (takes a moment; a stagger interrupts it) |
+| G | Drink a stamina tonic (refills stamina; sold by the trader) |
 | E | Talk / trade / rest at the shrine |
 | Q, R, 1, 2 | Class abilities (Ability1-4) as talents unlock them |
 | Middle mouse | Lock on to the nearest enemy in view |

@@ -64,8 +64,8 @@ Tier mirrors the original talent system's levels 01–05. Talents with no `Unloc
 |---|---|---|---|---|
 | `Talent_Rog_TwinFang` | 1 | — | — | Quick paired dagger strikes (the Rogue's basic attack) |
 | `Talent_Rog_ShadowStep` | 1 | — | — | Short dash with brief stealth |
-| `Talent_Rog_Backstab` | 2 | ShadowStep | — | Bonus critical from behind — data only |
-| `Talent_Rog_PoisonBlade` | 3 | Backstab | — | Stacking poison — data only |
+| `Talent_Rog_Backstab` | 2 | ShadowStep | — | Melee strikes from behind deal +75% damage |
+| `Talent_Rog_PoisonBlade` | 3 | Backstab | — | Melee hits poison (3 dmg/s for 4 s, up to 3 stacks) |
 
 ### `Tree_ShadowPath` (shared talent, outside the class trees)
 | TalentID | Tier | Prerequisite | Gated by | Effect |

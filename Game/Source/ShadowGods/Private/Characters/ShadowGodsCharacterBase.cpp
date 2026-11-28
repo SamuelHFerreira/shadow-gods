@@ -343,6 +343,7 @@ void AShadowGodsCharacterBase::TickMovementSpeed()
 		Multiplier *= 0.5f;
 	}
 
+	Multiplier *= AISpeedMultiplier;
 	Movement->MaxWalkSpeed = BaseWalkSpeed * Multiplier;
 	Movement->MaxFlySpeed = BaseWalkSpeed * 1.2f * Multiplier;
 }

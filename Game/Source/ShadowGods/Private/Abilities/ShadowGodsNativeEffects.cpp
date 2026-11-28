@@ -178,3 +178,12 @@ UGE_Item_SpellbookTome::UGE_Item_SpellbookTome() { MakeInfinite(); AddModifier(U
 UGE_Item_ClothArmor::UGE_Item_ClothArmor() { MakeInfinite(); AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 1.f); }
 UGE_Item_LeatherArmor::UGE_Item_LeatherArmor() { MakeInfinite(); AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 2.f); }
 UGE_Item_ChainmailArmor::UGE_Item_ChainmailArmor() { MakeInfinite(); AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 3.f); }
+
+UGE_Rogue_Poison::UGE_Rogue_Poison()
+{
+	MakeDuration(4.f);
+	Period = FScalableFloat(1.f);
+	bExecutePeriodicEffectOnApplication = false;
+	// Through the IncomingDamage meta attribute, so poison kills credit the Rogue like any hit.
+	AddModifier(UAttrs::GetIncomingDamageAttribute(), EGameplayModOp::Additive, 3.f);
+}

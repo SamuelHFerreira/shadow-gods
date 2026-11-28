@@ -251,6 +251,7 @@ const FName UGA_DrinkPotion::PotionItemID(TEXT("Item_HealingPotion"));
 UGA_DrinkPotion::UGA_DrinkPotion()
 {
 	InputID = EShadowGodsAbilityInputID::UseItem;
+	ConsumedItemID = PotionItemID;
 	SetAssetTags(FGameplayTagContainer(ShadowGodsGameplayTags::Ability_Interruptible));
 	ActivationOwnedTags.AddTag(ShadowGodsGameplayTags::State_Casting);
 	ActivationBlockedTags.AddTag(ShadowGodsGameplayTags::State_Attacking);
@@ -268,7 +269,7 @@ static UShadowGodsInventoryComponent* GetAvatarInventory(const FGameplayAbilityA
 bool UGA_DrinkPotion::CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags) const
 {
 	const UShadowGodsInventoryComponent* Inventory = GetAvatarInventory(ActorInfo);
-	return Inventory && Inventory->HasItem(PotionItemID) && Super::CheckCost(Handle, ActorInfo, OptionalRelevantTags);
+	return Inventory && Inventory->HasItem(ConsumedItemID) && Super::CheckCost(Handle, ActorInfo, OptionalRelevantTags);
 }
 
 void UGA_DrinkPotion::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
@@ -294,21 +295,41 @@ void UGA_DrinkPotion::OnDrinkFinished()
 {
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
 	UShadowGodsInventoryComponent* Inventory = GetAvatarInventory(CurrentActorInfo);
-	if (ASC && Inventory && ASC->IsOwnerActorAuthoritative() && Inventory->RemoveItem(PotionItemID, 1))
+	if (ASC && Inventory && ASC->IsOwnerActorAuthoritative() && Inventory->RemoveItem(ConsumedItemID, 1))
 	{
 		const UWorld* World = GetWorld();
 		const AShadowGodsGameState* GameState = World ? World->GetGameState<AShadowGodsGameState>() : nullptr;
-		const float HealFraction = GameState ? GameState->GetDifficultySettings().PotionHealFraction : 0.4f;
+		const float HealFraction = HealthFraction >= 0.f ? HealthFraction : (GameState ? GameState->GetDifficultySettings().PotionHealFraction : 0.4f);
 		const float MaxHealth = ASC->GetNumericAttribute(UShadowGodsCoreAttributeSet::GetMaxHealthAttribute());
 
-		const FGameplayEffectContextHandle ContextHandle = ASC->MakeEffectContext();
-		const FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(UGE_ShadowGodsHeal::StaticClass(), 1, ContextHandle);
-		if (SpecHandle.IsValid())
+		if (HealFraction > 0.f)
 		{
-			SpecHandle.Data->SetSetByCallerMagnitude(ShadowGodsGameplayTags::Data_Heal_Base, MaxHealth * HealFraction);
-			ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+			const FGameplayEffectContextHandle ContextHandle = ASC->MakeEffectContext();
+			const FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(UGE_ShadowGodsHeal::StaticClass(), 1, ContextHandle);
+			if (SpecHandle.IsValid())
+			{
+				SpecHandle.Data->SetSetByCallerMagnitude(ShadowGodsGameplayTags::Data_Heal_Base, MaxHealth * HealFraction);
+				ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+			}
+		}
+		if (StaminaFraction > 0.f)
+		{
+			const float MaxStamina = ASC->GetNumericAttribute(UShadowGodsCoreAttributeSet::GetMaxStaminaAttribute());
+			const float Stamina = ASC->GetNumericAttribute(UShadowGodsCoreAttributeSet::GetStaminaAttribute());
+			ASC->SetNumericAttributeBase(UShadowGodsCoreAttributeSet::GetStaminaAttribute(), FMath::Min(MaxStamina, Stamina + MaxStamina * StaminaFraction));
 		}
 	}
 
 	EndAbilityFromServer();
+}
+
+const FName UGA_DrinkTonic::TonicItemID(TEXT("Item_StaminaTonic"));
+
+UGA_DrinkTonic::UGA_DrinkTonic()
+{
+	InputID = EShadowGodsAbilityInputID::UseTonic;
+	ConsumedItemID = TonicItemID;
+	HealthFraction = 0.f;
+	StaminaFraction = 1.f;
+	PotionDrinkSeconds = 0.4f;
 }

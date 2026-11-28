@@ -77,6 +77,7 @@ void AShadowGodsPlayerCharacter::SetupPlayerInputComponent(UInputComponent* Play
 	PlayerInputComponent->BindAction("Ability4", IE_Pressed, this, &AShadowGodsPlayerCharacter::OnAbility4Pressed);
 	PlayerInputComponent->BindAction("Ability4", IE_Released, this, &AShadowGodsPlayerCharacter::OnAbility4Released);
 	PlayerInputComponent->BindAction("UseItem", IE_Pressed, this, &AShadowGodsPlayerCharacter::OnUseItemPressed);
+	PlayerInputComponent->BindAction("UseTonic", IE_Pressed, this, &AShadowGodsPlayerCharacter::OnUseTonicPressed);
 
 	PlayerInputComponent->BindAction("Interact", IE_Pressed, this, &AShadowGodsPlayerCharacter::AttemptInteract);
 	PlayerInputComponent->BindAction("LockOn", IE_Pressed, this, &AShadowGodsPlayerCharacter::ToggleLockOn);
@@ -224,6 +225,7 @@ void AShadowGodsPlayerCharacter::OnAbility3Released() { ReleaseAbilityInput(ESha
 void AShadowGodsPlayerCharacter::OnAbility4Pressed() { PressAbilityInput(EShadowGodsAbilityInputID::Ability4); }
 void AShadowGodsPlayerCharacter::OnAbility4Released() { ReleaseAbilityInput(EShadowGodsAbilityInputID::Ability4); }
 void AShadowGodsPlayerCharacter::OnUseItemPressed() { PressAbilityInput(EShadowGodsAbilityInputID::UseItem); }
+void AShadowGodsPlayerCharacter::OnUseTonicPressed() { PressAbilityInput(EShadowGodsAbilityInputID::UseTonic); }
 
 void AShadowGodsPlayerCharacter::OnTalentTreePressed()
 {

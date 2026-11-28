@@ -125,6 +125,7 @@ void UShadowGodsProgressionSubsystem::InitializeCharacter(AShadowGodsPlayerState
 
 	// Every player can drink potions; it is not a talent.
 	ASC->GiveAbility(FGameplayAbilitySpec(UGA_DrinkPotion::StaticClass(), 1, static_cast<int32>(EShadowGodsAbilityInputID::UseItem), Pawn));
+	ASC->GiveAbility(FGameplayAbilitySpec(UGA_DrinkTonic::StaticClass(), 1, static_cast<int32>(EShadowGodsAbilityInputID::UseTonic), Pawn));
 
 	bool bHasLightAttack = false;
 	for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())

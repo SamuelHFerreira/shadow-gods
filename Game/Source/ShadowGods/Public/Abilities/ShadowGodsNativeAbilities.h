@@ -217,7 +217,30 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "ShadowGods|Potion")
 	float PotionDrinkSeconds = 0.9f;
 
+	/** The inventory item one use consumes. */
+	UPROPERTY(EditDefaultsOnly, Category = "ShadowGods|Potion")
+	FName ConsumedItemID;
+
+	/** Health restored as a fraction of MaxHealth; negative = the difficulty's potion strength. */
+	UPROPERTY(EditDefaultsOnly, Category = "ShadowGods|Potion")
+	float HealthFraction = -1.f;
+
+	/** Stamina restored as a fraction of MaxStamina. */
+	UPROPERTY(EditDefaultsOnly, Category = "ShadowGods|Potion")
+	float StaminaFraction = 0.f;
+
 private:
 	UFUNCTION()
 	void OnDrinkFinished();
+};
+
+/** Drink a Stamina Tonic: a quick swig that refills the stamina bar. Granted to every player. */
+UCLASS()
+class SHADOWGODS_API UGA_DrinkTonic : public UGA_DrinkPotion
+{
+	GENERATED_BODY()
+public:
+	UGA_DrinkTonic();
+
+	static const FName TonicItemID;
 };

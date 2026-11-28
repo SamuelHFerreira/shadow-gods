@@ -152,8 +152,8 @@ tier-1 dash/stealth ability is wired up.
 |---|---|---|---|---|
 | `Talent_Rog_TwinFang` | 1 | — | — | Quick paired dagger strikes - the Rogue's basic attack, so the class can fight from level 1 |
 | `Talent_Rog_ShadowStep` | 1 | — | — | Short dash with brief stealth |
-| `Talent_Rog_Backstab` | 2 | ShadowStep | — | Bonus critical from behind — data only |
-| `Talent_Rog_PoisonBlade` | 3 | Backstab | — | Stacking poison — data only |
+| `Talent_Rog_Backstab` | 2 | ShadowStep | — | Melee strikes from behind deal +75% damage |
+| `Talent_Rog_PoisonBlade` | 3 | Backstab | — | Melee hits poison (3 dmg/s for 4 s, up to 3 stacks) |
 
 No talent in this tree is gated by an `UnlockConditionID` this phase — Rogue's
 progression is meant to read as a purely skill-based combat class, saving quest

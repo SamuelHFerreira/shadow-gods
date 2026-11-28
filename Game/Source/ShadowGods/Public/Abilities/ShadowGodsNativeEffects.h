@@ -248,3 +248,12 @@ class SHADOWGODS_API UGE_Item_ClothArmor : public UGE_ShadowGodsNativeBase
 public:
 	UGE_Item_ClothArmor();
 };
+
+/** Talent_Rog_PoisonBlade: 3 damage per second for 4 seconds. UGA_MeleeStrike caps it at 3 concurrent applications per target. */
+UCLASS()
+class SHADOWGODS_API UGE_Rogue_Poison : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Rogue_Poison();
+};

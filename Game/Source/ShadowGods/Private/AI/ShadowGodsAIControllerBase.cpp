@@ -256,6 +256,11 @@ void AShadowGodsAIControllerBase::TickBrain(float DeltaSeconds)
 		ResetAggro(!Enemy->bIsBoss);
 	}
 
+	if (BrainState != EShadowGodsAIState::Engaged)
+	{
+		Enemy->AISpeedMultiplier = 1.f;
+	}
+
 	switch (BrainState)
 	{
 	case EShadowGodsAIState::Idle:
@@ -346,6 +351,11 @@ void AShadowGodsAIControllerBase::TickEngaged(AShadowGodsEnemyCharacterBase* Ene
 	}
 
 	const float EngageDistance = GetMeleeEngageDistance(Enemy);
+	// Melee enemies sprint after a target that opens a gap, so backpedalling out of reach (kiting)
+	// isn't a free win against slow walkers like the Wight.
+	constexpr float SprintDistance = 650.f;
+	constexpr float SprintMultiplier = 1.7f;
+	Enemy->AISpeedMultiplier = Distance > SprintDistance ? SprintMultiplier : 1.f;
 	if (Distance > EngageDistance)
 	{
 		MoveTowards(TargetLocation, EngageDistance * 0.7f);

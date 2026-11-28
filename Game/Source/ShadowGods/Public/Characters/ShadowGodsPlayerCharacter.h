@@ -98,6 +98,7 @@ protected:
 	void OnAbility3Pressed(); void OnAbility3Released();
 	void OnAbility4Pressed(); void OnAbility4Released();
 	void OnUseItemPressed();
+	void OnUseTonicPressed();
 	void OnTalentTreePressed();
 
 	void AttemptInteract();

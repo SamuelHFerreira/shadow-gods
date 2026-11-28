@@ -35,6 +35,9 @@ def parse_args():
     parser.add_argument("--parallel", type=int, default=4, help="games to run at once")
     parser.add_argument("--time-limit", type=int, default=2400, help="game seconds before a run counts as a timeout")
     parser.add_argument("--tag", default="playtest", help="report name prefix")
+    parser.add_argument("--summarize-only", action="store_true",
+                        help="don't run anything; summarise existing Saved/AutoPlay/<tag>_*.json reports")
+    parser.add_argument("--markdown", help="also write the summary table to this Markdown file")
     return parser.parse_args()
 
 
@@ -56,6 +59,36 @@ def run_one(args, difficulty, profile, class_id, seed):
     data = json.loads(report.read_text(encoding="utf-8"))
     data["seed"] = seed
     return data
+
+
+def load_existing(args):
+    folder = pathlib.Path(args.project).parent / "Saved" / "AutoPlay"
+    results = []
+    for report in sorted(folder.glob(f"{args.tag}_*.json")):
+        data = json.loads(report.read_text(encoding="utf-8"))
+        data["seed"] = report.stem.rsplit("_", 1)[-1]
+        results.append(data)
+    return results
+
+
+def write_markdown(results, path):
+    order = {"Easy": 0, "Normal": 1, "Hard": 2}
+    profiles = {"masher": 0, "novice": 1, "average": 2, "skilled": 3}
+    groups = {}
+    for result in results:
+        key = (result.get("difficulty", "?"), result.get("profile", "?"), result.get("class", "?").replace("Class_", ""))
+        groups.setdefault(key, []).append(result)
+    lines = ["| Difficulty | Player | Class | Finished | Deaths (avg / max) | Minutes (avg) | Final level |",
+             "|---|---|---|---|---|---|---|"]
+    for key in sorted(groups, key=lambda k: (order.get(k[0], 9), profiles.get(k[1], 9), k[2])):
+        runs = groups[key]
+        done = sum(1 for r in runs if r.get("result") == "completed")
+        deaths = [r.get("deaths", 0) for r in runs]
+        minutes = [r.get("gameSeconds", 0) / 60 for r in runs]
+        levels = [r.get("level", 0) for r in runs]
+        lines.append(f"| {key[0]} | {key[1]} | {key[2]} | {done}/{len(runs)} | {sum(deaths) / len(runs):.1f} / {max(deaths)} | "
+                     f"{sum(minutes) / len(runs):.1f} | {sum(levels) / len(runs):.1f} |")
+    pathlib.Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def summarise(results):
@@ -82,10 +115,15 @@ def summarise(results):
 
 def main():
     args = parse_args()
-    jobs = [(d, p, c, s) for d in args.difficulty for p in args.profile for c in args.classes for s in args.seeds]
-    print(f"Running {len(jobs)} playtests, {args.parallel} at a time...")
-    with concurrent.futures.ThreadPoolExecutor(max_workers=args.parallel) as pool:
-        results = list(pool.map(lambda job: run_one(args, *job), jobs))
+    if args.summarize_only:
+        results = load_existing(args)
+    else:
+        jobs = [(d, p, c, s) for d in args.difficulty for p in args.profile for c in args.classes for s in args.seeds]
+        print(f"Running {len(jobs)} playtests, {args.parallel} at a time...")
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.parallel) as pool:
+            results = list(pool.map(lambda job: run_one(args, *job), jobs))
+    if args.markdown:
+        write_markdown(results, args.markdown)
     sys.exit(0 if summarise(results) else 1)
 
 

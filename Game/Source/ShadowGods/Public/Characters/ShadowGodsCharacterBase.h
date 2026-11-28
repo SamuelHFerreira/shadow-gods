@@ -110,6 +110,9 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Combat")
 	TObjectPtr<AActor> TelegraphTarget;
 
+	/** Extra movement speed multiplier set by AI (e.g. sprinting after a kiting target). */
+	float AISpeedMultiplier = 1.f;
+
 	/** Server time of the last hit this character received. Used for poise regeneration. */
 	double LastPoiseDamageTime = -1000.0;
 

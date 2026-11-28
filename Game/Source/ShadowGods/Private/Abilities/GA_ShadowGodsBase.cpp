@@ -3,6 +3,7 @@
 #include "Abilities/ShadowGodsCoreAttributeSet.h"
 #include "Characters/ShadowGodsCharacterBase.h"
 #include "Characters/ShadowGodsPlayerCharacter.h"
+#include "Core/ShadowGodsPlayerState.h"
 #include "ShadowGodsGameplayTags.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemBlueprintLibrary.h"
@@ -169,6 +170,13 @@ void UGA_ShadowGodsBase::ApplyDamageToTarget(AActor* TargetActor, float BaseDama
 AShadowGodsCharacterBase* UGA_ShadowGodsBase::GetShadowGodsAvatar() const
 {
 	return Cast<AShadowGodsCharacterBase>(GetAvatarActorFromActorInfo());
+}
+
+bool UGA_ShadowGodsBase::AvatarHasTalent(FName TalentID) const
+{
+	const APawn* Pawn = Cast<APawn>(GetAvatarActorFromActorInfo());
+	const AShadowGodsPlayerState* PlayerState = Pawn ? Pawn->GetPlayerState<AShadowGodsPlayerState>() : nullptr;
+	return PlayerState && PlayerState->HasUnlockedTalent(TalentID);
 }
 
 AShadowGodsCharacterBase* UGA_ShadowGodsBase::FindAttackTarget(float MaxDistance, float MinFacingDot) const
