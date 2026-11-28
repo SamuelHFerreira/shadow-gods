@@ -459,11 +459,18 @@ void UShadowGodsSliceWorldSubsystem::BuildGeometry()
 	// --- Duskwatch Tower: platform, ramp, broken tower -------------------------------------
 	SpawnBox(TowerPlatformCenter + FVector(0.f, 0.f, TowerPlatformHeight * 0.5f), FVector(TowerPlatformHalfSize * 2.f, TowerPlatformHalfSize * 2.f, TowerPlatformHeight), StoneColor);
 	{
+		// A solid wedge, not a thin slab: with a slab, characters could walk underneath its upper
+		// end and get wedged against the platform (found by autoplay). The box is thick enough
+		// that its underside sits below the ground everywhere; only its top face is exposed.
 		const float RampEndX = TowerPlatformCenter.X - TowerPlatformHalfSize;
 		const float Run = RampEndX - RampStartX;
 		const float Length = FMath::Sqrt(Run * Run + TowerPlatformHeight * TowerPlatformHeight);
-		const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(TowerPlatformHeight, Run));
-		SpawnBlock(CubeMesh, FVector((RampStartX + RampEndX) * 0.5f, 0.f, TowerPlatformHeight * 0.5f - 20.f), FRotator(Pitch, 0.f, 0.f), FVector(Length / 100.f + 0.4f, 4.f, 0.4f), DarkStoneColor);
+		const float PitchRadians = FMath::Atan2(TowerPlatformHeight, Run);
+		const float Thickness = 600.f;
+		const FVector SurfaceCenter((RampStartX + RampEndX) * 0.5f, 0.f, TowerPlatformHeight * 0.5f);
+		const FVector SurfaceNormal(-FMath::Sin(PitchRadians), 0.f, FMath::Cos(PitchRadians));
+		SpawnBlock(CubeMesh, SurfaceCenter - SurfaceNormal * (Thickness * 0.5f), FRotator(FMath::RadiansToDegrees(PitchRadians), 0.f, 0.f),
+			FVector(Length / 100.f + 0.4f, 4.f, Thickness / 100.f), DarkStoneColor);
 	}
 	SpawnBlock(CylinderMesh, TowerPlatformCenter + FVector(300.f, 300.f, TowerPlatformHeight + 600.f), FRotator::ZeroRotator, FVector(4.f, 4.f, 12.f), DarkStoneColor);
 	// Parapets (low, so casters stay visible) on three sides.
