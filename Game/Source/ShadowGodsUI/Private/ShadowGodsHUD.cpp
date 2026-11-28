@@ -43,7 +43,8 @@ namespace ShadowGodsHUDStyle
 
 float AShadowGodsHUD::GetUIScale() const
 {
-	return Canvas ? FMath::Clamp(Canvas->ClipY / 1080.f, 0.6f, 2.f) : 1.f;
+	// The engine's medium font is small; scale it up so 720p stays readable.
+	return Canvas ? FMath::Clamp(Canvas->ClipY / 800.f, 0.85f, 2.5f) : 1.f;
 }
 
 void AShadowGodsHUD::DrawPanel(float X, float Y, float Width, float Height, float Opacity)
@@ -103,6 +104,8 @@ void AShadowGodsHUD::DrawHUD()
 
 	if (Character)
 	{
+		TrackDamage(*Character);
+		DrawDamageFeedback();
 		DrawEnemyInfo(*Character);
 		DrawVitals(*Character, *PlayerState);
 		DrawQuestTracker(*Character, *PlayerState);
@@ -124,6 +127,14 @@ void AShadowGodsHUD::DrawHUD()
 	case EShadowGodsMenu::Shop:
 		DrawShopMenu(*Controller, *PlayerState);
 		break;
+	case EShadowGodsMenu::Pause:
+	{
+		const float S = GetUIScale();
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
+		DrawTextLine(TEXT("PAUSED"), Canvas->ClipX * 0.5f, Canvas->ClipY * 0.35f, ShadowGodsHUDStyle::Gold, 2.f, true);
+		DrawTextLine(TEXT("[1] Resume     [2] Quit to desktop"), Canvas->ClipX * 0.5f, Canvas->ClipY * 0.35f + 90.f * S, ShadowGodsHUDStyle::Text, 1.f, true);
+		break;
+	}
 	default:
 		break;
 	}
@@ -135,6 +146,73 @@ void AShadowGodsHUD::DrawHUD()
 	else if (PlayerState->bCompletedVerticalSlice)
 	{
 		DrawCompletionScreen(*PlayerState);
+	}
+}
+
+void AShadowGodsHUD::TrackDamage(const AShadowGodsPlayerCharacter& Character)
+{
+	// Health is replicated, so diffing it here gives hit feedback on clients too (the server-side
+	// damage delegates don't reach them).
+	const double Now = FPlatformTime::Seconds();
+	for (TActorIterator<AShadowGodsCharacterBase> It(GetWorld()); It; ++It)
+	{
+		AShadowGodsCharacterBase* Other = *It;
+		if (FVector::Dist(Other->GetActorLocation(), Character.GetActorLocation()) > 3000.f)
+		{
+			continue;
+		}
+		const float Health = Other->GetHealth();
+		float& Last = LastKnownHealth.FindOrAdd(Other, Health);
+		if (Health < Last - 0.5f)
+		{
+			const bool bIsPlayer = Other == &Character;
+			FFloatingNumber& Number = FloatingNumbers.AddDefaulted_GetRef();
+			Number.Actor = Other;
+			Number.Amount = Last - Health;
+			Number.SpawnTime = Now;
+			Number.bHurtsPlayer = bIsPlayer;
+			if (bIsPlayer)
+			{
+				PlayerHurtTime = Now;
+			}
+		}
+		Last = Health;
+	}
+	FloatingNumbers.RemoveAll([Now](const FFloatingNumber& Number) { return !Number.Actor.IsValid() || Now - Number.SpawnTime > 1.0; });
+}
+
+void AShadowGodsHUD::DrawDamageFeedback()
+{
+	const double Now = FPlatformTime::Seconds();
+	const float S = GetUIScale();
+
+	// Red flash at the screen edges when hurt.
+	const float Hurt = 1.f - static_cast<float>(Now - PlayerHurtTime) / 0.4f;
+	if (Hurt > 0.f)
+	{
+		const FLinearColor Flash(0.6f, 0.f, 0.f, 0.35f * Hurt);
+		const float Edge = 60.f * S;
+		DrawRect(Flash, 0.f, 0.f, Canvas->ClipX, Edge);
+		DrawRect(Flash, 0.f, Canvas->ClipY - Edge, Canvas->ClipX, Edge);
+		DrawRect(Flash, 0.f, Edge, Edge, Canvas->ClipY - 2.f * Edge);
+		DrawRect(Flash, Canvas->ClipX - Edge, Edge, Edge, Canvas->ClipY - 2.f * Edge);
+	}
+
+	for (const FFloatingNumber& Number : FloatingNumbers)
+	{
+		const AActor* Actor = Number.Actor.Get();
+		if (!Actor || Number.bHurtsPlayer)
+		{
+			continue;
+		}
+		const float Age = static_cast<float>(Now - Number.SpawnTime);
+		const FVector ScreenPosition = Project(Actor->GetActorLocation() + FVector(0.f, 0.f, 170.f + Age * 120.f), true);
+		if (ScreenPosition.Z > 0.f)
+		{
+			FLinearColor Color = ShadowGodsHUDStyle::Gold;
+			Color.A = 1.f - Age;
+			DrawTextLine(FString::Printf(TEXT("%.0f"), Number.Amount), ScreenPosition.X, ScreenPosition.Y, Color, 1.2f, true);
+		}
 	}
 }
 
@@ -468,6 +546,12 @@ void AShadowGodsHUD::DrawStartMenu(const AShadowGodsPlayerController& Controller
 	}
 	Y += 20.f * S;
 	DrawTextLine(TEXT("Press a number key.  Esc goes back."), CX, Y, ShadowGodsHUDStyle::Muted, 0.8f, true);
+
+	// Controls and the one rule that matters, before the first fight.
+	Y = Canvas->ClipY - 150.f * S;
+	DrawTextLine(TEXT("WASD move - Mouse look - Left mouse attack - Right mouse block - Shift dodge - F potion"), CX, Y, ShadowGodsHUDStyle::Text, 0.8f, true);
+	DrawTextLine(TEXT("E talk / trade / rest - Middle mouse lock on - Q R 1 2 abilities - T talents"), CX, Y + 30.f * S, ShadowGodsHUDStyle::Text, 0.8f, true);
+	DrawTextLine(TEXT("A red  !  over an enemy means an attack is coming: dodge, block or step back - then strike."), CX, Y + 70.f * S, ShadowGodsHUDStyle::Danger, 0.8f, true);
 }
 
 void AShadowGodsHUD::DrawTalentMenu(const AShadowGodsPlayerController& Controller, const AShadowGodsPlayerState& PlayerState)

@@ -42,5 +42,19 @@ private:
 	void DrawTextLine(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale = 1.f, bool bCentered = false);
 	float GetUIScale() const;
 
+	void TrackDamage(const AShadowGodsPlayerCharacter& Character);
+	void DrawDamageFeedback();
+
+	struct FFloatingNumber
+	{
+		TWeakObjectPtr<AActor> Actor;
+		float Amount = 0.f;
+		double SpawnTime = 0.0;
+		bool bHurtsPlayer = false;
+	};
+	TArray<FFloatingNumber> FloatingNumbers;
+	TMap<TWeakObjectPtr<AShadowGodsCharacterBase>, float> LastKnownHealth;
+	double PlayerHurtTime = -100.0;
+
 	double FirstDrawTime = -1.0;
 };

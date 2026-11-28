@@ -126,6 +126,10 @@ void AShadowGodsPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 
+	// Esc during play opens the pause menu (while a menu is open, the menu component below
+	// consumes Esc first).
+	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AShadowGodsPlayerController::HandlePauseKey);
+
 	// Menu keys live on their own input component, pushed only while a menu is open, so the number
 	// keys still trigger abilities during play.
 	MenuInputComponent = NewObject<UInputComponent>(this, TEXT("MenuInput"));
@@ -136,6 +140,7 @@ void AShadowGodsPlayerController::SetupInputComponent()
 	{
 		FInputKeyBinding Binding(FInputChord(NumberKeys[Index]), IE_Pressed);
 		Binding.bConsumeInput = true;
+		Binding.bExecuteWhenPaused = true; // the pause menu is answered while paused
 		Binding.KeyDelegate.GetDelegateForManualSet().BindUObject(this, &AShadowGodsPlayerController::HandleMenuKey, Index);
 		MenuInputComponent->KeyBindings.Add(Binding);
 	}
@@ -144,6 +149,7 @@ void AShadowGodsPlayerController::SetupInputComponent()
 	{
 		FInputKeyBinding Binding(FInputChord(BackKey), IE_Pressed);
 		Binding.bConsumeInput = true;
+		Binding.bExecuteWhenPaused = true;
 		Binding.KeyDelegate.GetDelegateForManualSet().BindUObject(this, &AShadowGodsPlayerController::HandleMenuBack);
 		MenuInputComponent->KeyBindings.Add(Binding);
 	}
@@ -167,8 +173,22 @@ void AShadowGodsPlayerController::CloseMenu()
 	// The start menu can't be dismissed - the character doesn't exist yet.
 	if (CurrentMenu != EShadowGodsMenu::Start)
 	{
+		if (CurrentMenu == EShadowGodsMenu::Pause)
+		{
+			SetPause(false);
+		}
 		SetMenu(EShadowGodsMenu::None);
 		ShopVendor.Reset();
+	}
+}
+
+void AShadowGodsPlayerController::HandlePauseKey()
+{
+	if (CurrentMenu == EShadowGodsMenu::None)
+	{
+		SetMenu(EShadowGodsMenu::Pause);
+		// Only pauses where allowed (standalone / listen host); otherwise the menu still shows.
+		SetPause(true);
 	}
 }
 
@@ -231,6 +251,17 @@ void AShadowGodsPlayerController::HandleMenuKey(int32 Index)
 		}
 		break;
 	}
+
+	case EShadowGodsMenu::Pause:
+		if (Index == 0)
+		{
+			CloseMenu();
+		}
+		else if (Index == 1)
+		{
+			ConsoleCommand(TEXT("quit"));
+		}
+		break;
 
 	case EShadowGodsMenu::Shop:
 		if (AShadowGodsNPCActor* Vendor = ShopVendor.Get())

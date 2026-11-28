@@ -16,7 +16,9 @@ enum class EShadowGodsMenu : uint8
 	/** Character creation: difficulty (host only), then class, then race. */
 	Start,
 	Talents,
-	Shop
+	Shop,
+	/** Esc during play: resume or quit. */
+	Pause
 };
 
 /**
@@ -116,6 +118,7 @@ private:
 	void SetMenu(EShadowGodsMenu Menu);
 	void HandleMenuKey(int32 Index);
 	void HandleMenuBack();
+	void HandlePauseKey();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputComponent> MenuInputComponent;
