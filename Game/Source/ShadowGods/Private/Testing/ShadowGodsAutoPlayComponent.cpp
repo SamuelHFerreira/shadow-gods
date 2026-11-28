@@ -43,6 +43,8 @@ namespace ShadowGodsBot
 	static constexpr float MeleeSpacing = 150.f;
 	static constexpr float RangedSpacing = 800.f;
 	static constexpr int32 MaxStuckEvents = 80;
+	/** Real seconds for an interact to reach the server and the NPC's awaiting-reply flag to come back. */
+	static constexpr double ListenGraceSeconds = 2.0;
 }
 
 FShadowGodsBotProfile FShadowGodsBotProfile::FromName(const FString& ProfileName)
@@ -124,6 +126,7 @@ void UShadowGodsAutoPlayComponent::BeginPlay()
 	Random.Initialize(Seed ^ 0x5EED);
 	StartTime = GetWorld()->GetTimeSeconds();
 	FParse::Value(FCommandLine::Get(), TEXT("AutoPlayScreenshotEvery="), ScreenshotInterval);
+	FParse::Value(FCommandLine::Get(), TEXT("AutoPlayDialogueWait="), DialogueWaitSeconds);
 	NextScreenshotTime = StartTime + 3.0;
 	UE_LOG(LogShadowGodsBot, Display, TEXT("Autoplay started: profile '%s', time limit %.0fs, seed %d."), *Profile.Name, TimeLimitSeconds, Seed);
 }
@@ -232,9 +235,15 @@ void UShadowGodsAutoPlayComponent::TickComponent(float DeltaTime, ELevelTick Tic
 			World->GetGameState<AShadowGodsGameState>() ? *ShadowGodsDifficulty::ToString(World->GetGameState<AShadowGodsGameState>()->Difficulty) : TEXT("?")));
 	}
 
+	CollectHeardDialogue();
+
 	if (PlayerState->bCompletedVerticalSlice)
 	{
-		Finish(TEXT("completed"));
+		// The final hand-in's LLM-voiced reply may still be on its way: hear it out first.
+		if (!TickListening())
+		{
+			Finish(TEXT("completed"));
+		}
 		return;
 	}
 	if (Now - StartTime > TimeLimitSeconds)
@@ -526,8 +535,7 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 			SetTravelGoal(GetInteractionSpot(Shrine), 60.f);
 			if (FVector::Dist2D(Character->GetActorLocation(), Shrine->GetActorLocation()) < ShadowGodsBot::InteractDistance && Now - LastInteractTime > 1.5)
 			{
-				Character->TriggerInteract();
-				LastInteractTime = Now;
+				TalkTo(Character, Shrine, Now);
 				LogEvent(TEXT("Rested at the shrine."));
 			}
 			return;
@@ -551,8 +559,7 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 		{
 			if (Controller->GetOpenMenu() != EShadowGodsMenu::Shop && Now - LastInteractTime > 1.5)
 			{
-				Character->TriggerInteract();
-				LastInteractTime = Now;
+				TalkTo(Character, Trader, Now);
 			}
 			else if (Controller->GetOpenMenu() == EShadowGodsMenu::Shop)
 			{
@@ -574,6 +581,11 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 	if (Controller->GetOpenMenu() == EShadowGodsMenu::Shop)
 	{
 		Controller->CloseMenu();
+	}
+
+	if (TickListening())
+	{
+		return;
 	}
 
 	const FShadowGodsQuestProgress* Tracked = Quests->GetTrackedQuest(PlayerState, Profile.bDoOptionalQuests);
@@ -616,8 +628,7 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 			SetTravelGoal(GetInteractionSpot(Npc), 60.f);
 			if (FVector::Dist2D(Character->GetActorLocation(), Npc->GetActorLocation()) < ShadowGodsBot::InteractDistance && Now - LastInteractTime > 2.0)
 			{
-				Character->TriggerInteract();
-				LastInteractTime = Now;
+				TalkTo(Character, Npc, Now);
 				LogEvent(FString::Printf(TEXT("Talked to %s for '%s'."), *Quest->ObjectiveTargetID.ToString(), *Quest->DisplayName.ToString()));
 			}
 		}
@@ -1012,6 +1023,81 @@ void UShadowGodsAutoPlayComponent::TickCombat(double Now, float DeltaTime, AShad
 	}
 }
 
+void UShadowGodsAutoPlayComponent::TalkTo(AShadowGodsPlayerCharacter* Character, const AActor* Npc, double Now)
+{
+	Character->TriggerInteract();
+	LastInteractTime = Now;
+
+	const AShadowGodsNPCActor* Speaker = Cast<AShadowGodsNPCActor>(Npc);
+	if (DialogueWaitSeconds > 0.f && Speaker && Speaker->NpcRole != EShadowGodsNpcRole::Shrine && ListeningTo.Get() != Speaker)
+	{
+		ListeningTo = Speaker;
+		ListenStartedRealTime = FPlatformTime::Seconds();
+		bListenSawPendingReply = false;
+	}
+}
+
+bool UShadowGodsAutoPlayComponent::TickListening()
+{
+	const AShadowGodsNPCActor* Speaker = ListeningTo.Get();
+	if (!Speaker)
+	{
+		return false;
+	}
+
+	// Real time, not game time: the reply's latency is the Control Plane's, whatever the frame rate.
+	const double Waited = FPlatformTime::Seconds() - ListenStartedRealTime;
+	if (Speaker->IsAwaitingDialogue())
+	{
+		if (!bListenSawPendingReply)
+		{
+			bListenSawPendingReply = true;
+			LogEvent(FString::Printf(TEXT("Waiting for %s to answer."), *Speaker->DisplayName));
+		}
+		if (Waited < DialogueWaitSeconds)
+		{
+			bHasTravelGoal = false;
+			GoalDescription = FString::Printf(TEXT("listening to %s"), *Speaker->DisplayName);
+			return true;
+		}
+		LogEvent(FString::Printf(TEXT("Gave up waiting for %s after %.0f s."), *Speaker->DisplayName, Waited));
+	}
+	else if (!bListenSawPendingReply && Waited < ShadowGodsBot::ListenGraceSeconds)
+	{
+		bHasTravelGoal = false;
+		return true;
+	}
+	else if (bListenSawPendingReply)
+	{
+		LogEvent(FString::Printf(TEXT("%s answered after %.1f s."), *Speaker->DisplayName, Waited));
+	}
+
+	ListeningTo.Reset();
+	return false;
+}
+
+void UShadowGodsAutoPlayComponent::CollectHeardDialogue()
+{
+	const AShadowGodsPlayerController* Controller = GetController();
+	if (!Controller)
+	{
+		return;
+	}
+
+	const float Elapsed = static_cast<float>(GetWorld()->GetTimeSeconds() - StartTime);
+	double Newest = LastHeardMessageTime;
+	for (const FShadowGodsMessage& Message : Controller->GetMessages())
+	{
+		if (Message.Kind == EShadowGodsMessageKind::Dialogue && Message.ReceivedAt > LastHeardMessageTime)
+		{
+			HeardDialogue.Add({ Elapsed, Message.Speaker, Message.Text });
+			LogEvent(FString::Printf(TEXT("Heard %s: \"%s\""), *Message.Speaker, *Message.Text));
+			Newest = FMath::Max(Newest, Message.ReceivedAt);
+		}
+	}
+	LastHeardMessageTime = Newest;
+}
+
 void UShadowGodsAutoPlayComponent::SetTravelGoal(const FVector& InGoal, float AcceptanceRadius)
 {
 	if (!bHasTravelGoal || FVector::Dist2D(InGoal, TravelGoal) > 150.f)
@@ -1299,6 +1385,17 @@ void UShadowGodsAutoPlayComponent::WriteReport(const FString& Result) const
 		TalentArray.Add(MakeShared<FJsonValueString>(Talent));
 	}
 	Root->SetArrayField(TEXT("talentsBought"), TalentArray);
+
+	TArray<TSharedPtr<FJsonValue>> DialogueArray;
+	for (const FHeardLine& Line : HeardDialogue)
+	{
+		TSharedRef<FJsonObject> LineObject = MakeShared<FJsonObject>();
+		LineObject->SetNumberField(TEXT("t"), Line.GameSeconds);
+		LineObject->SetStringField(TEXT("speaker"), Line.Speaker);
+		LineObject->SetStringField(TEXT("text"), Line.Text);
+		DialogueArray.Add(MakeShared<FJsonValueObject>(LineObject));
+	}
+	Root->SetArrayField(TEXT("dialogue"), DialogueArray);
 
 	TArray<TSharedPtr<FJsonValue>> EventArray;
 	for (const FString& Event : Events)

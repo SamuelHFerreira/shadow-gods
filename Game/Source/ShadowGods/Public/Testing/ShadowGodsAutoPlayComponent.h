@@ -9,6 +9,7 @@ class AShadowGodsPlayerCharacter;
 class AShadowGodsCharacterBase;
 class AShadowGodsPlayerController;
 class AShadowGodsPlayerState;
+class AShadowGodsNPCActor;
 
 /**
  * How a simulated player plays. The numbers model human limits rather than bot perfection:
@@ -146,6 +147,15 @@ private:
 	void WriteReport(const FString& Result) const;
 	void LogEvent(const FString& Event);
 
+	/** Presses Interact at an NPC and, with -AutoPlayDialogueWait, starts listening for its reply. */
+	void TalkTo(AShadowGodsPlayerCharacter* Character, const AActor* Npc, double Now);
+
+	/** True while hearing out an NPC that is composing an LLM-voiced reply (the bot stays put). */
+	bool TickListening();
+
+	/** Moves new Dialogue lines from the HUD message feed into the report. */
+	void CollectHeardDialogue();
+
 	FShadowGodsBotProfile Profile;
 	float TimeLimitSeconds = 2700.f;
 	FString ReportName;
@@ -217,6 +227,21 @@ private:
 	int32 PotionsActuallyDrunk = 0;
 	int32 LastPotionCount = -1;
 	TArray<FString> Events;
+
+	/** Real seconds to wait for an NPC's LLM-voiced reply before walking on (-AutoPlayDialogueWait=; 0 = don't wait). */
+	float DialogueWaitSeconds = 0.f;
+	TWeakObjectPtr<const AShadowGodsNPCActor> ListeningTo;
+	double ListenStartedRealTime = 0.0;
+	bool bListenSawPendingReply = false;
+	double LastHeardMessageTime = 0.0;
+
+	struct FHeardLine
+	{
+		float GameSeconds = 0.f;
+		FString Speaker;
+		FString Text;
+	};
+	TArray<FHeardLine> HeardDialogue;
 	TArray<FString> TalentsBought;
 	TSet<FName> BoughtItems;
 };
