@@ -113,6 +113,21 @@ the bot answers it through the same server RPC a player's key press uses. This e
 client-to-server path the slice has: movement, predicted abilities, interaction, the shop,
 talents, quest and message replication, death and respawn.
 
+## Packaging a standalone build
+
+Verified on UE 5.8.2 (Development, Win64):
+
+```text
+<UE_5.8>\Engine\Build\BatchFiles\Build.bat ShadowGods Win64 Development -Project="<path>\ShadowGods.uproject"
+<UE_5.8>\Engine\Build\BatchFiles\RunUAT.bat BuildCookRun -project="<path>\ShadowGods.uproject" -noP4 -platform=Win64
+    -clientconfig=Development -nocompileeditor -cook -stage -pak -archive -archivedirectory="<output folder>"
+```
+
+(`-build` instead of the separate `Build.bat` step also works, unless an editor with Live Coding
+is open.) The result is `<output folder>\Windows\ShadowGods.exe` (about 0.9 GB); the CSVs are
+staged into the pak, and the packaged game accepts the same switches as above (`-difficulty=`,
+`-autoplay=`, `-skipmenu`, ...).
+
 ## Debug console commands (development builds)
 
 `SGCompleteQuest <QuestID>`, `SGGiveXP <n>`, `SGTeleport <POI_*>`, `SGDifficulty easy|normal|hard`,
