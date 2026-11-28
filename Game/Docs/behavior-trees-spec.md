@@ -1,5 +1,11 @@
 # Behavior Tree specs
 
+**Optional.** Enemies are driven by the native combat brain in `AShadowGodsAIControllerBase`
+(target acquisition with line of sight, range-based attack selection, attack tokens that limit how
+many enemies swing at one player, leashing and reset) whenever its `BehaviorTreeAsset` is empty -
+which is the default, so the slice needs no AI assets. Set `BehaviorTreeAsset` on an AI controller
+Blueprint to take over with a tree; the controller keeps `TargetActor`/`IsEngaged` up to date for it.
+
 Behavior Trees and Blackboards are visual graph assets (`.uasset`) - they can't be authored from
 text, so this is a node-by-node spec to build in the editor. All three trees share one Blackboard.
 

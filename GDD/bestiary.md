@@ -1,6 +1,6 @@
 # Shadow Gods — Bestiary
 
-Three enemies ship in the vertical slice, all placed on `Continent_Valcrest`. Each
+Three enemy archetypes and one boss ship in the vertical slice, all placed on `Continent_Valcrest`. Each
 is written to carry lore weight rather than exist as a generic damage sponge — see
 `continents/continent-01-valcrest.md` for where each one is encountered.
 
@@ -9,6 +9,7 @@ is written to carry lore weight rather than exist as a generic damage sponge —
 | `Enemy_Undead_Wight` | Undead, slow, high poise | Valcrest (incursion) | Remnants of the last war against the gods |
 | `Enemy_Beastkin_Alpha` | Elite with phase transition (~50% HP) | Valcrest | In-fiction origin of the player's `Talent_War_BeastformShift` |
 | `Enemy_Cultist_Warlock` | Ranged caster | Valcrest | Practitioner of forbidden magic (source: "Magias proibidas") |
+| `Enemy_Barrow_Warden` | Boss (armoured Wight) | Valcrest (Ashgrave Barrow) | The barrow's dead captain - the vertical slice's climax encounter |
 
 ## `Enemy_Undead_Wight`
 
@@ -60,6 +61,17 @@ death, and see the coming alignment as an opportunity rather than a threat.
 Fighting one is meant to double as the player's first real exposure to what
 unchecked arcane power looks like, ahead of the Sorcerer's own gated tier-3/5
 spells.
+
+## `Enemy_Barrow_Warden`
+
+**Archetype:** Boss. A larger, armoured Wight with a wide, slow cleave that can catch several
+targets and a faster lunging thrust that punishes standing at mid range. It guards the burial
+hall at the bottom of Ashgrave Barrow and is the objective of `Quest_AshgraveBarrow`.
+
+**Lore:** The soldiers buried in Ashgrave Barrow were given no rites after the Last War; their
+captain still stands watch over them, armour stamped with Antiga Alexandria's sigil - the emblem of
+King Eric's own banner. Finding him is the player's first hard evidence that the king's war, and
+whatever it cost him, was fought and buried here (`continents/continent-01-valcrest.md`).
 
 ## Future bestiary directions (not committed this phase)
 

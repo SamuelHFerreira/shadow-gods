@@ -58,7 +58,7 @@ witnesses, not just XP accounting. This is also why `Talent_Shared_ShadowMantle`
 | `Class_Warrior` | Warrior/Knight | Fully playable |
 | `Class_Cleric` | Cleric | Fully playable |
 | `Class_Sorcerer` | Sorcerer | Full data rows + 1 stub ability |
-| `Class_Rogue` | Rogue | Full data rows + 1 stub ability |
+| `Class_Rogue` | Rogue | Full data rows; Twin Fang (basic attack) and Shadow Step implemented |
 
 For Sorcerer and Rogue, every talent row below exists in the DataTable with tier,
 prerequisite, and gating fully defined — but only the tier-1 talent is wired to a
@@ -150,7 +150,8 @@ tier-1 dash/stealth ability is wired up.
 
 | TalentID | Tier | Prerequisite | Gated by | Effect |
 |---|---|---|---|---|
-| `Talent_Rog_ShadowStep` | 1 | — | — | Short dash with brief stealth (the only one fully implemented) |
+| `Talent_Rog_TwinFang` | 1 | — | — | Quick paired dagger strikes - the Rogue's basic attack, so the class can fight from level 1 |
+| `Talent_Rog_ShadowStep` | 1 | — | — | Short dash with brief stealth |
 | `Talent_Rog_Backstab` | 2 | ShadowStep | — | Bonus critical from behind — data only |
 | `Talent_Rog_PoisonBlade` | 3 | Backstab | — | Stacking poison — data only |
 

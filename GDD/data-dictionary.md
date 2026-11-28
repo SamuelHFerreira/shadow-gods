@@ -62,7 +62,8 @@ Tier mirrors the original talent system's levels 01–05. Talents with no `Unloc
 ### `Tree_Rogue`
 | TalentID | Tier | Prerequisite | Gated by | Effect |
 |---|---|---|---|---|
-| `Talent_Rog_ShadowStep` | 1 | — | — | Short dash with brief stealth (the only one fully implemented) |
+| `Talent_Rog_TwinFang` | 1 | — | — | Quick paired dagger strikes (the Rogue's basic attack) |
+| `Talent_Rog_ShadowStep` | 1 | — | — | Short dash with brief stealth |
 | `Talent_Rog_Backstab` | 2 | ShadowStep | — | Bonus critical from behind — data only |
 | `Talent_Rog_PoisonBlade` | 3 | Backstab | — | Stacking poison — data only |
 
@@ -112,6 +113,21 @@ Tier mirrors the original talent system's levels 01–05. Talents with no `Unloc
 | `Enemy_Undead_Wight` | Undead, slow, high poise | Valcrest (incursion) | Remnants of the last war against the gods |
 | `Enemy_Beastkin_Alpha` | Elite with phase transition (~50% HP) | Valcrest | In-fiction origin of the player's `Talent_War_BeastformShift` |
 | `Enemy_Cultist_Warlock` | Ranged caster | Valcrest | Practitioner of forbidden magic (source: "Magias proibidas") |
+| `Enemy_Barrow_Warden` | Boss: armoured Wight captain | Valcrest (Ashgrave Barrow) | The dead captain at the bottom of Ashgrave Barrow, still wearing Antiga Alexandria's sigil |
+
+## Quests (`QuestID`, `Content/Data/DT_Quests.csv`)
+Every QuestID is also a registered gameplay tag (`Config/DefaultGameplayTags.ini`), so
+`QuestComplete` unlock conditions can test it.
+
+| QuestID | Objective | Requires | Notes |
+|---|---|---|---|
+| `Quest_HeraldSummons` | Talk to `npc_eric_herald` | — | Opening quest |
+| `Quest_SunkenField` | Kill the 3 Wights of `Encounter_SunkenField` | HeraldSummons | |
+| `Quest_BeastHunt` | Kill `Enemy_Beastkin_Alpha` | HeraldSummons | Opens `UC_BeastHunt_Complete` |
+| `Quest_AshgraveBarrow` | Kill `Enemy_Barrow_Warden` | SunkenField | |
+| `Quest_DuskwatchTower` | Kill the 2 cultists of `Encounter_Duskwatch` | HeraldSummons | Side quest; sets `Event_ForbiddenTomeFound` |
+| `Quest_FaithTrial` | Pray at `npc_millhaven_shrine` | SunkenField | Side quest, Cleric only; opens `UC_FaithTrial_Complete` |
+| `Quest_EricAudience` | Talk to `npc_eric_herald` | BeastHunt, AshgraveBarrow | Ends the vertical slice; grants `Talent_Shared_ShadowMantle`, sets `World.Eric.Cursed` |
 
 ## Example LLM-driven NPC (Control Plane, `npcs.origin='authored'`)
 | NPC id | Name | Role |

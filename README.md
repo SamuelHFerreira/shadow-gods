@@ -24,12 +24,13 @@ work).
 
 1. **Control Plane** (works right now, in this environment or anywhere with Node 20+):
    see `ControlPlane/README.md`.
-2. **Unreal project**: see `Game/Docs/data-import-guide.md` for the required one-time editor setup
-   (DataTable imports, GameplayEffect/GameplayAbility Blueprints, character Blueprints), then
-   `Game/Docs/vertical-slice-level-blockout.md` for building the one playable region, then
-   `Game/Docs/behavior-trees-spec.md` for enemy AI, then
-   `Game/Docs/control-plane-integration.md` for connecting the dedicated server to the running
-   Control Plane and testing a client from a second machine.
+2. **Unreal project**: build `ShadowGodsEditor` (see `Game/Docs/data-import-guide.md`), open
+   `Game/ShadowGods.uproject` and press Play. No editor setup is needed: DataTables load from
+   `Game/Content/Data/*.csv`, effects/abilities/enemy AI are native C++, and the Emberfall Vale
+   blockout is built at runtime. `Game/Docs/playing-and-testing.md` has the controls, the
+   difficulty table, the autoplay bot and the automated tests;
+   `Game/Docs/control-plane-integration.md` covers the dedicated server, the Control Plane and
+   testing a client from a second machine.
 
 ## Design docs
 

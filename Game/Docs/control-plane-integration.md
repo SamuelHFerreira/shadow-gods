@@ -45,12 +45,20 @@ which read them via `FPlatformMisc::GetEnvironmentVariable` and fall back to
 
 ## What "NPC via LLM" actually exercises end to end
 
-`AShadowGodsNPCActor::OnInteract_Implementation` (fires when a player presses Interact - `E` by
-default, see `Config/DefaultInput.ini` - while looking at an NPC actor) sends a fixed opening line
-to `UShadowGodsNpcDialogueProvider::RequestDialogue`, which POSTs to the Control Plane's
-`/api/npcs/:id/dialogue`, which calls the Anthropic API using that NPC's admin-panel-configured
-system prompt, and returns the line back down the chain to
-`AShadowGodsNPCActor::OnDialogueLineReceived` (currently just logged via `LogShadowGods` and a
-Blueprint event stub - wire a speech-bubble widget to that event once one exists). This is real,
-working wiring - what's NOT built this phase is a chat-input UI, so the "player line" sent is
-always the fixed string `"Hello."` (see the code comment in `ShadowGodsNPCActor.cpp`).
+Pressing Interact (`E`) near an NPC calls `AShadowGodsNPCActor::OnInteract_Implementation` on the
+server, which:
+
+1. Advances any `TalkToNpc` quest objective for that NPC's `QuestNpcID` and sends the authored
+   quest lines (`DT_Quests.csv` `CompletionText`) to the player's HUD. **Quest progress never
+   depends on the Control Plane**: offline, standalone and client-only sessions play the whole
+   story with the authored lines.
+2. If the NPC has a `NpcControlPlaneId` and a dialogue provider exists (dedicated servers, or the
+   editor - `UShadowGodsControlPlaneNpcProvider::ShouldCreateSubsystem`), POSTs to
+   `/api/npcs/:id/dialogue` with the player's completed quest tags and the world-state tags as
+   `worldContextTags`, so the LLM-voiced line can react to the player's progress. The reply is
+   multicast and shown in the message feed of every player within earshot (and passed to the
+   `OnDialogueLineReceived` Blueprint event).
+
+There is still no chat-input UI, so the "player line" sent is always `"Hello."`. Without the
+shared secret (or with the Control Plane down) the provider answers with a fallback line and the
+game carries on.

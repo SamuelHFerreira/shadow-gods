@@ -1,48 +1,47 @@
 # Vertical-slice level blockout: Emberfall Vale
 
-Target asset: `Content/Maps/Continent_01/Continent_01_P.umap`, a World Partition level (enable
-World Partition when creating it: File > New Level > "Open World"). This is a small rural
-borderland region, not a whole continent's terrain - see `GDD/continents/continent-01-valcrest.md`
-for the narrative detail this blockout should express.
+The playable region is built **at runtime** by `UShadowGodsSliceWorldSubsystem`
+(`Source/ShadowGods/Private/World/ShadowGodsSliceWorldSubsystem.cpp`) into the empty
+`Content/Maps/Continent_01/Continent_01_P.umap`, from engine basic shapes. It runs on any game
+world without a `PlayerStart`, so it needs no hand-built level and plays the same in the editor
+(Play), standalone (`-game`), and on a dedicated server. Pass `-NoShadowGodsSlice` to disable it.
+See `GDD/continents/continent-01-valcrest.md` for the narrative this blockout expresses.
 
-## Layout (rough, ~500x500m playable area)
+## Layout (about 180 x 180 m, walled)
 
++X is north, +Y is east, Millhaven's square is the origin.
+
+```text
+                      [Duskwatch Tower - 2 Cultist Warlocks on a raised platform]
+                                              |  (ramp from the south)
+[Player Start] ---- [Millhaven: Eric's Herald, trader, shrine] ---- [Thornhollow Wood: 2 Wights,
+                                              |                       Beastkin Alpha in a clearing]
+                      [Sunken Field: 3 Wights among graves]
+                                              |
+                      [Ashgrave Barrow: antechamber (2 Wights), side chamber (Cultist),
+                       burial hall (Barrow Warden)]
 ```
-                         [Duskwatch Tower - Cultist camp]
-                                     |
-[Player Start] --- [Millhaven village: vendor NPC + npc_eric_herald] --- [Thornhollow Wood: Undead + Beastkin Alpha]
-                                     |
-                         [Ashgrave Barrow - dungeon POI]
-```
 
-- **Player Start**: one `PlayerStart` actor near Millhaven's edge.
-- **Millhaven (hub)**: a handful of blockout buildings (BSP or basic static meshes). Place:
-  - One NPC actor with `UShadowGodsVendorComponent` (`ShopID = Shop_Vale_General`) - implement
-    `OnInteract_Implementation` on its Blueprint (parent `AShadowGodsNPCActor` or a plain actor
-    with the vendor component, whichever you prefer) to open a shop UI once one exists; for now,
-    calling `ServerRequestPurchaseItem` from a debug console command is enough to test the flow.
-  - One `BP_NPC_EricHerald` (parent `AShadowGodsNPCActor`), `NpcControlPlaneId = npc_eric_herald`
-    - this must match the seeded row the Control Plane creates on first run (see
-    `ControlPlane/README.md`). Interacting triggers the full LLM round-trip end to end.
-- **Thornhollow Wood**: 2-3 `BP_Enemy_Undead` placed among tree blockouts, 1 `BP_Enemy_Beastkin`
-  as a mini-boss in a small clearing.
-- **Duskwatch Tower**: 1-2 `BP_Enemy_CultistCaster` on a raised platform/tower blockout, so their
-  kiting behaviour has room to work.
-- **Ashgrave Barrow**: a simple interior blockout (a few rooms) as the one dungeon-style point of
-  interest - no unique mechanics required this phase, just a distinct space with a slightly harder
-  enemy mix (e.g. 2 Undead + a Cultist).
+| Point of interest | Location (cm) | Contents |
+|---|---|---|
+| `POI_PlayerStart` | (0, -3600) | The only `PlayerStart`, facing the village |
+| `POI_Millhaven` | (0, 0) | Six houses, a mill, a well, the market stall |
+| `POI_Herald` | (350, 0) | `npc_eric_herald` - quest giver, LLM-voiced through the Control Plane |
+| `POI_Trader` | (0, 550) | `Shop_Vale_General` vendor (potions first) |
+| `POI_MillhavenShrine` | (-350, -450) | Checkpoint: rest to heal, refill potions, set the respawn point |
+| `POI_SunkenField` | (-3200, 0) | `Encounter_SunkenField` |
+| `POI_Thornhollow` / `POI_ThornhollowClearing` | (0, 5000) / (0, 6900) | `Encounter_Thornhollow`; a cleared path runs along the road |
+| `POI_Duskwatch` / `POI_DuskwatchTop` | (4400, 0) / (6000, 0, 500) | `Encounter_Duskwatch` (side quest) |
+| `POI_AshgraveEntrance` / `POI_AshgraveHall` | (-4800, 0) / (-7200, 0) | `Encounter_AshgraveBarrow`; roofless, single doorways |
 
-## Required non-visual setup
+Static geometry and lights are spawned on every machine (they don't replicate); enemies, NPCs and
+the player start are spawned only by the server and replicate. The navmesh is generated at runtime
+for the walled area (`UShadowGodsNavigationSystem`).
 
-- A `NavMeshBoundsVolume` covering the whole playable area (AI navigation won't work without one).
-- `Continent_01_P` set as `GameDefaultMap` / `ServerDefaultMap` / `EditorStartupMap` in
-  `Config/DefaultEngine.ini` (already done) - if you rename the map, update that file too.
-- A `PostProcessVolume` covering the level (unbound) is optional but recommended once you start
-  tuning the look; not required for functional testing.
+## Moving to an authored level
 
-## What this blockout deliberately skips
-
-No terrain sculpting, foliage, or lighting pass, no unique architecture per POI, no ambient
-audio/music - grey/placeholder blockout geometry is enough to validate movement, combat, AI
-aggro, the vendor flow, and the NPC-LLM flow end to end. Visual pass is a separate, later task
-once character/environment art direction is decided (see `GDD/overview.md`'s scope box).
+When art direction is decided, build the real level in the editor (File > New Level > "Open
+World"), keeping the encounter IDs (`Encounter_*`), NPC quest IDs (`npc_*`) and enemy classes.
+Adding a `PlayerStart` switches the runtime builder off for that map. Quest waypoints and respawn
+points currently come from the builder's point-of-interest table, so an authored map also needs
+an equivalent (for example, tagged target-point actors read by the same subsystem).

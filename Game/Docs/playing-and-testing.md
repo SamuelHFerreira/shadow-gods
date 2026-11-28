@@ -1,0 +1,101 @@
+# Playing and testing the vertical slice
+
+## Play it
+
+- **In the editor:** open `ShadowGods.uproject` (it starts on `Continent_01_P`) and press Play.
+  The start menu asks for a difficulty, a class and a race (number keys).
+- **Standalone:** `"<UE_5.8>\Engine\Binaries\Win64\UnrealEditor.exe" "<path>\Game\ShadowGods.uproject" -game -windowed -ResX=1600 -ResY=900`.
+  Skip the menu with `-skipmenu -difficulty=easy -class=Class_Warrior -race=Race_Human`.
+
+| Input | Action |
+|---|---|
+| WASD / mouse | Move / camera |
+| Left mouse | Attack (class light attack; costs stamina, has a short wind-up) |
+| Right mouse (hold) | Block - frontal hits cost stamina instead of health; an empty stamina bar means a guard break |
+| Left Shift | Dodge roll - brief invulnerability, costs stamina |
+| F | Drink a healing potion (takes a moment; a stagger interrupts it) |
+| E | Talk / trade / rest at the shrine |
+| Q, R, 1, 2 | Class abilities (Ability1-4) as talents unlock them |
+| Middle mouse | Lock on to the nearest enemy in view |
+| T | Talent menu (spend points from levels and quests) |
+| Space | Jump |
+
+**Goal:** speak with Eric's Herald in Millhaven, put down the dead on the Sunken Field, hunt the
+Beastkin Alpha in Thornhollow Wood, destroy the Barrow Warden in Ashgrave Barrow, then return to
+the Herald. The audience ends the slice (completion screen with time, deaths and level).
+Duskwatch Tower is an optional side quest; Clerics also get the Trial of Faith.
+
+**Reading enemies:** a raised, glowing weapon and a red "!" over the head mean an attack is
+winding up - dodge, block, or step out of reach before it lands. A yellow body means staggered
+(free hits). Dying returns you to the shrine with full health and potions; the enemies that were
+fighting you also recover (Souls-like reset); anything you killed stays dead.
+
+## Difficulty
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| Enemy health | x0.7 | x1 | x1.25 |
+| Enemy damage | x0.5 | x1 | x1.25 |
+| Enemy poise damage | x0.6 | x1 | x1.2 |
+| Telegraph (wind-up) time | x1.4 | x1 | x0.9 |
+| Punish window after enemy attacks | x1.4 | x1 | x0.9 |
+| Enemies attacking you at once | 1 | 2 | 3 |
+| Free potions at the shrine / on respawn | 5 | 3 | 3 |
+| Potion heal | 50% | 40% | 35% |
+| Experience | x1.5 | x1 | x1 |
+
+Source: `Source/ShadowGods/Private/Core/ShadowGodsDifficulty.cpp`. The automation test
+`ShadowGods.Difficulty.EasyIsEasierThanNormalIsEasierThanHard` keeps every knob ordered.
+
+## Autoplay: a simulated player
+
+`UShadowGodsAutoPlayComponent` plays the slice end to end through the **same inputs a human
+uses** (movement input, `PressAbilityInput`, interact, lock-on): it follows the HUD's tracked
+quest, paths with the navmesh, fights whatever engages it, shops for potions, rests, and spends
+talent points. It is a model of a player, not an aimbot:
+
+| Profile | Reaction time | Reads a telegraph | Badly timed | Greed | Heal discipline |
+|---|---|---|---|---|---|
+| novice | 0.45 s +/- 0.12 | 55% | 35% | 35% | 40% |
+| average | 0.33 s +/- 0.08 | 75% | 20% | 20% | 70% |
+| skilled | 0.25 s +/- 0.05 | 92% | 8% | 5% | 90% |
+
+It also *learns* each enemy move's timing: the first time it sees an attack it dodges on
+reaction (too early against slow swings, as real first-timers do), afterwards it waits for the
+swing.
+
+Run one game by hand:
+
+```text
+UnrealEditor-Cmd.exe <path>\ShadowGods.uproject /Game/Maps/Continent_01/Continent_01_P -game -nullrhi -benchmark -fps=30
+    -difficulty=easy -autoplay=average -class=Class_Warrior -seed=1 -AutoPlayReport=myrun
+```
+
+`-benchmark -fps=30` runs a fixed 30 fps timestep as fast as the CPU allows (a 10-minute
+playthrough simulates in about 30 seconds). The JSON report lands in `Saved/AutoPlay/myrun.json`:
+result (`completed` / `timeout` / `stuck`), deaths and what caused them, damage taken per enemy
+type, potions, level, quest completion times and an event log. To watch it play, use
+`UnrealEditor.exe ... -game -windowed` instead of `-nullrhi`; add `-AutoPlayScreenshotEvery=5` for
+periodic screenshots in `Saved/Screenshots`. In an interactive session, the console command
+`SGAutoPlay average` hands your character to the bot.
+
+Batch runs and a summary table: `python Tools/run_playtests.py --engine <UE_5.8 root> --difficulty easy normal --profile novice average --class Class_Warrior Class_Cleric --seeds 1 2 3`.
+
+## Automated tests
+
+`Tools\run_tests.bat <UE_5.8 root>` runs every `ShadowGods.*` automation test headless (also
+available in the editor under Tools > Session Frontend > Automation):
+
+- `ShadowGods.Data.*` - every CSV loads without problems, class paths resolve, array cells import
+  every entry, cross references (talents, prerequisites, unlock conditions, quests, items, tags)
+  exist, every class starts with an attack.
+- `ShadowGods.Combat.*` - damage formula and floor, difficulty multiplier, blocking / guard break
+  / attacks from behind, i-frames, stagger, death and revive, team hostility.
+- `ShadowGods.Enemies.*`, `ShadowGods.Progression.*`, `ShadowGods.Quests.*`,
+  `ShadowGods.World.*` - archetype stats and AI-usable attacks, character creation and talent
+  purchase rules, the XP curve, the main quest chain to the ending, the runtime slice build.
+
+## Debug console commands (development builds)
+
+`SGCompleteQuest <QuestID>`, `SGGiveXP <n>`, `SGTeleport <POI_*>`, `SGDifficulty easy|normal|hard`,
+`SGGod` (invulnerable), `SGAutoPlay <profile>`.

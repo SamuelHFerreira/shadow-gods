@@ -49,7 +49,7 @@ this path via the shared `Talent_Shared_ShadowMantle` talent, unlocked only afte
 | **World** | 1 of 5 continents playable as a vertical slice: `Continent_Valcrest` (Emberfall Vale, near Corvane Keep) | `Continent_Duskmere`, `Continent_Ashveil`, `Continent_Thistlewind`, `Continent_Kharsad` — documented as stubs only |
 | **Classes** | `Class_Warrior` and `Class_Cleric` fully playable | `Class_Sorcerer` and `Class_Rogue` have full talent data but only one working ability each; Ferreiro/Blacksmith and other advanced classes from the source lore are design-documented only |
 | **Races** | 4 playable races: `Race_Human`, `Race_Dwarf`, `Race_Halfling`, `Race_Elf` | Additional races implied by the lore (e.g. Beastkin as a playable race) are not scoped |
-| **Bestiary** | 3 vertical-slice enemies: `Enemy_Undead_Wight`, `Enemy_Beastkin_Alpha`, `Enemy_Cultist_Warlock` | A wider bestiary (dragons, devas, gnolls, sea monsters, constructs) is noted for direction only, per `bestiary.md` |
+| **Bestiary** | 3 vertical-slice enemies: `Enemy_Undead_Wight`, `Enemy_Beastkin_Alpha`, `Enemy_Cultist_Warlock`, plus the Ashgrave Barrow boss `Enemy_Barrow_Warden` | A wider bestiary (dragons, devas, gnolls, sea monsters, constructs) is noted for direction only, per `bestiary.md` |
 | **Art/audio** | No 3D art, animation, or voice acting is being produced this phase; reference images inform direction notes only | Full asset production |
 | **Narrative** | Eric/eclipse throughline is implemented end-to-end for the vertical slice via `npc_eric_herald` and the `Quest_EricAudience` → `Talent_Shared_ShadowMantle` chain | Full main-quest campaign across all continents |
 
