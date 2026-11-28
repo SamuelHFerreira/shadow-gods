@@ -61,4 +61,10 @@ server, which:
 
 There is still no chat-input UI, so the "player line" sent is always `"Hello."`. Without the
 shared secret (or with the Control Plane down) the provider answers with a fallback line and the
-game carries on.
+game carries on. Each NPC has at most one request in flight
+(`AShadowGodsNPCActor::IsAwaitingDialogue`, replicated). Interacting again while it's composing a
+line doesn't queue another. The request times out after 6 s, or after
+`SHADOWGODS_NPC_DIALOGUE_TIMEOUT_SECONDS` when that's set.
+
+To test this pipeline without the shared secret or an API key, with agents voicing the NPCs, see
+`agent-npc-test-mode.md`.

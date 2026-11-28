@@ -110,6 +110,7 @@ Running the game end to end surfaced problems no code review had:
 | Final matrix | Backpedalling out-paced every melee enemy, so a masher Sorcerer cleared Hard | Melee enemies sprint after a target that opens a gap; Arcane Bolt trimmed |
 | Final matrix | A run was trapped under the Duskwatch ramp (a thin slab with open sides) for 33 minutes | The ramp is a solid wedge |
 | Playtest review | Shop weapons/armour, two Rogue talents and the Stamina Tonic did nothing | Item effects with auto-equip, Backstab, Poison Blade, usable tonic |
+| Agent-voiced NPC test | On a network client the bot never left the start menu (it closed it with `CloseMenu`, which deliberately ignores that menu), so the shop never opened and it re-greeted the Trader every 1.5 s | The bot answers the start menu with the number keys, like a player |
 
 ## Limitations
 
@@ -118,6 +119,37 @@ Running the game end to end surfaced problems no code review had:
   the times above (the bot takes no time to read dialogue or explore).
 - Network clients don't build a navmesh (enemy AI runs on the server and is unaffected; the bot
   on a client uses the level's fallback routes).
-- The LLM leg of the Herald's dialogue wasn't exercised: the multiplayer test ran without the
-  Control Plane shared secret, so the server got (and correctly showed) the provider's fallback
-  line.
+- The Anthropic API call itself wasn't exercised (no key in the test environment). The rest of the
+  LLM dialogue pipeline was, with agents in place of the model (see below).
+
+## NPC dialogue, voiced by agents
+
+Setup, in `agent-npc-test-mode.md`:
+- An isolated Control Plane in `agent-bridge` mode.
+- One Claude subagent per NPC, playing Eric's Herald and the Millhaven Trader on the same Haiku
+  model class as production.
+- A dedicated server and an autoplay client (average Warrior, Easy) that waits for replies.
+
+The run completed with 0 deaths in 237 s. All 3 dialogue requests were answered in 4.5-6.8 s:
+- The Control Plane checked the server's secret, built the prompt, kept the conversation in memory
+  and returned the line.
+- Each line reached the client's HUD.
+- None was flagged by the preamble checks.
+
+What the transcript shows about the dialogue design (the agents flagged the same points):
+
+1. **Authored and LLM lines don't know about each other.**
+   - The Herald's authored quest line ("So you are the one the old roads whisper about... Prove
+     yourself") is followed by an LLM line asking the player what brought them to his attention.
+   - After the authored revelation that the king is cursed and the throne is offered, the LLM line
+     asks "do you know what the sky is doing above us?", because the persona still says to hide the
+     curse.
+   - The model never sees what the NPC just said, and the persona has no post-audience state.
+2. **Scene context is raw ids without status.** `Quest_HeraldSummons, Quest_SunkenField, ...` are
+   completed quests, but nothing says so, and `World.Eric.Cursed` has no matching lore. Both
+   agents answered generically.
+3. **"Hello." is the only player line, and every interaction sends one.** A shopping trip greets the
+   Trader again each visit. In the buggy first run that was 20 times, and the Trader grew rude.
+   Each greeting is a paid API call in production.
+4. **The quest system's reminder is spoken as the NPC.** Interacting with the Trader shows "Your
+   task is not yet done. Return to Eric's Herald..." with the Trader as the speaker.

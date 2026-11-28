@@ -90,12 +90,22 @@ testing, not for anything beyond that; see `GDD` non-goals in the wider project 
 | POST | `/api/npcs/register` | server secret | dedicated server registers a dynamically-spawned NPC |
 | POST | `/api/npcs/:id/dialogue` | server secret | `{ playerId, playerLine, worldContextTags? }` → `{ line }`, with a 5s timeout (no retries) and a graceful fallback line on any failure; rate-limited to 30/min per caller |
 
-## Seeded vertical-slice NPC
+## Seeded vertical-slice NPCs
 
-The vertical slice's `AShadowGodsNPCActor` placed in Emberfall Vale expects an authored NPC with
-id `npc_eric_herald` (see `GDD/data-dictionary.md`). It is seeded automatically on first boot
-(`src/services/db/index.ts`, `INSERT OR IGNORE`), so edits you make to it in the admin UI's NPCs
-tab are kept across restarts. If you delete it, restarting the service recreates the default.
+The vertical slice's NPCs placed in Emberfall Vale expect authored NPCs with ids
+`npc_eric_herald` (Eric's Herald) and `npc_millhaven_trader` (Millhaven Trader); see
+`GDD/data-dictionary.md`. They are seeded automatically on boot (`src/services/db/index.ts`,
+`INSERT OR IGNORE`), so an existing database gains a newly added one on its next restart, and edits
+you make in the admin UI's NPCs tab are kept across restarts. If you delete one, restarting the
+service recreates the default.
+
+## Agent-voiced NPC test mode
+
+`NPC_LLM_PROVIDER=agent-bridge` (refused when `NODE_ENV=production`) replaces only the Anthropic
+call. Each request's exact system prompt and messages go to a bridge directory, where a test
+agent (for example one Claude Code subagent per NPC) writes the line. See
+`scripts/start-agent-test-server.sh`, `scripts/npc-agent-bridge.mjs` and
+`Game/Docs/agent-npc-test-mode.md`.
 NPCs created through `POST /api/npcs` are always `origin: "authored"`; the field is not part of
 the request body.
 

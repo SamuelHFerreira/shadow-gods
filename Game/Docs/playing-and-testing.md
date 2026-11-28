@@ -76,7 +76,9 @@ UnrealEditor-Cmd.exe <path>\ShadowGods.uproject /Game/Maps/Continent_01/Continen
 `-benchmark -fps=30` runs a fixed 30 fps timestep as fast as the CPU allows (a 10-minute
 playthrough simulates in about 30 seconds). The JSON report lands in `Saved/AutoPlay/myrun.json`:
 result (`completed` / `timeout` / `stuck`), deaths and what caused them, damage taken per enemy
-type, potions, level, quest completion times and an event log. To watch it play, use
+type, potions, level, quest completion times, every dialogue line the HUD showed (`dialogue`) and
+an event log. `-AutoPlayDialogueWait=<seconds>` makes the bot wait at an NPC that's composing an
+LLM-voiced reply (real time), like a player reading it. To watch it play, use
 `UnrealEditor.exe ... -game -windowed` instead of `-nullrhi`; add `-AutoPlayScreenshotEvery=5` for
 periodic screenshots in `Saved/Screenshots`. In an interactive session, the console command
 `SGAutoPlay average` hands your character to the bot.
@@ -109,9 +111,13 @@ UnrealEditor-Cmd.exe <path>\ShadowGods.uproject 127.0.0.1 -game -nullrhi -autopl
 
 Don't use `-benchmark` here: server and client must both run in real time. The client gets the
 start menu from the server (class options on the client command line aren't sent at login), and
-the bot answers it through the same server RPC a player's key press uses. This exercises every
-client-to-server path the slice has: movement, predicted abilities, interaction, the shop,
-talents, quest and message replication, death and respawn.
+the bot answers it with the number keys like a player. `-class=`/`-race=` on the client command
+line choose (default Human Warrior). This exercises every client-to-server path the slice has:
+movement, predicted abilities, interaction, the shop, talents, quest and message replication,
+death and respawn.
+
+To include the LLM-voiced NPC dialogue in this test, with agents standing in for the model, see
+`agent-npc-test-mode.md`.
 
 ## Packaging a standalone build
 
