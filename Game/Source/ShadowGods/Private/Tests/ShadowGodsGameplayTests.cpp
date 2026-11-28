@@ -1,0 +1,372 @@
+#include "CoreMinimal.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Misc/AutomationTest.h"
+#include "Tests/ShadowGodsTestWorld.h"
+#include "Abilities/ShadowGodsCoreAttributeSet.h"
+#include "Abilities/ShadowGodsNativeAbilities.h"
+#include "Abilities/ShadowGodsNativeEffects.h"
+#include "AI/Enemies/ShadowGodsEnemy_Undead.h"
+#include "AI/Enemies/ShadowGodsEnemy_Beastkin.h"
+#include "AI/Enemies/ShadowGodsEnemy_CultistCaster.h"
+#include "AI/Enemies/ShadowGodsEnemy_BarrowWarden.h"
+#include "Characters/ShadowGodsPlayerCharacter.h"
+#include "Core/ShadowGodsPlayerState.h"
+#include "Items/ShadowGodsInventoryComponent.h"
+#include "Net/ShadowGodsNPCActor.h"
+#include "Progression/ShadowGodsProgressionSubsystem.h"
+#include "Quests/ShadowGodsQuestSubsystem.h"
+#include "World/ShadowGodsSliceWorldSubsystem.h"
+#include "AbilitySystemComponent.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerStart.h"
+#include "ShadowGodsGameplayTags.h"
+
+namespace ShadowGodsGameplayTests
+{
+	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
+
+	/** Applies one hit from Source to Target exactly as an attack ability would. */
+	void Hit(AShadowGodsCharacterBase* Source, AShadowGodsCharacterBase* Target, float BaseDamage, float BasePoise, float Multiplier = 1.f)
+	{
+		UAbilitySystemComponent* SourceASC = Source->GetAbilitySystemComponent();
+		FGameplayEffectContextHandle Context = SourceASC->MakeEffectContext();
+		Context.AddSourceObject(Source);
+		FGameplayEffectSpecHandle Spec = SourceASC->MakeOutgoingSpec(UGE_ShadowGodsDamage::StaticClass(), 1, Context);
+		Spec.Data->SetSetByCallerMagnitude(ShadowGodsGameplayTags::Data_Damage_Base, BaseDamage);
+		Spec.Data->SetSetByCallerMagnitude(ShadowGodsGameplayTags::Data_Damage_PoiseBase, BasePoise);
+		Spec.Data->SetSetByCallerMagnitude(ShadowGodsGameplayTags::Data_Damage_Multiplier, Multiplier);
+		SourceASC->ApplyGameplayEffectSpecToTarget(*Spec.Data.Get(), Target->GetAbilitySystemComponent());
+	}
+
+	void SetAttribute(AShadowGodsCharacterBase* Character, const FGameplayAttribute& Attribute, float Value)
+	{
+		Character->GetAbilitySystemComponent()->SetNumericAttributeBase(Attribute, Value);
+	}
+
+	/** A player character (Defense 5, 100 HP defaults) facing +X, with an Undead Wight in front of it. */
+	struct FDuel
+	{
+		FShadowGodsTestWorld TestWorld;
+		AShadowGodsPlayerCharacter* Player = nullptr;
+		AShadowGodsEnemy_Undead* Wight = nullptr;
+
+		FDuel()
+		{
+			Player = TestWorld.Spawn<AShadowGodsPlayerCharacter>(FVector(0.f, 0.f, 100.f), FRotator::ZeroRotator);
+			Wight = TestWorld.Spawn<AShadowGodsEnemy_Undead>(FVector(200.f, 0.f, 100.f), FRotator(0.f, 180.f, 0.f));
+			Player->SetActorRotation(FRotator::ZeroRotator);
+			SetAttribute(Player, UShadowGodsCoreAttributeSet::GetMaxHealthAttribute(), 100.f);
+			SetAttribute(Player, UShadowGodsCoreAttributeSet::GetHealthAttribute(), 100.f);
+			SetAttribute(Player, UShadowGodsCoreAttributeSet::GetDefenseAttribute(), 5.f);
+			SetAttribute(Player, UShadowGodsCoreAttributeSet::GetMaxStaminaAttribute(), 100.f);
+			SetAttribute(Player, UShadowGodsCoreAttributeSet::GetStaminaAttribute(), 100.f);
+			SetAttribute(Player, UShadowGodsCoreAttributeSet::GetMaxPoiseAttribute(), 50.f);
+			SetAttribute(Player, UShadowGodsCoreAttributeSet::GetPoiseAttribute(), 50.f);
+		}
+	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsDamageFormulaTest, "ShadowGods.Combat.DamageFormula", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsDamageFormulaTest::RunTest(const FString& Parameters)
+{
+	using namespace ShadowGodsGameplayTests;
+	FDuel Duel;
+	TestNotNull(TEXT("Player spawned"), Duel.Player);
+	TestNotNull(TEXT("Wight spawned"), Duel.Wight);
+	if (!Duel.Player || !Duel.Wight)
+	{
+		return false;
+	}
+
+	// Wight AttackPower 10 (Normal difficulty in a world without a game mode).
+	TestEqual(TEXT("Wight attack power"), Duel.Wight->GetAbilitySystemComponent()->GetNumericAttribute(UShadowGodsCoreAttributeSet::GetAttackPowerAttribute()), 10.f);
+
+	// (18 base + 10 AP) - 5 defense = 23.
+	Hit(Duel.Wight, Duel.Player, 18.f, 0.f);
+	TestEqual(TEXT("(Base + AttackPower) - Defense"), Duel.Player->GetHealth(), 77.f, 0.01f);
+
+	// Difficulty multiplier scales the final number: 23 * 0.5.
+	Hit(Duel.Wight, Duel.Player, 18.f, 0.f, 0.5f);
+	TestEqual(TEXT("Damage multiplier applies to the mitigated damage"), Duel.Player->GetHealth(), 77.f - 11.5f, 0.01f);
+
+	// Huge defense still lets 20% through.
+	SetAttribute(Duel.Player, UShadowGodsCoreAttributeSet::GetDefenseAttribute(), 1000.f);
+	const float Before = Duel.Player->GetHealth();
+	Hit(Duel.Wight, Duel.Player, 18.f, 0.f);
+	TestEqual(TEXT("Damage floor is 20% of raw damage"), Before - Duel.Player->GetHealth(), 28.f * 0.2f, 0.01f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsBlockingTest, "ShadowGods.Combat.BlockingAndGuardBreak", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsBlockingTest::RunTest(const FString& Parameters)
+{
+	using namespace ShadowGodsGameplayTests;
+	FDuel Duel;
+	UAbilitySystemComponent* PlayerASC = Duel.Player->GetAbilitySystemComponent();
+	PlayerASC->AddLooseGameplayTag(ShadowGodsGameplayTags::State_Blocking);
+
+	// Blocked frontal hit: 15% of 23 health, 1.2 stamina per point of (unblocked) damage.
+	Hit(Duel.Wight, Duel.Player, 18.f, 40.f);
+	TestEqual(TEXT("Blocked hit deals 15% damage"), Duel.Player->GetHealth(), 100.f - 23.f * 0.15f, 0.01f);
+	TestEqual(TEXT("Blocked hit costs stamina"), Duel.Player->GetStamina(), 100.f - 23.f * 1.2f, 0.01f);
+	TestEqual(TEXT("Blocked hit deals 25% poise damage"), Duel.Player->GetPoise(), 50.f - 10.f, 0.01f);
+
+	// Not enough stamina: guard break, full damage, double poise damage (which staggers here).
+	SetAttribute(Duel.Player, UShadowGodsCoreAttributeSet::GetStaminaAttribute(), 5.f);
+	const float Before = Duel.Player->GetHealth();
+	Hit(Duel.Wight, Duel.Player, 18.f, 40.f);
+	TestEqual(TEXT("Guard break takes full damage"), Before - Duel.Player->GetHealth(), 23.f, 0.01f);
+	TestEqual(TEXT("Guard break empties stamina"), Duel.Player->GetStamina(), 0.f, 0.01f);
+	TestTrue(TEXT("Guard break staggers"), Duel.Player->HasGameplayTag(ShadowGodsGameplayTags::State_Staggered));
+
+	// Hits from behind ignore the block.
+	PlayerASC->SetLooseGameplayTagCount(ShadowGodsGameplayTags::State_Staggered, 0);
+	SetAttribute(Duel.Player, UShadowGodsCoreAttributeSet::GetStaminaAttribute(), 100.f);
+	Duel.Player->SetActorRotation(FRotator(0.f, 180.f, 0.f));
+	const float BeforeBack = Duel.Player->GetHealth();
+	Hit(Duel.Wight, Duel.Player, 18.f, 0.f);
+	TestEqual(TEXT("A hit from behind is not blocked"), BeforeBack - Duel.Player->GetHealth(), 23.f, 0.01f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsInvulnerabilityTest, "ShadowGods.Combat.InvulnerabilityNegatesHits", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsInvulnerabilityTest::RunTest(const FString& Parameters)
+{
+	using namespace ShadowGodsGameplayTests;
+	FDuel Duel;
+	Duel.Player->GetAbilitySystemComponent()->AddLooseGameplayTag(ShadowGodsGameplayTags::State_Invulnerable);
+	Hit(Duel.Wight, Duel.Player, 50.f, 100.f);
+	TestEqual(TEXT("No health lost during i-frames"), Duel.Player->GetHealth(), 100.f, 0.01f);
+	TestEqual(TEXT("No poise lost during i-frames"), Duel.Player->GetPoise(), 50.f, 0.01f);
+	TestFalse(TEXT("No stagger during i-frames"), Duel.Player->HasGameplayTag(ShadowGodsGameplayTags::State_Staggered));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsStaggerAndDeathTest, "ShadowGods.Combat.StaggerAndDeath", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsStaggerAndDeathTest::RunTest(const FString& Parameters)
+{
+	using namespace ShadowGodsGameplayTests;
+	FDuel Duel;
+
+	Hit(Duel.Wight, Duel.Player, 0.f, 30.f);
+	TestFalse(TEXT("Poise above zero: no stagger"), Duel.Player->HasGameplayTag(ShadowGodsGameplayTags::State_Staggered));
+	Hit(Duel.Wight, Duel.Player, 0.f, 30.f);
+	TestTrue(TEXT("Poise broken: staggered"), Duel.Player->HasGameplayTag(ShadowGodsGameplayTags::State_Staggered));
+	TestEqual(TEXT("Poise refills on stagger"), Duel.Player->GetPoise(), 50.f, 0.01f);
+
+	Hit(Duel.Wight, Duel.Player, 500.f, 0.f);
+	TestTrue(TEXT("Zero health: dead"), Duel.Player->IsDead());
+	TestEqual(TEXT("Health clamps at zero"), Duel.Player->GetHealth(), 0.f, 0.01f);
+
+	Duel.Player->Revive();
+	TestFalse(TEXT("Revive clears death"), Duel.Player->IsDead());
+	TestEqual(TEXT("Revive restores health"), Duel.Player->GetHealth(), Duel.Player->GetMaxHealth(), 0.01f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsHostilityTest, "ShadowGods.Combat.TeamsAndHostility", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsHostilityTest::RunTest(const FString& Parameters)
+{
+	using namespace ShadowGodsGameplayTests;
+	FDuel Duel;
+	AShadowGodsEnemy_CultistCaster* Cultist = Duel.TestWorld.Spawn<AShadowGodsEnemy_CultistCaster>(FVector(0.f, 400.f, 100.f));
+	TestTrue(TEXT("Players and monsters are hostile"), Duel.Player->IsHostileTo(Duel.Wight));
+	TestTrue(TEXT("Monsters and players are hostile"), Duel.Wight->IsHostileTo(Duel.Player));
+	TestFalse(TEXT("Monsters don't fight each other"), Duel.Wight->IsHostileTo(Cultist));
+	Hit(Duel.Wight, Duel.Player, 500.f, 0.f);
+	TestFalse(TEXT("The dead are not hostile"), Duel.Wight->IsHostileTo(Duel.Player));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsEnemyArchetypesTest, "ShadowGods.Enemies.ArchetypesHaveStatsAndAttacks", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsEnemyArchetypesTest::RunTest(const FString& Parameters)
+{
+	FShadowGodsTestWorld TestWorld;
+	const TArray<AShadowGodsEnemyCharacterBase*> Enemies = {
+		TestWorld.Spawn<AShadowGodsEnemy_Undead>(FVector(0.f, 0.f, 100.f)),
+		TestWorld.Spawn<AShadowGodsEnemy_Beastkin>(FVector(500.f, 0.f, 100.f)),
+		TestWorld.Spawn<AShadowGodsEnemy_CultistCaster>(FVector(1000.f, 0.f, 100.f)),
+		TestWorld.Spawn<AShadowGodsEnemy_BarrowWarden>(FVector(1500.f, 0.f, 100.f)),
+	};
+	for (AShadowGodsEnemyCharacterBase* Enemy : Enemies)
+	{
+		if (!TestNotNull(TEXT("Enemy spawned"), Enemy))
+		{
+			continue;
+		}
+		const FString Name = Enemy->GetClass()->GetName();
+		TestFalse(FString::Printf(TEXT("%s has an EnemyID"), *Name), Enemy->EnemyID.IsNone());
+		TestEqual(FString::Printf(TEXT("%s starts at full health"), *Name), Enemy->GetHealth(), Enemy->BaseStats.MaxHealth, 0.01f);
+		TestTrue(FString::Printf(TEXT("%s has attacks"), *Name), Enemy->GetAttackAbilityHandles().Num() > 0);
+		TestNotNull(FString::Printf(TEXT("%s is AI controlled"), *Name), Enemy->GetController());
+
+		// Every attack must be reachable by the AI: at least one with a positive AI range.
+		bool bAnyUsable = false;
+		for (const TSubclassOf<UGA_ShadowGodsBase>& AbilityClass : Enemy->AttackAbilities)
+		{
+			bAnyUsable |= AbilityClass && AbilityClass->GetDefaultObject<UGA_ShadowGodsBase>()->AIMaxRange > 0.f;
+		}
+		TestTrue(FString::Printf(TEXT("%s has an AI-usable attack"), *Name), bAnyUsable);
+
+		Enemy->ApplyDifficulty(EShadowGodsDifficulty::Easy);
+		TestEqual(FString::Printf(TEXT("%s health scales on Easy"), *Name), Enemy->GetMaxHealth(), Enemy->BaseStats.MaxHealth * ShadowGodsDifficulty::GetSettings(EShadowGodsDifficulty::Easy).EnemyHealthMultiplier, 0.01f);
+		TestTrue(FString::Printf(TEXT("%s telegraphs slower on Easy"), *Name), Enemy->AttackWindupScale > 1.f);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsCharacterCreationTest, "ShadowGods.Progression.CharacterCreationAndTalents", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsCharacterCreationTest::RunTest(const FString& Parameters)
+{
+	FShadowGodsTestWorld TestWorld;
+	UShadowGodsProgressionSubsystem* Progression = TestWorld.GameInstance->GetSubsystem<UShadowGodsProgressionSubsystem>();
+	AShadowGodsPlayerCharacter* Pawn = TestWorld.Spawn<AShadowGodsPlayerCharacter>(FVector(0.f, 0.f, 100.f));
+	AShadowGodsPlayerState* PlayerState = TestWorld.Spawn<AShadowGodsPlayerState>();
+	if (!TestNotNull(TEXT("Progression subsystem"), Progression) || !Pawn || !PlayerState)
+	{
+		return false;
+	}
+
+	Pawn->SetPlayerState(PlayerState);
+	Progression->InitializeCharacter(PlayerState, Pawn, TEXT("Race_Dwarf"), TEXT("Class_Warrior"));
+	TestTrue(TEXT("Character initialized"), PlayerState->bCharacterInitialized);
+	TestEqual(TEXT("Warrior max health"), Pawn->GetMaxHealth(), 160.f, 0.01f);
+	TestEqual(TEXT("Dwarf poise bonus on top of Warrior poise"), Pawn->GetMaxPoise(), 90.f, 0.01f);
+	TestEqual(TEXT("Starts at full health"), Pawn->GetHealth(), Pawn->GetMaxHealth(), 0.01f);
+	TestTrue(TEXT("Heavy Slash learned"), PlayerState->HasUnlockedTalent(TEXT("Talent_War_HeavySlash")));
+	TestTrue(TEXT("Shield Block learned"), PlayerState->HasUnlockedTalent(TEXT("Talent_War_ShieldBlock")));
+	TestTrue(TEXT("Light attack bound"), Pawn->HasAbilityForInput(EShadowGodsAbilityInputID::LightAttack));
+	TestTrue(TEXT("Block bound"), Pawn->HasAbilityForInput(EShadowGodsAbilityInputID::Block));
+	TestTrue(TEXT("Dodge bound"), Pawn->HasAbilityForInput(EShadowGodsAbilityInputID::Dodge));
+	TestTrue(TEXT("Potion bound"), Pawn->HasAbilityForInput(EShadowGodsAbilityInputID::UseItem));
+	TestTrue(TEXT("Starting kit"), PlayerState->InventoryComponent->HasItem(TEXT("Item_Longsword")));
+
+	// Purchase rules.
+	TestFalse(TEXT("No points: can't buy"), Progression->RequestPurchaseTalent(PlayerState, Pawn, TEXT("Talent_War_ShieldBash")));
+	PlayerState->TalentPoints = 10;
+	TestFalse(TEXT("Other class's tree: refused"), Progression->RequestPurchaseTalent(PlayerState, Pawn, TEXT("Talent_Cle_AuraOfWater")));
+	TestFalse(TEXT("Missing prerequisite: refused"), Progression->RequestPurchaseTalent(PlayerState, Pawn, TEXT("Talent_War_Unstoppable")));
+	TestFalse(TEXT("Quest-gated: refused before the quest"), Progression->RequestPurchaseTalent(PlayerState, Pawn, TEXT("Talent_Shared_ShadowMantle")));
+	TestTrue(TEXT("Shield Bash: bought"), Progression->RequestPurchaseTalent(PlayerState, Pawn, TEXT("Talent_War_ShieldBash")));
+	TestEqual(TEXT("Shield Bash cost 2 points"), PlayerState->TalentPoints, 8);
+	TestTrue(TEXT("Shield Bash bound to Ability1"), Pawn->HasAbilityForInput(EShadowGodsAbilityInputID::Ability1));
+	TestFalse(TEXT("Can't buy twice"), Progression->RequestPurchaseTalent(PlayerState, Pawn, TEXT("Talent_War_ShieldBash")));
+
+	// Levelling.
+	const float HealthBefore = Pawn->GetMaxHealth();
+	Progression->AddExperience(PlayerState, 300);
+	TestEqual(TEXT("300 XP reaches level 3"), PlayerState->CharacterLevel, 3);
+	TestEqual(TEXT("Each level grants a talent point"), PlayerState->TalentPoints, 10);
+	TestTrue(TEXT("Levels raise max health"), Pawn->GetMaxHealth() > HealthBefore);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsQuestChainTest, "ShadowGods.Quests.MainChainUnlocksAndEnds", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsQuestChainTest::RunTest(const FString& Parameters)
+{
+	FShadowGodsTestWorld TestWorld;
+	UShadowGodsQuestSubsystem* Quests = UShadowGodsQuestSubsystem::Get(TestWorld.World);
+	UShadowGodsProgressionSubsystem* Progression = TestWorld.GameInstance->GetSubsystem<UShadowGodsProgressionSubsystem>();
+	AShadowGodsPlayerCharacter* Pawn = TestWorld.Spawn<AShadowGodsPlayerCharacter>(FVector(0.f, 0.f, 100.f));
+	AShadowGodsPlayerState* PlayerState = TestWorld.Spawn<AShadowGodsPlayerState>();
+	if (!TestNotNull(TEXT("Quest subsystem"), Quests) || !Progression || !Pawn || !PlayerState)
+	{
+		return false;
+	}
+	Pawn->SetPlayerState(PlayerState);
+	Progression->InitializeCharacter(PlayerState, Pawn, TEXT("Race_Human"), TEXT("Class_Warrior"));
+	Quests->InitializeForPlayer(PlayerState);
+
+	auto StateOf = [PlayerState](const TCHAR* QuestID)
+	{
+		const FShadowGodsQuestProgress* Entry = PlayerState->FindQuestProgress(QuestID);
+		return Entry ? Entry->State : EShadowGodsQuestState::Locked;
+	};
+
+	TestEqual(TEXT("Opening quest is active"), StateOf(TEXT("Quest_HeraldSummons")), EShadowGodsQuestState::Active);
+	TestEqual(TEXT("Beast hunt waits for the Herald"), StateOf(TEXT("Quest_BeastHunt")), EShadowGodsQuestState::Locked);
+
+	TArray<FString> Lines;
+	Quests->NotifyTalkedTo(PlayerState, TEXT("npc_eric_herald"), TEXT("Eric's Herald"), Lines);
+	TestEqual(TEXT("Talking to the Herald completes the summons"), StateOf(TEXT("Quest_HeraldSummons")), EShadowGodsQuestState::Completed);
+	TestTrue(TEXT("The Herald says something"), Lines.Num() > 0);
+	TestEqual(TEXT("Beast hunt unlocked"), StateOf(TEXT("Quest_BeastHunt")), EShadowGodsQuestState::Active);
+	TestEqual(TEXT("Sunken Field unlocked"), StateOf(TEXT("Quest_SunkenField")), EShadowGodsQuestState::Active);
+	TestEqual(TEXT("Cleric-only trial stays locked for a Warrior"), StateOf(TEXT("Quest_FaithTrial")), EShadowGodsQuestState::Locked);
+	TestTrue(TEXT("Summons reward: quest tag set"), PlayerState->HasCompletedQuest(FGameplayTag::RequestGameplayTag(TEXT("Quest_HeraldSummons"))));
+
+	Lines.Reset();
+	Quests->NotifyTalkedTo(PlayerState, TEXT("npc_eric_herald"), TEXT("Eric's Herald"), Lines);
+	TestEqual(TEXT("Audience is not available yet"), StateOf(TEXT("Quest_EricAudience")), EShadowGodsQuestState::Locked);
+
+	Quests->ForceCompleteQuest(PlayerState, TEXT("Quest_SunkenField"));
+	TestEqual(TEXT("Barrow unlocked by the Sunken Field"), StateOf(TEXT("Quest_AshgraveBarrow")), EShadowGodsQuestState::Active);
+	Quests->ForceCompleteQuest(PlayerState, TEXT("Quest_BeastHunt"));
+	TestTrue(TEXT("Beast hunt opens the Beastform unlock condition"), Progression->EvaluateUnlockCondition(PlayerState, TEXT("UC_BeastHunt_Complete")));
+	Quests->ForceCompleteQuest(PlayerState, TEXT("Quest_AshgraveBarrow"));
+	TestEqual(TEXT("Audience unlocked"), StateOf(TEXT("Quest_EricAudience")), EShadowGodsQuestState::Active);
+	TestFalse(TEXT("Not finished before the audience"), PlayerState->bCompletedVerticalSlice);
+
+	Quests->NotifyTalkedTo(PlayerState, TEXT("npc_eric_herald"), TEXT("Eric's Herald"), Lines);
+	TestTrue(TEXT("Audience ends the vertical slice"), PlayerState->bCompletedVerticalSlice);
+	TestTrue(TEXT("Every required quest is done"), Quests->HasCompletedRequiredQuests(PlayerState));
+	TestTrue(TEXT("Shadow Mantle granted by the audience"), PlayerState->HasUnlockedTalent(TEXT("Talent_Shared_ShadowMantle")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsSliceBuildTest, "ShadowGods.World.SliceBuildsWithEveryEncounter", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsSliceBuildTest::RunTest(const FString& Parameters)
+{
+	FShadowGodsTestWorld TestWorld(true);
+	const UShadowGodsSliceWorldSubsystem* Slice = TestWorld.World->GetSubsystem<UShadowGodsSliceWorldSubsystem>();
+	if (!TestNotNull(TEXT("Slice subsystem"), Slice))
+	{
+		return false;
+	}
+	TestTrue(TEXT("Slice is active in an empty map"), Slice->IsSliceActive());
+
+	int32 PlayerStarts = 0;
+	for (TActorIterator<APlayerStart> It(TestWorld.World); It; ++It)
+	{
+		++PlayerStarts;
+	}
+	TestEqual(TEXT("One player start"), PlayerStarts, 1);
+
+	TMap<FName, int32> EncounterCounts;
+	TMap<FName, int32> EnemyCounts;
+	for (TActorIterator<AShadowGodsEnemyCharacterBase> It(TestWorld.World); It; ++It)
+	{
+		++EncounterCounts.FindOrAdd(It->EncounterID);
+		++EnemyCounts.FindOrAdd(It->EnemyID);
+	}
+	TestEqual(TEXT("Sunken Field has the 3 Wights its quest needs"), EncounterCounts.FindRef(TEXT("Encounter_SunkenField")), 3);
+	TestEqual(TEXT("Duskwatch has the 2 cultists its quest needs"), EncounterCounts.FindRef(TEXT("Encounter_Duskwatch")), 2);
+	TestEqual(TEXT("One Beastkin Alpha"), EnemyCounts.FindRef(TEXT("Enemy_Beastkin_Alpha")), 1);
+	TestEqual(TEXT("One Barrow Warden"), EnemyCounts.FindRef(TEXT("Enemy_Barrow_Warden")), 1);
+
+	TSet<FName> NpcIds;
+	for (TActorIterator<AShadowGodsNPCActor> It(TestWorld.World); It; ++It)
+	{
+		NpcIds.Add(It->QuestNpcID);
+	}
+	TestTrue(TEXT("Eric's Herald is placed"), NpcIds.Contains(TEXT("npc_eric_herald")));
+	TestTrue(TEXT("The trader is placed"), NpcIds.Contains(TEXT("npc_millhaven_trader")));
+	TestTrue(TEXT("The shrine is placed"), NpcIds.Contains(TEXT("npc_millhaven_shrine")));
+
+	// Every quest's waypoint must be a real point of interest.
+	if (const UShadowGodsQuestSubsystem* Quests = UShadowGodsQuestSubsystem::Get(TestWorld.World))
+	{
+		for (const FName& QuestID : Quests->GetQuestOrder())
+		{
+			const FST_QuestDefinition* Quest = Quests->FindQuest(QuestID);
+			FVector Location;
+			TestTrue(FString::Printf(TEXT("Quest %s waypoint %s exists"), *QuestID.ToString(), Quest ? *Quest->ObjectiveLocationID.ToString() : TEXT("?")),
+				Quest && Slice->GetPointOfInterest(Quest->ObjectiveLocationID, Location));
+		}
+	}
+	return true;
+}
+
+#endif

@@ -126,6 +126,12 @@ bool UShadowGodsSliceWorldSubsystem::ShouldBuildForWorld(const UWorld& World) co
 		return false;
 	}
 
+	// Automation tests build their own minimal worlds (see Private/Tests).
+	if (World.GetName().StartsWith(TEXT("ShadowGodsUnitTest")))
+	{
+		return false;
+	}
+
 	// An authored level (anything with a PlayerStart) owns its own layout.
 	for (TActorIterator<APlayerStart> It(const_cast<UWorld*>(&World)); It; ++It)
 	{

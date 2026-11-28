@@ -1,0 +1,315 @@
+#include "CoreMinimal.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Misc/AutomationTest.h"
+#include "Core/ShadowGodsDifficulty.h"
+#include "Data/ShadowGodsCoreTypes.h"
+#include "Data/ShadowGodsDataSubsystem.h"
+#include "Items/ShadowGodsItemTypes.h"
+#include "Progression/ShadowGodsProgressionSubsystem.h"
+#include "Quests/ShadowGodsQuestTypes.h"
+#include "World/ShadowGodsContinentTypes.h"
+#include "Engine/DataTable.h"
+#include "GameplayTagsManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/Csv/CsvParser.h"
+
+namespace ShadowGodsDataTests
+{
+	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter;
+
+	struct FTableSpec
+	{
+		const TCHAR* Name;
+		UScriptStruct* Struct;
+	};
+
+	TArray<FTableSpec> AllTables()
+	{
+		return {
+			{ TEXT("DT_Races"), FST_RaceDefinition::StaticStruct() },
+			{ TEXT("DT_Classes"), FST_ClassDefinition::StaticStruct() },
+			{ TEXT("DT_Talents"), FST_TalentDefinition::StaticStruct() },
+			{ TEXT("DT_UnlockConditions"), FST_UnlockCondition::StaticStruct() },
+			{ TEXT("DT_Items"), FST_ItemDefinition::StaticStruct() },
+			{ TEXT("DT_Shop_Starting"), FST_ShopEntry::StaticStruct() },
+			{ TEXT("DT_Continents"), FST_ContinentDefinition::StaticStruct() },
+			{ TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct() },
+		};
+	}
+
+	UDataTable* Load(const TCHAR* Name, UScriptStruct* Struct, TArray<FString>* Problems = nullptr)
+	{
+		return UShadowGodsDataSubsystem::LoadTable(GetTransientPackage(), Name, Struct, Problems);
+	}
+
+	/** Raw CSV cells by row name and column, to compare against what the importer resolved. */
+	TMap<FName, TMap<FString, FString>> ReadRawCsv(const TCHAR* Name)
+	{
+		TMap<FName, TMap<FString, FString>> Result;
+		FString Text;
+		if (!FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data"), FString(Name) + TEXT(".csv"))))
+		{
+			return Result;
+		}
+		const FCsvParser Parser(MoveTemp(Text));
+		const FCsvParser::FRows& Rows = Parser.GetRows();
+		if (Rows.Num() < 2)
+		{
+			return Result;
+		}
+		for (int32 RowIndex = 1; RowIndex < Rows.Num(); ++RowIndex)
+		{
+			TMap<FString, FString>& Cells = Result.Add(FName(Rows[RowIndex][0]));
+			for (int32 Column = 0; Column < Rows[0].Num() && Column < Rows[RowIndex].Num(); ++Column)
+			{
+				Cells.Add(Rows[0][Column], Rows[RowIndex][Column]);
+			}
+		}
+		return Result;
+	}
+
+	bool IsRegisteredTag(FName TagName)
+	{
+		return FGameplayTag::RequestGameplayTag(TagName, false).IsValid();
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsTablesLoadTest, "ShadowGods.Data.TablesLoadWithoutProblems", ShadowGodsDataTests::Flags)
+bool FShadowGodsTablesLoadTest::RunTest(const FString& Parameters)
+{
+	for (const ShadowGodsDataTests::FTableSpec& Spec : ShadowGodsDataTests::AllTables())
+	{
+		TArray<FString> Problems;
+		const UDataTable* Table = ShadowGodsDataTests::Load(Spec.Name, Spec.Struct, &Problems);
+		if (!TestNotNull(FString::Printf(TEXT("%s loads"), Spec.Name), Table))
+		{
+			continue;
+		}
+		TestTrue(FString::Printf(TEXT("%s has rows"), Spec.Name), Table->GetRowMap().Num() > 0);
+		for (const FString& Problem : Problems)
+		{
+			AddError(FString::Printf(TEXT("%s: %s"), Spec.Name, *Problem));
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsClassReferencesTest, "ShadowGods.Data.ClassReferencesResolve", ShadowGodsDataTests::Flags)
+bool FShadowGodsClassReferencesTest::RunTest(const FString& Parameters)
+{
+	// Every non-empty ability/effect cell must resolve to a class - a typo silently leaves the
+	// talent with nothing to grant.
+	auto CheckColumn = [this](const TCHAR* TableName, UScriptStruct* Struct, const TCHAR* Column, TFunctionRef<UClass*(const uint8*)> Getter)
+	{
+		const UDataTable* Table = ShadowGodsDataTests::Load(TableName, Struct);
+		const TMap<FName, TMap<FString, FString>> Raw = ShadowGodsDataTests::ReadRawCsv(TableName);
+		if (!Table)
+		{
+			AddError(FString::Printf(TEXT("%s failed to load"), TableName));
+			return;
+		}
+		for (const TPair<FName, uint8*>& Row : Table->GetRowMap())
+		{
+			const FString* Cell = Raw.Contains(Row.Key) ? Raw[Row.Key].Find(Column) : nullptr;
+			if (Cell && !Cell->IsEmpty())
+			{
+				TestNotNull(FString::Printf(TEXT("%s.%s.%s ('%s') resolves"), TableName, *Row.Key.ToString(), Column, **Cell), Getter(Row.Value));
+			}
+		}
+	};
+
+	// Array cells must be written "(A,B)": a bare "A" silently imports as an empty array (this hid
+	// every talent prerequisite until the CSV was fixed).
+	auto CheckArrayColumn = [this](const TCHAR* TableName, UScriptStruct* Struct, const TCHAR* Column, TFunctionRef<int32(const uint8*)> Count)
+	{
+		const UDataTable* Table = ShadowGodsDataTests::Load(TableName, Struct);
+		const TMap<FName, TMap<FString, FString>> Raw = ShadowGodsDataTests::ReadRawCsv(TableName);
+		if (!Table)
+		{
+			return;
+		}
+		for (const TPair<FName, uint8*>& Row : Table->GetRowMap())
+		{
+			const FString* Cell = Raw.Contains(Row.Key) ? Raw[Row.Key].Find(Column) : nullptr;
+			if (Cell && !Cell->IsEmpty())
+			{
+				TArray<FString> Parts;
+				Cell->Replace(TEXT("("), TEXT("")).Replace(TEXT(")"), TEXT("")).ParseIntoArray(Parts, TEXT(","));
+				TestEqual(FString::Printf(TEXT("%s.%s.%s ('%s') imports every entry"), TableName, *Row.Key.ToString(), Column, **Cell), Count(Row.Value), Parts.Num());
+			}
+		}
+	};
+	CheckArrayColumn(TEXT("DT_Talents"), FST_TalentDefinition::StaticStruct(), TEXT("PrerequisiteTalentIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_TalentDefinition*>(Row)->PrerequisiteTalentIDs.Num(); });
+	CheckArrayColumn(TEXT("DT_Classes"), FST_ClassDefinition::StaticStruct(), TEXT("StartingTalentIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_ClassDefinition*>(Row)->StartingTalentIDs.Num(); });
+	CheckArrayColumn(TEXT("DT_Classes"), FST_ClassDefinition::StaticStruct(), TEXT("AvailableTalentTreeIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_ClassDefinition*>(Row)->AvailableTalentTreeIDs.Num(); });
+	CheckArrayColumn(TEXT("DT_Classes"), FST_ClassDefinition::StaticStruct(), TEXT("StartingItemIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_ClassDefinition*>(Row)->StartingItemIDs.Num(); });
+	CheckArrayColumn(TEXT("DT_Items"), FST_ItemDefinition::StaticStruct(), TEXT("RestrictedToClassIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_ItemDefinition*>(Row)->RestrictedToClassIDs.Num(); });
+	CheckArrayColumn(TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct(), TEXT("PrerequisiteQuestIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_QuestDefinition*>(Row)->PrerequisiteQuestIDs.Num(); });
+	CheckArrayColumn(TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct(), TEXT("RestrictedToClassIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_QuestDefinition*>(Row)->RestrictedToClassIDs.Num(); });
+
+	CheckColumn(TEXT("DT_Talents"), FST_TalentDefinition::StaticStruct(), TEXT("GrantedAbilityClass"), [](const uint8* Row) { return reinterpret_cast<const FST_TalentDefinition*>(Row)->GrantedAbilityClass.Get(); });
+	CheckColumn(TEXT("DT_Talents"), FST_TalentDefinition::StaticStruct(), TEXT("GrantedPassiveEffect"), [](const uint8* Row) { return reinterpret_cast<const FST_TalentDefinition*>(Row)->GrantedPassiveEffect.Get(); });
+	CheckColumn(TEXT("DT_Classes"), FST_ClassDefinition::StaticStruct(), TEXT("StartingAttributesEffect"), [](const uint8* Row) { return reinterpret_cast<const FST_ClassDefinition*>(Row)->StartingAttributesEffect.Get(); });
+	CheckColumn(TEXT("DT_Races"), FST_RaceDefinition::StaticStruct(), TEXT("StatModifierEffect"), [](const uint8* Row) { return reinterpret_cast<const FST_RaceDefinition*>(Row)->StatModifierEffect.Get(); });
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsCrossReferencesTest, "ShadowGods.Data.CrossReferencesExist", ShadowGodsDataTests::Flags)
+bool FShadowGodsCrossReferencesTest::RunTest(const FString& Parameters)
+{
+	using namespace ShadowGodsDataTests;
+	const UDataTable* Classes = Load(TEXT("DT_Classes"), FST_ClassDefinition::StaticStruct());
+	const UDataTable* Races = Load(TEXT("DT_Races"), FST_RaceDefinition::StaticStruct());
+	const UDataTable* Talents = Load(TEXT("DT_Talents"), FST_TalentDefinition::StaticStruct());
+	const UDataTable* Conditions = Load(TEXT("DT_UnlockConditions"), FST_UnlockCondition::StaticStruct());
+	const UDataTable* Items = Load(TEXT("DT_Items"), FST_ItemDefinition::StaticStruct());
+	const UDataTable* Shops = Load(TEXT("DT_Shop_Starting"), FST_ShopEntry::StaticStruct());
+	const UDataTable* Quests = Load(TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct());
+	if (!Classes || !Races || !Talents || !Conditions || !Items || !Shops || !Quests)
+	{
+		AddError(TEXT("A table failed to load"));
+		return false;
+	}
+
+	auto Has = [](const UDataTable* Table, FName Row) { return Table->GetRowMap().Contains(Row); };
+
+	TSet<FName> TalentTrees;
+	for (const TPair<FName, uint8*>& Row : Talents->GetRowMap())
+	{
+		const FST_TalentDefinition& Talent = *reinterpret_cast<const FST_TalentDefinition*>(Row.Value);
+		TestEqual(FString::Printf(TEXT("Talent %s row name matches TalentID"), *Row.Key.ToString()), Talent.TalentID, Row.Key);
+		TalentTrees.Add(Talent.TalentTreeID);
+		for (const FName& Prereq : Talent.PrerequisiteTalentIDs)
+		{
+			TestTrue(FString::Printf(TEXT("Talent %s prerequisite %s exists"), *Row.Key.ToString(), *Prereq.ToString()), Has(Talents, Prereq));
+		}
+		if (!Talent.UnlockConditionID.IsNone())
+		{
+			TestTrue(FString::Printf(TEXT("Talent %s unlock condition %s exists"), *Row.Key.ToString(), *Talent.UnlockConditionID.ToString()), Has(Conditions, Talent.UnlockConditionID));
+		}
+	}
+
+	for (const TPair<FName, uint8*>& Row : Classes->GetRowMap())
+	{
+		const FST_ClassDefinition& Class = *reinterpret_cast<const FST_ClassDefinition*>(Row.Value);
+		for (const FName& TalentID : Class.StartingTalentIDs)
+		{
+			TestTrue(FString::Printf(TEXT("Class %s starting talent %s exists"), *Row.Key.ToString(), *TalentID.ToString()), Has(Talents, TalentID));
+		}
+		for (const FName& Tree : Class.AvailableTalentTreeIDs)
+		{
+			TestTrue(FString::Printf(TEXT("Class %s talent tree %s has talents"), *Row.Key.ToString(), *Tree.ToString()), TalentTrees.Contains(Tree));
+		}
+		for (const FName& ItemID : Class.StartingItemIDs)
+		{
+			TestTrue(FString::Printf(TEXT("Class %s starting item %s exists"), *Row.Key.ToString(), *ItemID.ToString()), Has(Items, ItemID));
+		}
+
+		// Every class must be able to fight: one starting talent has to grant a LightAttack ability.
+		bool bHasLightAttack = false;
+		for (const FName& TalentID : Class.StartingTalentIDs)
+		{
+			const FST_TalentDefinition* Talent = Talents->FindRow<FST_TalentDefinition>(TalentID, TEXT("Test"), false);
+			bHasLightAttack |= Talent && Talent->GrantedAbilityClass && Talent->DefaultInputID == EShadowGodsAbilityInputID::LightAttack;
+		}
+		TestTrue(FString::Printf(TEXT("Class %s starts with a LightAttack ability"), *Row.Key.ToString()), bHasLightAttack);
+	}
+
+	for (const TPair<FName, uint8*>& Row : Conditions->GetRowMap())
+	{
+		const FST_UnlockCondition& Condition = *reinterpret_cast<const FST_UnlockCondition*>(Row.Value);
+		if (Condition.Type == EShadowGodsUnlockConditionType::QuestComplete || Condition.Type == EShadowGodsUnlockConditionType::WorldEventComplete)
+		{
+			TestTrue(FString::Printf(TEXT("Unlock condition %s target %s is a registered tag"), *Row.Key.ToString(), *Condition.TargetID.ToString()), IsRegisteredTag(Condition.TargetID));
+		}
+		if (Condition.Type == EShadowGodsUnlockConditionType::QuestComplete)
+		{
+			TestTrue(FString::Printf(TEXT("Unlock condition %s quest %s exists in DT_Quests"), *Row.Key.ToString(), *Condition.TargetID.ToString()), Has(Quests, Condition.TargetID));
+		}
+	}
+
+	for (const TPair<FName, uint8*>& Row : Shops->GetRowMap())
+	{
+		const FST_ShopEntry& Entry = *reinterpret_cast<const FST_ShopEntry*>(Row.Value);
+		TestTrue(FString::Printf(TEXT("Shop row %s item %s exists"), *Row.Key.ToString(), *Entry.ItemID.ToString()), Has(Items, Entry.ItemID));
+		TestTrue(FString::Printf(TEXT("Shop row %s has a positive price"), *Row.Key.ToString()), Entry.Price > 0);
+	}
+
+	int32 SliceEndings = 0;
+	for (const TPair<FName, uint8*>& Row : Quests->GetRowMap())
+	{
+		const FST_QuestDefinition& Quest = *reinterpret_cast<const FST_QuestDefinition*>(Row.Value);
+		TestEqual(FString::Printf(TEXT("Quest %s row name matches QuestID"), *Row.Key.ToString()), Quest.QuestID, Row.Key);
+		TestTrue(FString::Printf(TEXT("Quest %s is a registered gameplay tag"), *Row.Key.ToString()), IsRegisteredTag(Quest.QuestID));
+		TestTrue(FString::Printf(TEXT("Quest %s has a positive objective count"), *Row.Key.ToString()), Quest.ObjectiveCount > 0);
+		for (const FName& Prereq : Quest.PrerequisiteQuestIDs)
+		{
+			TestTrue(FString::Printf(TEXT("Quest %s prerequisite %s exists"), *Row.Key.ToString(), *Prereq.ToString()), Has(Quests, Prereq));
+		}
+		if (!Quest.CompletionWorldEventID.IsNone())
+		{
+			TestTrue(FString::Printf(TEXT("Quest %s world event %s is a registered tag"), *Row.Key.ToString(), *Quest.CompletionWorldEventID.ToString()), IsRegisteredTag(Quest.CompletionWorldEventID));
+		}
+		if (!Quest.RewardItemID.IsNone())
+		{
+			TestTrue(FString::Printf(TEXT("Quest %s reward item %s exists"), *Row.Key.ToString(), *Quest.RewardItemID.ToString()), Has(Items, Quest.RewardItemID));
+		}
+		if (!Quest.RewardTalentID.IsNone())
+		{
+			TestTrue(FString::Printf(TEXT("Quest %s reward talent %s exists"), *Row.Key.ToString(), *Quest.RewardTalentID.ToString()), Has(Talents, Quest.RewardTalentID));
+		}
+		for (const FName& ClassID : Quest.RestrictedToClassIDs)
+		{
+			TestTrue(FString::Printf(TEXT("Quest %s class %s exists"), *Row.Key.ToString(), *ClassID.ToString()), Has(Classes, ClassID));
+		}
+		SliceEndings += Quest.bEndsVerticalSlice ? 1 : 0;
+	}
+	TestEqual(TEXT("Exactly one quest ends the vertical slice"), SliceEndings, 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsDifficultyOrderingTest, "ShadowGods.Difficulty.EasyIsEasierThanNormalIsEasierThanHard", ShadowGodsDataTests::Flags)
+bool FShadowGodsDifficultyOrderingTest::RunTest(const FString& Parameters)
+{
+	const FShadowGodsDifficultySettings Easy = ShadowGodsDifficulty::GetSettings(EShadowGodsDifficulty::Easy);
+	const FShadowGodsDifficultySettings Normal = ShadowGodsDifficulty::GetSettings(EShadowGodsDifficulty::Normal);
+	const FShadowGodsDifficultySettings Hard = ShadowGodsDifficulty::GetSettings(EShadowGodsDifficulty::Hard);
+
+	auto Ordered = [this](const TCHAR* Knob, float E, float N, float H, bool bHigherIsEasier)
+	{
+		const bool bOk = bHigherIsEasier ? (E >= N && N >= H) : (E <= N && N <= H);
+		TestTrue(FString::Printf(TEXT("%s is ordered Easy %.2f / Normal %.2f / Hard %.2f"), Knob, E, N, H), bOk);
+	};
+	Ordered(TEXT("EnemyHealthMultiplier"), Easy.EnemyHealthMultiplier, Normal.EnemyHealthMultiplier, Hard.EnemyHealthMultiplier, false);
+	Ordered(TEXT("EnemyDamageMultiplier"), Easy.EnemyDamageMultiplier, Normal.EnemyDamageMultiplier, Hard.EnemyDamageMultiplier, false);
+	Ordered(TEXT("EnemyPoiseDamageMultiplier"), Easy.EnemyPoiseDamageMultiplier, Normal.EnemyPoiseDamageMultiplier, Hard.EnemyPoiseDamageMultiplier, false);
+	Ordered(TEXT("EnemyWindupMultiplier"), Easy.EnemyWindupMultiplier, Normal.EnemyWindupMultiplier, Hard.EnemyWindupMultiplier, true);
+	Ordered(TEXT("EnemyRecoveryMultiplier"), Easy.EnemyRecoveryMultiplier, Normal.EnemyRecoveryMultiplier, Hard.EnemyRecoveryMultiplier, true);
+	Ordered(TEXT("EnemyAggroRadiusMultiplier"), Easy.EnemyAggroRadiusMultiplier, Normal.EnemyAggroRadiusMultiplier, Hard.EnemyAggroRadiusMultiplier, false);
+	Ordered(TEXT("MaxSimultaneousAttackers"), Easy.MaxSimultaneousAttackers, Normal.MaxSimultaneousAttackers, Hard.MaxSimultaneousAttackers, false);
+	Ordered(TEXT("FreePotionRefill"), Easy.FreePotionRefill, Normal.FreePotionRefill, Hard.FreePotionRefill, true);
+	Ordered(TEXT("PotionHealFraction"), Easy.PotionHealFraction, Normal.PotionHealFraction, Hard.PotionHealFraction, true);
+
+	TestEqual(TEXT("'easy' parses"), ShadowGodsDifficulty::FromString(TEXT("EASY"), EShadowGodsDifficulty::Hard), EShadowGodsDifficulty::Easy);
+	TestEqual(TEXT("unknown falls back"), ShadowGodsDifficulty::FromString(TEXT("nightmare"), EShadowGodsDifficulty::Normal), EShadowGodsDifficulty::Normal);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsExperienceCurveTest, "ShadowGods.Progression.ExperienceCurve", ShadowGodsDataTests::Flags)
+bool FShadowGodsExperienceCurveTest::RunTest(const FString& Parameters)
+{
+	TestEqual(TEXT("Level 1 needs no XP"), UShadowGodsProgressionSubsystem::GetExperienceForLevel(1), 0);
+	TestEqual(TEXT("Level 2 needs 100 XP"), UShadowGodsProgressionSubsystem::GetExperienceForLevel(2), 100);
+	for (int32 Level = 2; Level <= UShadowGodsProgressionSubsystem::MaxCharacterLevel; ++Level)
+	{
+		const int32 Step = UShadowGodsProgressionSubsystem::GetExperienceForLevel(Level) - UShadowGodsProgressionSubsystem::GetExperienceForLevel(Level - 1);
+		const int32 PreviousStep = UShadowGodsProgressionSubsystem::GetExperienceForLevel(Level - 1) - UShadowGodsProgressionSubsystem::GetExperienceForLevel(FMath::Max(1, Level - 2));
+		TestTrue(FString::Printf(TEXT("Level %d costs more than the one before"), Level), Step > PreviousStep || Level == 2);
+	}
+	return true;
+}
+
+#endif
