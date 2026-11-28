@@ -79,6 +79,9 @@ public:
 
 	UShadowGodsVendorComponent* GetVendor() const { return Vendor; }
 
+	/** True while the server waits for this NPC's LLM-voiced line (replicated, for the HUD and the autoplay bot). */
+	bool IsAwaitingDialogue() const { return bAwaitingDialogue; }
+
 	virtual void OnInteract_Implementation(APawn* Interactor) override;
 	virtual FText GetInteractPrompt_Implementation() const override;
 
@@ -110,4 +113,8 @@ private:
 	void MulticastDialogueLine(const FString& Line);
 
 	int32 NextFallbackLine = 0;
+
+	/** One LLM request in flight per NPC: interacting again while it's composing a line doesn't queue another. */
+	UPROPERTY(Replicated)
+	bool bAwaitingDialogue = false;
 };

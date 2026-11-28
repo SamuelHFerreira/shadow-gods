@@ -10,6 +10,8 @@
  * (SHADOWGODS_CONTROL_PLANE_URL, SHADOWGODS_SERVER_SHARED_SECRET) rather than hardcoding them -
  * see Game/Docs/control-plane-integration.md for how to set these when launching the dedicated
  * server. Falls back to http://localhost:8787 for local same-machine testing.
+ * SHADOWGODS_NPC_DIALOGUE_TIMEOUT_SECONDS (default 6) lengthens the dialogue request timeout for
+ * the agent-bridge test mode, where a test agent rather than the LLM API composes each line.
  */
 UCLASS()
 class SHADOWGODSCONTROLPLANECLIENT_API UShadowGodsControlPlaneNpcProvider : public UShadowGodsNpcDialogueProvider
@@ -31,6 +33,7 @@ public:
 private:
 	FString ControlPlaneBaseUrl;
 	FString ServerSharedSecret;
+	float DialogueTimeoutSeconds = 6.f;
 
 	/** Identifies this server process to the Control Plane when registering dynamic NPCs. */
 	FString ServerSessionId;

@@ -46,6 +46,13 @@ void UShadowGodsControlPlaneNpcProvider::Initialize(FSubsystemCollectionBase& Co
 		UE_LOG(LogShadowGods, Warning, TEXT("UShadowGodsControlPlaneNpcProvider: SHADOWGODS_SERVER_SHARED_SECRET is not set - every Control Plane call will be rejected (401)."));
 	}
 
+	const FString TimeoutOverride = FPlatformMisc::GetEnvironmentVariable(TEXT("SHADOWGODS_NPC_DIALOGUE_TIMEOUT_SECONDS"));
+	if (!TimeoutOverride.IsEmpty())
+	{
+		DialogueTimeoutSeconds = FMath::Clamp(FCString::Atof(*TimeoutOverride), 1.f, 600.f);
+		UE_LOG(LogShadowGods, Display, TEXT("UShadowGodsControlPlaneNpcProvider: NPC dialogue timeout %.0f s."), DialogueTimeoutSeconds);
+	}
+
 	ServerSessionId = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower);
 }
 
@@ -72,7 +79,9 @@ void UShadowGodsControlPlaneNpcProvider::RequestDialogue(const FString& NpcContr
 	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
 	Request->SetHeader(TEXT("X-Server-Secret"), ServerSharedSecret);
 	Request->SetContentAsString(RequestBody);
-	Request->SetTimeout(6.0f);
+	Request->SetTimeout(DialogueTimeoutSeconds);
+	// The Control Plane sends nothing until the line is ready, so the idle timeout must be as long.
+	Request->SetActivityTimeout(DialogueTimeoutSeconds);
 
 	Request->OnProcessRequestComplete().BindLambda([OnComplete](FHttpRequestPtr, FHttpResponsePtr Response, bool bSucceeded)
 	{
@@ -123,7 +132,9 @@ void UShadowGodsControlPlaneNpcProvider::RegisterDynamicNpc(const FString& Displ
 	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
 	Request->SetHeader(TEXT("X-Server-Secret"), ServerSharedSecret);
 	Request->SetContentAsString(RequestBody);
-	Request->SetTimeout(6.0f);
+	Request->SetTimeout(DialogueTimeoutSeconds);
+	// The Control Plane sends nothing until the line is ready, so the idle timeout must be as long.
+	Request->SetActivityTimeout(DialogueTimeoutSeconds);
 
 	Request->OnProcessRequestComplete().BindLambda([OnComplete](FHttpRequestPtr, FHttpResponsePtr Response, bool bSucceeded)
 	{

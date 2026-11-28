@@ -68,6 +68,7 @@ void AShadowGodsNPCActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	DOREPLIFETIME(AShadowGodsNPCActor, QuestNpcID);
 	DOREPLIFETIME(AShadowGodsNPCActor, NpcRole);
 	DOREPLIFETIME(AShadowGodsNPCActor, DisplayName);
+	DOREPLIFETIME(AShadowGodsNPCActor, bAwaitingDialogue);
 }
 
 void AShadowGodsNPCActor::BeginPlay()
@@ -175,7 +176,7 @@ void AShadowGodsNPCActor::OnInteract_Implementation(APawn* Interactor)
 
 void AShadowGodsNPCActor::RequestLlmLine(APawn* Interactor)
 {
-	if (NpcControlPlaneId.IsEmpty())
+	if (NpcControlPlaneId.IsEmpty() || bAwaitingDialogue)
 	{
 		return;
 	}
@@ -209,6 +210,8 @@ void AShadowGodsNPCActor::RequestLlmLine(APawn* Interactor)
 
 	// No chat-input UI exists yet (see GDD non-goals) - a fixed opening line still proves the full
 	// interact -> server -> Control Plane -> LLM -> response pipeline end-to-end.
+	// The provider always completes (with a fallback line on any failure), which clears the flag.
+	bAwaitingDialogue = true;
 	Provider->RequestDialogue(NpcControlPlaneId, PlayerId, TEXT("Hello."), WorldContextTags,
 		FShadowGodsNpcDialogueDelegate::CreateWeakLambda(this, [this](const FString& Line)
 		{
@@ -219,6 +222,7 @@ void AShadowGodsNPCActor::RequestLlmLine(APawn* Interactor)
 void AShadowGodsNPCActor::HandleDialogueLine(const FString& Line)
 {
 	UE_LOG(LogShadowGods, Log, TEXT("NPC '%s' (%s) replied (%d chars)."), *NpcControlPlaneId, *GetName(), Line.Len());
+	bAwaitingDialogue = false;
 	MulticastDialogueLine(Line);
 }
 
