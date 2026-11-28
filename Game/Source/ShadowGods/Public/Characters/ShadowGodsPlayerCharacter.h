@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "Characters/ShadowGodsCharacterBase.h"
 #include "Data/ShadowGodsCoreTypes.h"
+#include "Items/ShadowGodsItemTypes.h"
+#include "ActiveGameplayEffectHandle.h"
 #include "ShadowGodsPlayerCharacter.generated.h"
 
 class USpringArmComponent;
@@ -31,6 +33,17 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void HandleDeath(AActor* Killer) override;
+	virtual void PossessedBy(AController* NewController) override;
+
+	/**
+	 * Server-only. Equips the most valuable usable item per slot (DT_Items EquipSlot, class/race/
+	 * level restrictions) and applies its EquipEffect, removing the effect of whatever it replaces.
+	 * Runs automatically whenever the inventory changes, so buying an upgrade equips it.
+	 */
+	void RefreshEquipment();
+
+	/** What is equipped, for the HUD (replicated). */
+	const TArray<FName>& GetEquippedItemIDs() const { return EquippedItemIDs; }
 
 	void PressAbilityInput(EShadowGodsAbilityInputID InputID);
 	void ReleaseAbilityInput(EShadowGodsAbilityInputID InputID);
@@ -116,6 +129,17 @@ private:
 
 	UPROPERTY(Replicated)
 	TObjectPtr<AActor> LockOnTarget;
+
+	UPROPERTY(Replicated)
+	TArray<FName> EquippedItemIDs;
+
+	struct FEquippedItem
+	{
+		FName ItemID;
+		FActiveGameplayEffectHandle Effect;
+	};
+	TMap<EShadowGodsEquipSlot, FEquippedItem> Equipment;
+	FDelegateHandle InventoryChangedHandle;
 
 	bool bClassColorApplied = false;
 };

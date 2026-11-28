@@ -242,6 +242,17 @@ bool FShadowGodsCharacterCreationTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Dodge bound"), Pawn->HasAbilityForInput(EShadowGodsAbilityInputID::Dodge));
 	TestTrue(TEXT("Potion bound"), Pawn->HasAbilityForInput(EShadowGodsAbilityInputID::UseItem));
 	TestTrue(TEXT("Starting kit"), PlayerState->InventoryComponent->HasItem(TEXT("Item_Longsword")));
+	TestEqual(TEXT("Warrior + Longsword attack power"), Pawn->GetAbilitySystemComponent()->GetNumericAttribute(UShadowGodsCoreAttributeSet::GetAttackPowerAttribute()), 8.f, 0.01f);
+	TestEqual(TEXT("Warrior + Dwarf + Kite Shield + Chainmail defense"), Pawn->GetAbilitySystemComponent()->GetNumericAttribute(UShadowGodsCoreAttributeSet::GetDefenseAttribute()), 8.f, 0.01f);
+	TestEqual(TEXT("Three items equipped"), Pawn->GetEquippedItemIDs().Num(), 3);
+
+	// A worse item in a slot changes nothing; it isn't swapped in.
+	PlayerState->InventoryComponent->AddItem(TEXT("Item_ShortSword"), 1);
+	TestEqual(TEXT("Short Sword doesn't replace the Longsword"), Pawn->GetAbilitySystemComponent()->GetNumericAttribute(UShadowGodsCoreAttributeSet::GetAttackPowerAttribute()), 8.f, 0.01f);
+	// Losing the Longsword falls back to the Short Sword.
+	PlayerState->InventoryComponent->RemoveItem(TEXT("Item_Longsword"), 1);
+	Pawn->RefreshEquipment();
+	TestEqual(TEXT("Short Sword equipped when it is the best left"), Pawn->GetAbilitySystemComponent()->GetNumericAttribute(UShadowGodsCoreAttributeSet::GetAttackPowerAttribute()), 7.f, 0.01f);
 
 	// Purchase rules.
 	TestFalse(TEXT("No points: can't buy"), Progression->RequestPurchaseTalent(PlayerState, Pawn, TEXT("Talent_War_ShieldBash")));

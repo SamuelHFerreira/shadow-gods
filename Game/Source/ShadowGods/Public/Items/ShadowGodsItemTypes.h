@@ -18,6 +18,17 @@ enum class EShadowGodsItemType : uint8
 	QuestItem
 };
 
+/** Where an item is worn. One item per slot is equipped: the most valuable usable one owned. */
+UENUM(BlueprintType)
+enum class EShadowGodsEquipSlot : uint8
+{
+	None,
+	MainHand,
+	OffHand,
+	Body,
+	Accessory
+};
+
 /** Row of DT_Items.csv. */
 USTRUCT(BlueprintType)
 struct SHADOWGODS_API FST_ItemDefinition : public FTableRowBase
@@ -33,10 +44,14 @@ struct SHADOWGODS_API FST_ItemDefinition : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item")
 	EShadowGodsItemType ItemType = EShadowGodsItemType::Weapon;
 
+	/** None for consumables, materials and quest items. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item")
+	EShadowGodsEquipSlot EquipSlot = EShadowGodsEquipSlot::None;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item")
 	TSoftObjectPtr<UStaticMesh> WorldMesh;
 
-	/** Applied while equipped; removed on unequip. */
+	/** Applied while equipped (an infinite-duration effect); removed on unequip. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item")
 	TSubclassOf<UGameplayEffect> EquipEffect;
 

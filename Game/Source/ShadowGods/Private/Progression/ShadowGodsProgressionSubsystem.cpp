@@ -4,6 +4,7 @@
 #include "Core/ShadowGodsPlayerState.h"
 #include "Core/ShadowGodsGameState.h"
 #include "Characters/ShadowGodsCharacterBase.h"
+#include "Characters/ShadowGodsPlayerCharacter.h"
 #include "Items/ShadowGodsInventoryComponent.h"
 #include "AbilitySystemComponent.h"
 #include "Data/ShadowGodsDataSubsystem.h"
@@ -133,6 +134,12 @@ void UShadowGodsProgressionSubsystem::InitializeCharacter(AShadowGodsPlayerState
 	if (!bHasLightAttack)
 	{
 		UE_LOG(LogShadowGods, Warning, TEXT("InitializeCharacter: class '%s' has no LightAttack ability after its starting talents - check DT_Talents.csv GrantedAbilityClass."), *ClassID.ToString());
+	}
+
+	// Equip the starting kit now (also re-run on every later inventory change).
+	if (AShadowGodsPlayerCharacter* PlayerPawn = Cast<AShadowGodsPlayerCharacter>(Pawn))
+	{
+		PlayerPawn->RefreshEquipment();
 	}
 
 	Pawn->RestoreVitals();

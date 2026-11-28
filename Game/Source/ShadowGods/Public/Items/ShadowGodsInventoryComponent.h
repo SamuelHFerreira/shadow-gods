@@ -37,6 +37,8 @@ struct TStructOpsTypeTraits<FShadowGodsInventoryList> : public TStructOpsTypeTra
 	enum { WithNetDeltaSerializer = true };
 };
 
+DECLARE_MULTICAST_DELEGATE(FShadowGodsInventoryChangedSignature);
+
 /** Lives on AShadowGodsPlayerState (see its InventoryComponent) so it survives respawn/re-possession. */
 UCLASS(ClassGroup = (ShadowGods), meta = (BlueprintSpawnableComponent))
 class SHADOWGODS_API UShadowGodsInventoryComponent : public UActorComponent
@@ -59,6 +61,12 @@ public:
 	int32 GetItemQuantity(FName ItemID) const;
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** Every item ID held, with its quantity. */
+	TArray<TPair<FName, int32>> GetAllItems() const;
+
+	/** Server-only: fires after any AddItem/RemoveItem (equipment refresh listens to it). */
+	FShadowGodsInventoryChangedSignature OnInventoryChanged;
 
 private:
 	UPROPERTY(Replicated)

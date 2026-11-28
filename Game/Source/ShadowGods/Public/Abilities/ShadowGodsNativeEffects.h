@@ -169,3 +169,82 @@ class SHADOWGODS_API UGE_Talent_ShadowMantle : public UGE_ShadowGodsNativeBase
 public:
 	UGE_Talent_ShadowMantle();
 };
+
+/** Equipment (FST_ItemDefinition::EquipEffect): infinite effects applied while the item is equipped. */
+UCLASS()
+class SHADOWGODS_API UGE_Item_ShortSword : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_ShortSword();
+};
+UCLASS()
+class SHADOWGODS_API UGE_Item_Longsword : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_Longsword();
+};
+UCLASS()
+class SHADOWGODS_API UGE_Item_KiteShield : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_KiteShield();
+};
+UCLASS()
+class SHADOWGODS_API UGE_Item_ClericMace : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_ClericMace();
+};
+UCLASS()
+class SHADOWGODS_API UGE_Item_HolySymbol : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_HolySymbol();
+};
+UCLASS()
+class SHADOWGODS_API UGE_Item_ApprenticeStaff : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_ApprenticeStaff();
+};
+UCLASS()
+class SHADOWGODS_API UGE_Item_SpellbookTome : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_SpellbookTome();
+};
+UCLASS()
+class SHADOWGODS_API UGE_Item_RogueDaggers : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_RogueDaggers();
+};
+UCLASS()
+class SHADOWGODS_API UGE_Item_LeatherArmor : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_LeatherArmor();
+};
+UCLASS()
+class SHADOWGODS_API UGE_Item_ChainmailArmor : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_ChainmailArmor();
+};
+UCLASS()
+class SHADOWGODS_API UGE_Item_ClothArmor : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_ClothArmor();
+};

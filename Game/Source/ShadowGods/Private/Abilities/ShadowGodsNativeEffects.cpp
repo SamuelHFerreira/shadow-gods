@@ -68,10 +68,13 @@ void UGE_ClassStartBase::SetBaseStats(float MaxHealth, float MaxStamina, float M
 
 // Base stats per class (GDD/classes-and-talents.md): Warrior is the sturdy frontliner, Cleric
 // trades some toughness for mana-fuelled healing, Sorcerer is fragile, Rogue has the most stamina.
-UGE_ClassStart_Warrior::UGE_ClassStart_Warrior() { SetBaseStats(160.f, 110.f, 70.f, 0.f, 8.f, 6.f); }
-UGE_ClassStart_Cleric::UGE_ClassStart_Cleric() { SetBaseStats(135.f, 100.f, 55.f, 60.f, 6.f, 5.f); }
-UGE_ClassStart_Sorcerer::UGE_ClassStart_Sorcerer() { SetBaseStats(100.f, 90.f, 35.f, 100.f, 6.f, 2.f); }
-UGE_ClassStart_Rogue::UGE_ClassStart_Rogue() { SetBaseStats(125.f, 125.f, 55.f, 0.f, 7.f, 4.f); }
+// Base stats are the character *without* gear; each class's starting kit (DT_Classes.csv) adds its
+// item effects on top, so a fresh character has: Warrior AP 8 / Def 6 / Poise 70, Cleric AP 6 /
+// Def 5 / Mana 60, Sorcerer AP 6 / Def 2 / Mana 100, Rogue AP 7 / Def 4.
+UGE_ClassStart_Warrior::UGE_ClassStart_Warrior() { SetBaseStats(160.f, 110.f, 60.f, 0.f, 5.f, 1.f); }
+UGE_ClassStart_Cleric::UGE_ClassStart_Cleric() { SetBaseStats(135.f, 100.f, 55.f, 40.f, 3.f, 2.f); }
+UGE_ClassStart_Sorcerer::UGE_ClassStart_Sorcerer() { SetBaseStats(100.f, 90.f, 35.f, 80.f, 3.f, 1.f); }
+UGE_ClassStart_Rogue::UGE_ClassStart_Rogue() { SetBaseStats(125.f, 125.f, 55.f, 0.f, 4.f, 3.f); }
 
 // Move-speed differences come from FST_RaceDefinition::BaseMoveSpeedMultiplier, not from here.
 UGE_RaceMod_Human::UGE_RaceMod_Human()
@@ -153,3 +156,25 @@ UGE_Talent_ShadowMantle::UGE_Talent_ShadowMantle()
 	MakeInfinite();
 	AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 3.f);
 }
+
+// --- Equipment ---------------------------------------------------------------------------------
+
+UGE_Item_ShortSword::UGE_Item_ShortSword() { MakeInfinite(); AddModifier(UAttrs::GetAttackPowerAttribute(), EGameplayModOp::Additive, 2.f); }
+UGE_Item_Longsword::UGE_Item_Longsword() { MakeInfinite(); AddModifier(UAttrs::GetAttackPowerAttribute(), EGameplayModOp::Additive, 3.f); }
+UGE_Item_ClericMace::UGE_Item_ClericMace() { MakeInfinite(); AddModifier(UAttrs::GetAttackPowerAttribute(), EGameplayModOp::Additive, 3.f); }
+UGE_Item_ApprenticeStaff::UGE_Item_ApprenticeStaff() { MakeInfinite(); AddModifier(UAttrs::GetAttackPowerAttribute(), EGameplayModOp::Additive, 3.f); }
+UGE_Item_RogueDaggers::UGE_Item_RogueDaggers() { MakeInfinite(); AddModifier(UAttrs::GetAttackPowerAttribute(), EGameplayModOp::Additive, 3.f); }
+
+UGE_Item_KiteShield::UGE_Item_KiteShield()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 2.f);
+	AddModifier(UAttrs::GetMaxPoiseAttribute(), EGameplayModOp::Additive, 10.f);
+}
+
+UGE_Item_HolySymbol::UGE_Item_HolySymbol() { MakeInfinite(); AddModifier(UAttrs::GetMaxManaAttribute(), EGameplayModOp::Additive, 20.f); }
+UGE_Item_SpellbookTome::UGE_Item_SpellbookTome() { MakeInfinite(); AddModifier(UAttrs::GetMaxManaAttribute(), EGameplayModOp::Additive, 20.f); }
+
+UGE_Item_ClothArmor::UGE_Item_ClothArmor() { MakeInfinite(); AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 1.f); }
+UGE_Item_LeatherArmor::UGE_Item_LeatherArmor() { MakeInfinite(); AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 2.f); }
+UGE_Item_ChainmailArmor::UGE_Item_ChainmailArmor() { MakeInfinite(); AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 3.f); }

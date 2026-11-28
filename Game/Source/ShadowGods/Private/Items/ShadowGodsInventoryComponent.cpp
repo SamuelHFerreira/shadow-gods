@@ -19,6 +19,7 @@ void UShadowGodsInventoryComponent::AddItem(FName ItemID, int32 Quantity)
 		{
 			Entry.Quantity += Quantity;
 			Items.MarkItemDirty(Entry);
+			OnInventoryChanged.Broadcast();
 			return;
 		}
 	}
@@ -27,6 +28,7 @@ void UShadowGodsInventoryComponent::AddItem(FName ItemID, int32 Quantity)
 	NewEntry.ItemID = ItemID;
 	NewEntry.Quantity = Quantity;
 	Items.MarkItemDirty(NewEntry);
+	OnInventoryChanged.Broadcast();
 }
 
 bool UShadowGodsInventoryComponent::RemoveItem(FName ItemID, int32 Quantity)
@@ -56,6 +58,7 @@ bool UShadowGodsInventoryComponent::RemoveItem(FName ItemID, int32 Quantity)
 			{
 				Items.MarkItemDirty(Entry);
 			}
+			OnInventoryChanged.Broadcast();
 			return true;
 		}
 	}
@@ -78,6 +81,16 @@ int32 UShadowGodsInventoryComponent::GetItemQuantity(FName ItemID) const
 		}
 	}
 	return 0;
+}
+
+TArray<TPair<FName, int32>> UShadowGodsInventoryComponent::GetAllItems() const
+{
+	TArray<TPair<FName, int32>> Result;
+	for (const FShadowGodsInventoryEntry& Entry : Items.Entries)
+	{
+		Result.Emplace(Entry.ItemID, Entry.Quantity);
+	}
+	return Result;
 }
 
 void UShadowGodsInventoryComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

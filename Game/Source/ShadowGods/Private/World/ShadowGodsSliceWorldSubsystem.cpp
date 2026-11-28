@@ -291,6 +291,12 @@ void UShadowGodsSliceWorldSubsystem::EnsureBuilt()
 	{
 		UE_LOG(LogShadowGods, Warning, TEXT("Slice builder: the navigation system is not UShadowGodsNavigationSystem - AI will steer without a navmesh."));
 	}
+	else
+	{
+		UE_LOG(LogShadowGods, Log, TEXT("Slice builder: no client navigation system (class allows client navigation: %d, current: %s)."),
+			GetDefault<UShadowGodsNavigationSystem>()->ShouldAllowClientSideNavigation() ? 1 : 0,
+			*GetNameSafe(FNavigationSystem::GetCurrent<UNavigationSystemBase>(World)));
+	}
 
 	if (World->GetNetMode() != NM_DedicatedServer)
 	{
@@ -323,20 +329,20 @@ UMaterialInstanceDynamic* UShadowGodsSliceWorldSubsystem::GetColorMaterial(const
 
 AStaticMeshActor* UShadowGodsSliceWorldSubsystem::SpawnBlock(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color, bool bCollision)
 {
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	Params.ObjectFlags |= RF_Transient;
-
-	AStaticMeshActor* Actor = GetWorld()->SpawnActor<AStaticMeshActor>(Location, Rotation, Params);
+	// Deferred so mesh, scale and collision are set before the component registers: the blocks
+	// stay Static. Movable bases made the server send player positions relative to the floor
+	// actor, which each machine spawns on its own - clients couldn't resolve it and ignored every
+	// movement correction (found by the multiplayer autoplay test).
+	const FTransform Transform(Rotation, Location, Scale);
+	AStaticMeshActor* Actor = GetWorld()->SpawnActorDeferred<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!Actor)
 	{
 		return nullptr;
 	}
 
 	UStaticMeshComponent* Component = Actor->GetStaticMeshComponent();
-	Component->SetMobility(EComponentMobility::Movable);
+	Component->SetMobility(EComponentMobility::Static);
 	Component->SetStaticMesh(Mesh);
-	Actor->SetActorScale3D(Scale);
 	if (UMaterialInstanceDynamic* Material = GetColorMaterial(Color))
 	{
 		Component->SetMaterial(0, Material);
@@ -346,6 +352,8 @@ AStaticMeshActor* UShadowGodsSliceWorldSubsystem::SpawnBlock(UStaticMesh* Mesh, 
 		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Component->SetCanEverAffectNavigation(false);
 	}
+	Actor->SetFlags(RF_Transient);
+	Actor->FinishSpawning(Transform);
 	return Actor;
 }
 

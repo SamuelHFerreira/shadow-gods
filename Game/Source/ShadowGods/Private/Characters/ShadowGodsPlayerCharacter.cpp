@@ -13,6 +13,9 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
+#include "Data/ShadowGodsDataSubsystem.h"
+#include "Items/ShadowGodsInventoryComponent.h"
+#include "Engine/DataTable.h"
 
 AShadowGodsPlayerCharacter::AShadowGodsPlayerCharacter()
 {
@@ -44,6 +47,7 @@ void AShadowGodsPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProp
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AShadowGodsPlayerCharacter, LockOnTarget);
+	DOREPLIFETIME(AShadowGodsPlayerCharacter, EquippedItemIDs);
 }
 
 void AShadowGodsPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -385,6 +389,88 @@ void AShadowGodsPlayerCharacter::TickLockOn(float DeltaSeconds)
 		const FRotator Desired = (Target->GetActorLocation() - GetActorLocation()).Rotation();
 		const FRotator Blended = FMath::RInterpTo(Current, FRotator(-15.f, Desired.Yaw, 0.f), DeltaSeconds, 8.f);
 		Controller->SetControlRotation(Blended);
+	}
+}
+
+void AShadowGodsPlayerCharacter::PossessedBy(AController* NewController)
+{
+	Super::PossessedBy(NewController);
+
+	AShadowGodsPlayerState* ShadowGodsPlayerState = GetPlayerState<AShadowGodsPlayerState>();
+	if (HasAuthority() && ShadowGodsPlayerState && ShadowGodsPlayerState->InventoryComponent && !InventoryChangedHandle.IsValid())
+	{
+		InventoryChangedHandle = ShadowGodsPlayerState->InventoryComponent->OnInventoryChanged.AddUObject(this, &AShadowGodsPlayerCharacter::RefreshEquipment);
+		RefreshEquipment();
+	}
+}
+
+void AShadowGodsPlayerCharacter::RefreshEquipment()
+{
+	const AShadowGodsPlayerState* ShadowGodsPlayerState = GetPlayerState<AShadowGodsPlayerState>();
+	const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(this);
+	const UDataTable* ItemTable = Data ? Data->GetItems() : nullptr;
+	if (!HasAuthority() || !AbilitySystemComponent || !ShadowGodsPlayerState || !ShadowGodsPlayerState->InventoryComponent || !ItemTable)
+	{
+		return;
+	}
+
+	// Best usable item per slot.
+	TMap<EShadowGodsEquipSlot, const FST_ItemDefinition*> Best;
+	for (const TPair<FName, int32>& Held : ShadowGodsPlayerState->InventoryComponent->GetAllItems())
+	{
+		const FST_ItemDefinition* Item = ItemTable->FindRow<FST_ItemDefinition>(Held.Key, TEXT("RefreshEquipment"), false);
+		if (!Item || Item->EquipSlot == EShadowGodsEquipSlot::None || Held.Value <= 0)
+		{
+			continue;
+		}
+		const bool bClassOk = Item->RestrictedToClassIDs.Num() == 0 || Item->RestrictedToClassIDs.Contains(ShadowGodsPlayerState->ClassID);
+		const bool bRaceOk = Item->RestrictedToRaceIDs.Num() == 0 || Item->RestrictedToRaceIDs.Contains(ShadowGodsPlayerState->RaceID);
+		const bool bLevelOk = Item->RequiredLevel <= ShadowGodsPlayerState->CharacterLevel;
+		if (!bClassOk || !bRaceOk || !bLevelOk)
+		{
+			continue;
+		}
+		const FST_ItemDefinition*& Current = Best.FindOrAdd(Item->EquipSlot, nullptr);
+		if (!Current || Item->BaseValue > Current->BaseValue)
+		{
+			Current = Item;
+		}
+	}
+
+	// Swap effects only where the equipped item changed.
+	for (const EShadowGodsEquipSlot Slot : { EShadowGodsEquipSlot::MainHand, EShadowGodsEquipSlot::OffHand, EShadowGodsEquipSlot::Body, EShadowGodsEquipSlot::Accessory })
+	{
+		const FST_ItemDefinition* const* Wanted = Best.Find(Slot);
+		const FName WantedID = (Wanted && *Wanted) ? (*Wanted)->ItemID : NAME_None;
+		FEquippedItem* Equipped = Equipment.Find(Slot);
+		if ((Equipped ? Equipped->ItemID : NAME_None) == WantedID)
+		{
+			continue;
+		}
+
+		if (Equipped && Equipped->Effect.IsValid())
+		{
+			AbilitySystemComponent->RemoveActiveGameplayEffect(Equipped->Effect);
+		}
+		Equipment.Remove(Slot);
+
+		if (Wanted && *Wanted)
+		{
+			FEquippedItem NewItem;
+			NewItem.ItemID = WantedID;
+			if ((*Wanted)->EquipEffect)
+			{
+				const FGameplayEffectContextHandle Context = AbilitySystemComponent->MakeEffectContext();
+				NewItem.Effect = AbilitySystemComponent->BP_ApplyGameplayEffectToSelf((*Wanted)->EquipEffect, 1, Context);
+			}
+			Equipment.Add(Slot, NewItem);
+		}
+	}
+
+	EquippedItemIDs.Reset();
+	for (const TPair<EShadowGodsEquipSlot, FEquippedItem>& Pair : Equipment)
+	{
+		EquippedItemIDs.Add(Pair.Value.ItemID);
 	}
 }
 

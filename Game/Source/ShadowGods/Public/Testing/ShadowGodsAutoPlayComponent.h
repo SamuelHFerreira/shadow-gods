@@ -127,6 +127,9 @@ private:
 	AShadowGodsCharacterBase* FindObjectiveEnemy(const AShadowGodsPlayerCharacter* Character, const struct FST_QuestDefinition* Quest) const;
 	AActor* FindNpcByQuestId(FName QuestNpcID) const;
 
+	/** A wearable upgrade the trader sells that this character can use and afford (or None). */
+	FName FindAffordableUpgrade(const class AShadowGodsNPCActor* Trader) const;
+
 	/** Where a player stands to talk to an NPC: in front of it, not inside its collision. */
 	static FVector GetInteractionSpot(const AActor* Npc);
 
@@ -212,4 +215,5 @@ private:
 	int32 LastPotionCount = -1;
 	TArray<FString> Events;
 	TArray<FString> TalentsBought;
+	TSet<FName> BoughtItems;
 };

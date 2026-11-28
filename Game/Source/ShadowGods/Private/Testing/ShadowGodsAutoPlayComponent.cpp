@@ -10,6 +10,8 @@
 #include "Items/ShadowGodsInventoryComponent.h"
 #include "Items/ShadowGodsItemTypes.h"
 #include "Items/ShadowGodsVendorComponent.h"
+#include "Data/ShadowGodsDataSubsystem.h"
+#include "Engine/DataTable.h"
 #include "Net/ShadowGodsNPCActor.h"
 #include "Progression/ShadowGodsProgressionSubsystem.h"
 #include "Quests/ShadowGodsQuestSubsystem.h"
@@ -350,6 +352,45 @@ AActor* UShadowGodsAutoPlayComponent::FindNpcByQuestId(FName QuestNpcID) const
 	return nullptr;
 }
 
+FName UShadowGodsAutoPlayComponent::FindAffordableUpgrade(const AShadowGodsNPCActor* Trader) const
+{
+	const AShadowGodsPlayerState* PlayerState = GetShadowGodsPlayerState();
+	const AShadowGodsPlayerCharacter* Character = GetCharacter();
+	const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(GetOwner());
+	const UDataTable* Items = Data ? Data->GetItems() : nullptr;
+	if (!PlayerState || !Character || !Items || !Trader || !Trader->GetVendor())
+	{
+		return NAME_None;
+	}
+
+	// Value of what is worn in each slot now.
+	TMap<EShadowGodsEquipSlot, int32> WornValue;
+	for (const FName& ItemID : Character->GetEquippedItemIDs())
+	{
+		if (const FST_ItemDefinition* Item = Items->FindRow<FST_ItemDefinition>(ItemID, TEXT("Bot"), false))
+		{
+			WornValue.Add(Item->EquipSlot, Item->BaseValue);
+		}
+	}
+
+	constexpr int32 GoldReserve = 30; // keep enough for potions
+	for (const FST_ShopEntry* Entry : Trader->GetVendor()->GetStock())
+	{
+		const FST_ItemDefinition* Item = Items->FindRow<FST_ItemDefinition>(Entry->ItemID, TEXT("Bot"), false);
+		if (!Item || Item->EquipSlot == EShadowGodsEquipSlot::None || BoughtItems.Contains(Entry->ItemID)
+			|| PlayerState->InventoryComponent->HasItem(Entry->ItemID) || PlayerState->Currency < Entry->Price + GoldReserve)
+		{
+			continue;
+		}
+		const bool bUsable = Item->RestrictedToClassIDs.Num() == 0 || Item->RestrictedToClassIDs.Contains(PlayerState->ClassID);
+		if (bUsable && Item->BaseValue > WornValue.FindRef(Item->EquipSlot))
+		{
+			return Entry->ItemID;
+		}
+	}
+	return NAME_None;
+}
+
 FVector UShadowGodsAutoPlayComponent::GetInteractionSpot(const AActor* Npc)
 {
 	return Npc ? Npc->GetActorLocation() + Npc->GetActorForwardVector().GetSafeNormal2D() * 140.f : FVector::ZeroVector;
@@ -460,10 +501,12 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 		}
 	}
 
-	// Restock potions when in town (or when out entirely) and gold allows.
+	// Restock potions when in town (or when out entirely) and gold allows; buy gear upgrades
+	// (better armour for casters and rogues) when passing through town with spare gold.
 	const AShadowGodsNPCActor* Trader = Cast<AShadowGodsNPCActor>(FindNpcByQuestId(TEXT("npc_millhaven_trader")));
 	const int32 PotionPrice = 10;
-	if (Trader && Potions < Profile.PotionShoppingThreshold && PlayerState->Currency >= PotionPrice && (bNearTown || Potions == 0))
+	const FName Upgrade = (Trader && bNearTown) ? FindAffordableUpgrade(Trader) : NAME_None;
+	if (Trader && ((Potions < Profile.PotionShoppingThreshold && PlayerState->Currency >= PotionPrice && (bNearTown || Potions == 0)) || !Upgrade.IsNone()))
 	{
 		Goal = EShadowGodsBotGoal::Shop;
 		GoalDescription = TEXT("buying potions");
@@ -477,8 +520,13 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 			}
 			else if (Controller->GetOpenMenu() == EShadowGodsMenu::Shop)
 			{
-				Controller->ServerBuyItem(const_cast<AShadowGodsNPCActor*>(Trader), UGA_DrinkPotion::PotionItemID);
-				LogEvent(FString::Printf(TEXT("Bought a potion (had %d, %d gold)."), Potions, PlayerState->Currency));
+				const FName ToBuy = Upgrade.IsNone() ? UGA_DrinkPotion::PotionItemID : Upgrade;
+				Controller->ServerBuyItem(const_cast<AShadowGodsNPCActor*>(Trader), ToBuy);
+				LogEvent(FString::Printf(TEXT("Bought %s (had %d potions, %d gold)."), *ToBuy.ToString(), Potions, PlayerState->Currency));
+				if (!Upgrade.IsNone())
+				{
+					BoughtItems.Add(Upgrade);
+				}
 			}
 		}
 		return;

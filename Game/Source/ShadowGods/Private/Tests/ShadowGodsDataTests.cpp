@@ -154,6 +154,20 @@ bool FShadowGodsClassReferencesTest::RunTest(const FString& Parameters)
 	CheckColumn(TEXT("DT_Talents"), FST_TalentDefinition::StaticStruct(), TEXT("GrantedPassiveEffect"), [](const uint8* Row) { return reinterpret_cast<const FST_TalentDefinition*>(Row)->GrantedPassiveEffect.Get(); });
 	CheckColumn(TEXT("DT_Classes"), FST_ClassDefinition::StaticStruct(), TEXT("StartingAttributesEffect"), [](const uint8* Row) { return reinterpret_cast<const FST_ClassDefinition*>(Row)->StartingAttributesEffect.Get(); });
 	CheckColumn(TEXT("DT_Races"), FST_RaceDefinition::StaticStruct(), TEXT("StatModifierEffect"), [](const uint8* Row) { return reinterpret_cast<const FST_RaceDefinition*>(Row)->StatModifierEffect.Get(); });
+	CheckColumn(TEXT("DT_Items"), FST_ItemDefinition::StaticStruct(), TEXT("EquipEffect"), [](const uint8* Row) { return reinterpret_cast<const FST_ItemDefinition*>(Row)->EquipEffect.Get(); });
+
+	// Every wearable item does something when worn.
+	if (const UDataTable* Items = ShadowGodsDataTests::Load(TEXT("DT_Items"), FST_ItemDefinition::StaticStruct()))
+	{
+		for (const TPair<FName, uint8*>& Row : Items->GetRowMap())
+		{
+			const FST_ItemDefinition& Item = *reinterpret_cast<const FST_ItemDefinition*>(Row.Value);
+			if (Item.EquipSlot != EShadowGodsEquipSlot::None)
+			{
+				TestNotNull(FString::Printf(TEXT("Wearable %s has an EquipEffect"), *Row.Key.ToString()), Item.EquipEffect.Get());
+			}
+		}
+	}
 	return true;
 }
 

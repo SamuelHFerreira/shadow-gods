@@ -245,6 +245,17 @@ void AShadowGodsHUD::DrawVitals(const AShadowGodsPlayerCharacter& Character, con
 	DrawTextLine(FString::Printf(TEXT("Level %d   XP %d / %d   Gold %d   Potions %d [F]"), PlayerState.CharacterLevel, PlayerState.Experience, NextLevelXP, PlayerState.Currency, Potions),
 		X, Y, ShadowGodsHUDStyle::Gold, 0.85f);
 	Y += 24.f * S;
+	if (const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(this); Data && Data->GetItems() && Character.GetEquippedItemIDs().Num() > 0)
+	{
+		TArray<FString> Names;
+		for (const FName& ItemID : Character.GetEquippedItemIDs())
+		{
+			const FST_ItemDefinition* Item = Data->GetItems()->FindRow<FST_ItemDefinition>(ItemID, TEXT("HUD"), false);
+			Names.Add(Item ? Item->DisplayName.ToString() : ItemID.ToString());
+		}
+		DrawTextLine(FString::Printf(TEXT("Gear: %s"), *FString::Join(Names, TEXT(", "))), X, Y, ShadowGodsHUDStyle::Muted, 0.75f);
+		Y += 22.f * S;
+	}
 	if (PlayerState.TalentPoints > 0)
 	{
 		DrawTextLine(FString::Printf(TEXT("%d talent point(s) to spend - press T"), PlayerState.TalentPoints), X, Y, ShadowGodsHUDStyle::Reward, 0.85f);
