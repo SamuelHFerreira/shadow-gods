@@ -14,6 +14,7 @@
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/PointLight.h"
+#include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -25,6 +26,10 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "World/ShadowGodsNavigationSystem.h"
+#include "NavigationSystem.h"
+#include "AI/NavigationSystemConfig.h"
+#include "GameFramework/WorldSettings.h"
 #include "ShadowGods.h"
 
 const FName UShadowGodsSliceWorldSubsystem::POI_PlayerStart(TEXT("POI_PlayerStart"));
@@ -65,11 +70,13 @@ namespace ShadowGodsSliceLayout
 	static constexpr float DoorHalfWidth = 260.f;
 	static constexpr float BarrowWallHeight = 450.f;
 
-	static const FLinearColor GroundColor(0.32f, 0.17f, 0.07f);
-	static const FLinearColor PathColor(0.42f, 0.33f, 0.2f);
-	static const FLinearColor StoneColor(0.45f, 0.45f, 0.47f);
-	static const FLinearColor DarkStoneColor(0.25f, 0.26f, 0.27f);
-	static const FLinearColor WallColor(0.5f, 0.42f, 0.32f);
+	// Albedo kept well below 0.5: the low sun plus auto-exposure blew brighter values out to white.
+	static const FLinearColor GroundColor(0.16f, 0.085f, 0.035f);
+	static const FLinearColor PathColor(0.24f, 0.18f, 0.11f);
+	static const FLinearColor StoneColor(0.26f, 0.26f, 0.27f);
+	static const FLinearColor DarkStoneColor(0.13f, 0.135f, 0.14f);
+	static const FLinearColor BarrowFloorColor(0.09f, 0.09f, 0.1f);
+	static const FLinearColor WallColor(0.32f, 0.26f, 0.19f);
 	static const FLinearColor RoofColor(0.38f, 0.12f, 0.06f);
 	static const FLinearColor TrunkColor(0.22f, 0.13f, 0.07f);
 	static const FLinearColor CanopyColor(0.7f, 0.28f, 0.04f);
@@ -103,6 +110,21 @@ void UShadowGodsSliceWorldSubsystem::Initialize(FSubsystemCollectionBase& Collec
 	PointsOfInterest.Add(POI_AshgraveHall, FVector(-7200.f, 0.f, 100.f));
 
 	ActorsInitializedHandle = FWorldDelegates::OnWorldInitializedActors.AddUObject(this, &UShadowGodsSliceWorldSubsystem::HandleActorsInitialized);
+
+	// World subsystems initialize before UWorld::InitWorld creates the navigation system, so this
+	// is the moment to make the world use UShadowGodsNavigationSystem (it behaves exactly like the
+	// stock system, plus runtime bounds). Maps saved before the project setting existed still
+	// reference the stock class in their WorldSettings.
+	if (UWorld* World = GetWorld())
+	{
+		if (AWorldSettings* WorldSettings = World->GetWorldSettings(false, false))
+		{
+			if (UNavigationSystemConfig* NavigationConfig = WorldSettings->GetNavigationSystemConfig())
+			{
+				NavigationConfig->NavigationSystemClass = FSoftClassPath(UShadowGodsNavigationSystem::StaticClass());
+			}
+		}
+	}
 }
 
 void UShadowGodsSliceWorldSubsystem::Deinitialize()
@@ -253,6 +275,18 @@ void UShadowGodsSliceWorldSubsystem::EnsureBuilt()
 	UE_LOG(LogShadowGods, Log, TEXT("Building the Emberfall Vale vertical slice at runtime (map '%s' has no PlayerStart)."), *World->GetMapName());
 
 	BuildGeometry();
+
+	// The navmesh covers the walled playable area (see UShadowGodsNavigationSystem).
+	if (UShadowGodsNavigationSystem* Navigation = Cast<UShadowGodsNavigationSystem>(FNavigationSystem::GetCurrent<UNavigationSystemV1>(World)))
+	{
+		const float Extent = ShadowGodsSliceLayout::GroundHalfExtent;
+		Navigation->RegisterRuntimeBounds(FBox(FVector(-Extent, -Extent, -200.f), FVector(Extent, Extent, 1500.f)));
+	}
+	else if (World->GetNetMode() != NM_Client)
+	{
+		UE_LOG(LogShadowGods, Warning, TEXT("Slice builder: the navigation system is not UShadowGodsNavigationSystem - AI will steer without a navmesh."));
+	}
+
 	if (World->GetNetMode() != NM_DedicatedServer)
 	{
 		BuildLighting();
@@ -444,7 +478,7 @@ void UShadowGodsSliceWorldSubsystem::BuildGeometry()
 	SpawnWallSegment(FVector(BarrowNorthX, BarrowSideWallY, 0.f), FVector(-5600.f, BarrowSideWallY, 0.f), H, 60.f, DarkStoneColor);
 	SpawnWallSegment(FVector(-6050.f, BarrowSideWallY, 0.f), FVector(BarrowInnerX, BarrowSideWallY, 0.f), H, 60.f, DarkStoneColor);
 	// Floor slab and a sarcophagus in the hall.
-	SpawnBlock(CubeMesh, FVector((BarrowNorthX + BarrowSouthX) * 0.5f, 0.f, 1.f), FRotator::ZeroRotator, FVector((BarrowNorthX - BarrowSouthX) / 100.f, W * 2.f / 100.f, 0.02f), StoneColor, false);
+	SpawnBlock(CubeMesh, FVector((BarrowNorthX + BarrowSouthX) * 0.5f, 0.f, 1.f), FRotator::ZeroRotator, FVector((BarrowNorthX - BarrowSouthX) / 100.f, W * 2.f / 100.f, 0.02f), BarrowFloorColor, false);
 	SpawnBox(FVector(-7700.f, 0.f, 50.f), FVector(220.f, 120.f, 100.f), GraveColor);
 	// Burial mounds outside (the barrow lies beneath the Sunken Field).
 	for (int32 Index = 0; Index < 4; ++Index)
@@ -485,6 +519,24 @@ void UShadowGodsSliceWorldSubsystem::BuildLighting()
 		Light->bRealTimeCapture = true;
 		Light->SetIntensity(1.2f);
 		SkyLight->FinishSpawning(FTransform::Identity);
+	}
+
+	// The coming eclipse hangs over the Vale (GDD/continents/continent-01-valcrest.md): a dark disc
+	// high in the northern sky, ringed by a pale corona.
+	{
+		const FVector EclipseCenter(60000.f, -15000.f, 30000.f);
+		SpawnBlock(SphereMesh, EclipseCenter, FRotator::ZeroRotator, FVector(55.f), FLinearColor(0.01f, 0.01f, 0.012f), false);
+		SpawnBlock(SphereMesh, EclipseCenter + FVector(400.f, 0.f, 0.f), FRotator::ZeroRotator, FVector(60.f), FLinearColor(0.9f, 0.75f, 0.5f), false);
+	}
+
+	// Slight exposure compensation: the blockout reads better a little darker and moodier.
+	if (APostProcessVolume* PostProcess = World->SpawnActor<APostProcessVolume>(FVector::ZeroVector, FRotator::ZeroRotator, Params))
+	{
+		PostProcess->bUnbound = true;
+		PostProcess->Settings.bOverride_AutoExposureBias = true;
+		PostProcess->Settings.AutoExposureBias = -0.6f;
+		PostProcess->Settings.bOverride_VignetteIntensity = true;
+		PostProcess->Settings.VignetteIntensity = 0.5f;
 	}
 
 	if (AExponentialHeightFog* Fog = World->SpawnActor<AExponentialHeightFog>(FVector(0.f, 0.f, -200.f), FRotator::ZeroRotator, Params))

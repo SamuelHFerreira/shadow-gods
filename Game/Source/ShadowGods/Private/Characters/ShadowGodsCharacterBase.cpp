@@ -12,7 +12,6 @@
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
-#include "NavigationInvokerComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace ShadowGodsCharacterVisuals
@@ -33,9 +32,6 @@ AShadowGodsCharacterBase::AShadowGodsCharacterBase()
 	CoreAttributes = CreateDefaultSubobject<UShadowGodsCoreAttributeSet>(TEXT("CoreAttributes"));
 
 	DodgeAbilityClass = UGA_Dodge::StaticClass();
-
-	NavigationInvoker = CreateDefaultSubobject<UNavigationInvokerComponent>(TEXT("NavigationInvoker"));
-	NavigationInvoker->SetGenerationRadii(2500.f, 3500.f);
 
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
@@ -439,7 +435,21 @@ void AShadowGodsCharacterBase::TickVisuals()
 
 	if (BodyMaterial)
 	{
+		// A brief white flash on every hit taken (from replicated health, so clients see it too).
+		const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+		const float Health = GetHealth();
+		if (LastVisualHealth >= 0.f && Health < LastVisualHealth - 0.5f)
+		{
+			HitFlashUntil = Now + 0.12;
+		}
+		LastVisualHealth = Health;
+
 		const bool bStaggered = HasGameplayTag(ShadowGodsGameplayTags::State_Staggered);
-		BodyMaterial->SetVectorParameterValue(ShadowGodsCharacterVisuals::ColorParameter, bStaggered ? FLinearColor(1.f, 1.f, 0.2f) : CurrentBodyColor);
+		FLinearColor Color = bStaggered ? FLinearColor(1.f, 1.f, 0.2f) : CurrentBodyColor;
+		if (Now < HitFlashUntil)
+		{
+			Color = FLinearColor(1.f, 1.f, 1.f);
+		}
+		BodyMaterial->SetVectorParameterValue(ShadowGodsCharacterVisuals::ColorParameter, Color);
 	}
 }

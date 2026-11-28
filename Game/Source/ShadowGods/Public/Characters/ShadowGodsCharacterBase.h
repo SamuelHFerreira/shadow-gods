@@ -11,7 +11,6 @@ class UShadowGodsCoreAttributeSet;
 class UGameplayAbility;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
-class UNavigationInvokerComponent;
 class AShadowGodsCharacterBase;
 struct FOnAttributeChangeData;
 
@@ -156,10 +155,6 @@ protected:
 	float ManaRegenPerSecond = 3.f;
 
 	/** Placeholder visuals (engine basic shapes) until character art exists - see GDD non-goals. */
-	/** Navmesh is generated at runtime only around characters (see Config/DefaultEngine.ini). */
-	UPROPERTY(VisibleAnywhere, Category = "ShadowGods|Navigation")
-	TObjectPtr<UNavigationInvokerComponent> NavigationInvoker;
-
 	UPROPERTY(VisibleAnywhere, Category = "ShadowGods|Visual")
 	TObjectPtr<UStaticMeshComponent> BodyMesh;
 
@@ -199,4 +194,6 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> WeaponMaterial;
 
 	FLinearColor CurrentBodyColor;
+	float LastVisualHealth = -1.f;
+	double HitFlashUntil = 0.0;
 };

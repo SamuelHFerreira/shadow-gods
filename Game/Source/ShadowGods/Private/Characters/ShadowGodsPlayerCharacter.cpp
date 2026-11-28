@@ -28,9 +28,12 @@ AShadowGodsPlayerCharacter::AShadowGodsPlayerCharacter()
 
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
-	CameraBoom->TargetArmLength = 450.f;
-	CameraBoom->SocketOffset = FVector(0.f, 0.f, 120.f);
+	// Over-the-shoulder and a little high, so the character never hides what it is fighting.
+	CameraBoom->TargetArmLength = 560.f;
+	CameraBoom->SocketOffset = FVector(0.f, 75.f, 110.f);
 	CameraBoom->bUsePawnControlRotation = true;
+	CameraBoom->bEnableCameraLag = true;
+	CameraBoom->CameraLagSpeed = 12.f;
 
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
