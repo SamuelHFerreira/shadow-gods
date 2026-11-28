@@ -240,6 +240,7 @@ void UShadowGodsAutoPlayComponent::TickComponent(float DeltaTime, ELevelTick Tic
 			Killer ? *Killer->GetClass()->GetName() : TEXT("?"), PlayerState->CharacterLevel, Potions));
 		PendingReactions.Reset();
 		SeenWindups.Reset();
+		NoticedWindups.Reset();
 		CombatTarget.Reset();
 		if (bBlockHeld)
 		{
@@ -268,6 +269,16 @@ void UShadowGodsAutoPlayComponent::TickComponent(float DeltaTime, ELevelTick Tic
 	{
 		NextPlanTime = Now + 0.5;
 		TickPlanning(Now);
+	}
+
+	// Periodic status line so a stalled run's report says what the player was trying to do.
+	if (Now >= NextHeartbeatTime)
+	{
+		NextHeartbeatTime = Now + 60.0;
+		const FVector Location = Character->GetActorLocation();
+		LogEvent(FString::Printf(TEXT("Status: %s at (%.0f, %.0f, %.0f), travel goal (%.0f, %.0f) %s, path %d/%d, combat %s."),
+			*GoalDescription, Location.X, Location.Y, Location.Z, TravelGoal.X, TravelGoal.Y, bHasTravelGoal ? TEXT("set") : TEXT("none"),
+			PathIndex, PathPoints.Num(), CombatTarget.IsValid() ? *CombatTarget->GetClass()->GetName() : TEXT("none")));
 	}
 
 	if (CombatTarget.IsValid())
@@ -670,6 +681,7 @@ void UShadowGodsAutoPlayComponent::TickPerception(double Now, AShadowGodsPlayerC
 				++TelegraphsMissed;
 				continue;
 			}
+			NoticedWindups.Add(Key);
 
 			// A player who has seen this move before waits for the swing; a first-timer reacts at
 			// once (and, against slow attacks, rolls too early - a classic Souls-like mistake).
@@ -695,6 +707,7 @@ void UShadowGodsAutoPlayComponent::TickPerception(double Now, AShadowGodsPlayerC
 		else if (!bWindingUp && SeenWindups.Contains(Key))
 		{
 			SeenWindups.Remove(Key);
+			NoticedWindups.Remove(Key);
 			if (const double* Started = WindupStartedAt.Find(Key))
 			{
 				const float Observed = static_cast<float>(Now - *Started);
@@ -881,7 +894,7 @@ void UShadowGodsAutoPlayComponent::TickCombat(double Now, float DeltaTime, AShad
 
 	// Never walk into a swing that is still winding up (e.g. right after dodging it early):
 	// wait it out just outside its reach.
-	if (!bRanged && Enemy->IsWindingUpAttack() && Distance < Enemy->TelegraphReach + 250.f && Random.FRand() > Profile.Greed * 0.25f)
+	if (!bRanged && Enemy->IsWindingUpAttack() && NoticedWindups.Contains(Enemy) && Distance < Enemy->TelegraphReach + 250.f && Random.FRand() > Profile.Greed * 0.25f)
 	{
 		if (Distance < Enemy->TelegraphReach + 120.f)
 		{

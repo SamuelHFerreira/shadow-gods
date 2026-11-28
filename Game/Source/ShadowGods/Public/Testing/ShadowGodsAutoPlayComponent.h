@@ -156,6 +156,7 @@ private:
 	EShadowGodsBotGoal Goal = EShadowGodsBotGoal::None;
 	FString GoalDescription;
 	double NextPlanTime = 0.0;
+	double NextHeartbeatTime = 0.0;
 	double StartTime = 0.0;
 
 	// Travel
@@ -181,6 +182,8 @@ private:
 	TWeakObjectPtr<AShadowGodsCharacterBase> CombatTarget;
 	TArray<FPendingReaction> PendingReactions;
 	TSet<TWeakObjectPtr<AShadowGodsCharacterBase>> SeenWindups;
+	/** Wind-ups this player actually noticed (passed the TelegraphReadChance roll). */
+	TSet<TWeakObjectPtr<AShadowGodsCharacterBase>> NoticedWindups;
 	TMap<FName, float> LearnedWindupSeconds;
 	TMap<TWeakObjectPtr<AShadowGodsCharacterBase>, double> WindupStartedAt;
 	double BlockUntil = 0.0;

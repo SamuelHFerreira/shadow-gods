@@ -32,6 +32,26 @@ Sorcerer's spellbook tome are both small, direct nods to two of the source lore'
 signature relics (a divine conduit, and a bound spellbook) scaled down to a starter
 item rather than the artifact-tier versions described below.
 
+## What items do (implemented)
+
+Wearables have an `EquipSlot` and a native `EquipEffect` (`Source/ShadowGods/Public/Abilities/ShadowGodsNativeEffects.h`,
+`UGE_Item_*`). The most valuable usable item per slot is equipped automatically, so buying an
+upgrade equips it. Class base stats exclude the starting kit, so a fresh character's totals match
+its class design and shop items are genuine upgrades where they exist (leather armour for the
+Sorcerer and Rogue).
+
+| ItemID | Slot | While worn |
+|---|---|---|
+| `Item_ShortSword` | Main hand | +2 Attack Power |
+| `Item_Longsword`, `Item_ClericMace`, `Item_ApprenticeStaff`, `Item_RogueDaggers` | Main hand | +3 Attack Power |
+| `Item_KiteShield` | Off hand | +2 Defense, +10 Max Poise |
+| `Item_HolySymbol`, `Item_SpellbookTome` | Accessory | +20 Max Mana |
+| `Item_ClothArmor` | Body | +1 Defense |
+| `Item_LeatherArmor` | Body | +2 Defense |
+| `Item_ChainmailArmor` | Body | +3 Defense |
+| `Item_HealingPotion` | - | Drink (F): heals 50% / 40% / 35% of max health on Easy / Normal / Hard; topped up for free at the shrine and on respawn |
+| `Item_StaminaTonic` | - | Drink (G): refills stamina |
+
 ## Future legendary items and quest rewards (not built this phase)
 
 The source lore describes several artifact-tier relics far beyond a starting shop's
