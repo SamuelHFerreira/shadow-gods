@@ -26,6 +26,7 @@ public class ShadowGods : ModuleRules
 			"Slate",
 			"SlateCore",
 			"Json", // autoplay playtest reports
+			"ProceduralMeshComponent", // the art layer's generated meshes (Art/ShadowGodsMeshBuilder)
 		});
 	}
 }

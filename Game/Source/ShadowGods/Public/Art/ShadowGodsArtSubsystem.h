@@ -1,0 +1,70 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "ShadowGodsArtSubsystem.generated.h"
+
+class UMaterialInterface;
+class USkeletalMesh;
+class UAnimSequenceBase;
+
+/**
+ * Access to the generated art in the ShadowGodsArt content plugin (Game/Docs/art-pipeline.md).
+ * The plugin lives outside the repository and is mounted through UE_ADDITIONAL_PLUGIN_PATHS, so
+ * every lookup is by path and may fail: callers keep the blockout look when IsAvailable() is false.
+ * Art is a visual layer only - collision and gameplay never depend on it - so it is skipped on
+ * dedicated servers, in -nullrhi runs (headless playtests) and with -NoArt.
+ */
+UCLASS()
+class SHADOWGODS_API UShadowGodsArtSubsystem : public UGameInstanceSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	static UShadowGodsArtSubsystem* Get(const UObject* WorldContextObject);
+
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+
+	bool IsAvailable() const { return bAvailable; }
+
+	/** World surface MI_<Name> (UVs in centimetres), e.g. "Stone_Masonry". */
+	UMaterialInterface* GetSurface(FName Name);
+
+	/** The same surface for skeletal meshes' 0..1 UVs (MI_Char_<Name>). */
+	UMaterialInterface* GetCharacterSurface(FName Name);
+
+	/** Emissive accent MI_Glow_<Name> ("Shrine", "CultFire", "Ember", "Candle", "Corona", "Rune"). */
+	UMaterialInterface* GetGlow(FName Name);
+
+	/** The Vale's vertex-blended ground material. */
+	UMaterialInterface* GetTerrain();
+
+	/**
+	 * Mesh-builder surface names: "Glow_<Name>", "Terrain", a world surface name, or any of those
+	 * followed by ":<Tint>" (Crimson, Violet, Umber, Dark, Void, Water, Gold, Moss, Pale, Bone, Ash)
+	 * for a tinted instance. Prefix "Char_" picks the character (0..1 UV) variant.
+	 */
+	UMaterialInterface* ResolveBuilderSurface(FName Surface);
+
+	static FLinearColor NamedTint(const FString& Name);
+
+	USkeletalMesh* GetMannequin(bool bFemale);
+	UClass* GetMannequinAnimClass();
+
+	/** An animation under the mannequin's Anims folder, e.g. "Unarmed/Attack/MM_Attack_01". */
+	UAnimSequenceBase* GetAnimation(const FString& RelativePath);
+
+	static const TCHAR* MountRoot;
+
+private:
+	UObject* LoadCached(const FString& ObjectPath, UClass* Class);
+
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UObject>> Cache;
+
+	UPROPERTY(Transient)
+	TMap<FName, TObjectPtr<UMaterialInterface>> TintedSurfaces;
+
+	TSet<FString> Missing;
+	bool bAvailable = false;
+};
