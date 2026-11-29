@@ -24,7 +24,8 @@
 
 namespace ShadowGodsArtReview
 {
-	const FVector LineupOrigin(-1500.f, -2300.f, 0.f);
+	// On the western road outside the town, clear of everything.
+	const FVector LineupOrigin(0.f, -9900.f, 0.f);
 }
 
 AShadowGodsArtReviewDirector::AShadowGodsArtReviewDirector()
@@ -56,26 +57,47 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 		{ TEXT("death_down"), L + FVector(-480.f, 420.f, 190.f), L + FVector(0.f, 420.f, 40.f), 66.f },
 		// ...and revived (as a player is at the shrine): back on their feet, on their capsules.
 		{ TEXT("death_revived"), L + FVector(-480.f, 420.f, 190.f), L + FVector(0.f, 420.f, 90.f), 66.f },
-		{ TEXT("village"), FVector(-2300.f, -4300.f, 900.f), FVector(0.f, -900.f, 700.f), 70.f },
-		{ TEXT("castle_approach"), FVector(0.f, -3800.f, 180.f), FVector(0.f, -800.f, 1700.f), 75.f },
-		{ TEXT("castle_gate"), FVector(-520.f, -2050.f, 240.f), FVector(0.f, -1000.f, 520.f), 72.f },
-		{ TEXT("castle_north"), FVector(3300.f, 1900.f, 700.f), FVector(0.f, 0.f, 1900.f), 70.f },
-		{ TEXT("castle_aerial"), FVector(-3800.f, -3400.f, 4200.f), FVector(0.f, -100.f, 1400.f), 62.f },
-		{ TEXT("castle_spires"), FVector(-1500.f, -2600.f, 300.f), FVector(0.f, -200.f, 4200.f), 70.f },
-		{ TEXT("village_square"), FVector(1250.f, -2150.f, 330.f), FVector(-400.f, -1400.f, 150.f), 72.f },
-		{ TEXT("house"), FVector(-250.f, -2750.f, 220.f), FVector(680.f, -2330.f, 340.f), 68.f },
-		{ TEXT("street_east"), FVector(0.f, 3500.f, 260.f), FVector(0.f, 1200.f, 600.f), 72.f },
-		{ TEXT("mill"), FVector(900.f, -1500.f, 260.f), MillCenter + FVector(0.f, 0.f, 600.f), 70.f },
-		{ TEXT("shrine"), FVector(-450.f, -1950.f, 200.f), FVector(-940.f, -1680.f, 170.f), 60.f },
-		{ TEXT("sunken_field"), FVector(-1700.f, -1100.f, 380.f), FVector(-3400.f, 300.f, 80.f), 70.f },
-		{ TEXT("thornhollow"), FVector(120.f, 3500.f, 230.f), FVector(-200.f, 6000.f, 320.f), 70.f },
-		{ TEXT("thornhollow_clearing"), FVector(420.f, 6000.f, 260.f), FVector(0.f, 7000.f, 80.f), 70.f },
-		{ TEXT("duskwatch"), FVector(3900.f, -1100.f, 420.f), TowerPlatformCenter + FVector(0.f, 0.f, 700.f), 70.f },
+		// Millhaven from the road the player arrives by, from the air, and straight down (the plan).
+		{ TEXT("village"), FVector(0.f, -11500.f, 250.f), FVector(0.f, -3000.f, 1800.f), 75.f },
+		{ TEXT("town_aerial"), FVector(-9000.f, -14500.f, 9000.f), FVector(0.f, -500.f, 300.f), 60.f },
+		{ TEXT("town_map"), FVector(0.f, 0.f, 30000.f), FVector(1.f, 0.f, 0.f), 30.f },
+		{ TEXT("town_wall_west"), FVector(-1100.f, -10200.f, 260.f), FVector(0.f, -7356.f, 900.f), 72.f },
+		{ TEXT("town_wall_south"), FVector(-10500.f, -3500.f, 500.f), FVector(-7300.f, 0.f, 800.f), 70.f },
+		{ TEXT("town_gate_inside"), FVector(0.f, -5600.f, 220.f), FVector(0.f, -7400.f, 520.f), 72.f },
+		{ TEXT("town_west_street"), FVector(0.f, -6900.f, 260.f), FVector(0.f, -5000.f, 300.f), 72.f },
+		{ TEXT("town_square"), FVector(1900.f, -5000.f, 330.f), FVector(-300.f, -3200.f, 220.f), 74.f },
+		{ TEXT("town_guildhall"), FVector(-700.f, -3500.f, 260.f), FVector(-1480.f, -5660.f, 750.f), 72.f },
+		{ TEXT("town_tavern"), FVector(1470.f, -4250.f, 240.f), FVector(1470.f, -5620.f, 450.f), 72.f },
+		{ TEXT("town_street_north"), FVector(2900.f, -150.f, 220.f), FVector(7200.f, 0.f, 520.f), 72.f },
+		{ TEXT("town_street_east"), FVector(0.f, 2900.f, 250.f), FVector(0.f, 7356.f, 520.f), 72.f },
+		{ TEXT("town_ring"), FVector(3324.f, 3324.f, 220.f), FVector(1608.f, 4417.f, 330.f), 72.f },
+		{ TEXT("town_chapel"), FVector(-1500.f, 3100.f, 1100.f), FVector(-3267.f, 4889.f, 1300.f), 70.f },
+		{ TEXT("town_rooftops"), FVector(0.f, -1450.f, 950.f), FVector(4500.f, -5200.f, 0.f), 70.f },
+		// The citadel on its crag.
+		{ TEXT("castle_approach"), FVector(0.f, -6300.f, 200.f), FVector(0.f, -1000.f, 2200.f), 75.f },
+		{ TEXT("castle_stair"), FVector(-900.f, -3650.f, 180.f), FVector(0.f, -1550.f, 900.f), 72.f },
+		{ TEXT("castle_gate"), FVector(-520.f, -1450.f, 940.f), FVector(0.f, -1000.f, 1220.f), 72.f },
+		{ TEXT("castle_north"), FVector(6200.f, 1500.f, 600.f), FVector(0.f, 0.f, 2400.f), 70.f },
+		{ TEXT("castle_aerial"), FVector(-3800.f, -5400.f, 5200.f), FVector(0.f, -600.f, 1800.f), 62.f },
+		{ TEXT("castle_spires"), FVector(-1500.f, -3800.f, 300.f), FVector(0.f, -200.f, 4800.f), 70.f },
+		// Outside the walls and the encounters.
+		{ TEXT("mill"), FVector(8000.f, -6900.f, 500.f), MillCenter + FVector(0.f, 0.f, 1100.f), 70.f },
+		{ TEXT("farm"), FVector(5600.f, -5200.f, 500.f), FVector(8200.f, -7600.f, 300.f), 70.f },
+		{ TEXT("shrine"), FVector(-900.f, -3850.f, 200.f), FVector(-1570.f, -4420.f, 170.f), 60.f },
+		{ TEXT("sunken_field"), FVector(-9000.f, -2600.f, 500.f), FVector(-12800.f, 300.f, 80.f), 70.f },
+		{ TEXT("thornhollow"), FVector(120.f, 12400.f, 230.f), FVector(-200.f, 15000.f, 320.f), 70.f },
+		{ TEXT("thornhollow_clearing"), FVector(420.f, 19800.f, 260.f), FVector(0.f, 20800.f, 80.f), 70.f },
+		{ TEXT("duskwatch"), FVector(TowerPlatformCenter.X - 2100.f, -1100.f, 420.f), TowerPlatformCenter + FVector(0.f, 0.f, 700.f), 70.f },
 		{ TEXT("duskwatch_top"), TowerPlatformCenter + FVector(-450.f, -520.f, 640.f), TowerPlatformCenter + FVector(0.f, 100.f, 420.f), 70.f },
-		{ TEXT("barrow_entrance"), FVector(-4400.f, 700.f, 320.f), FVector(BarrowNorthX, 0.f, 240.f), 70.f },
+		{ TEXT("barrow_entrance"), FVector(BarrowNorthX + 800.f, 700.f, 320.f), FVector(BarrowNorthX, 0.f, 240.f), 70.f },
 		{ TEXT("barrow_hall"), FVector(BarrowInnerX - 150.f, 950.f, 330.f), SarcophagusCenter + FVector(0.f, 0.f, 80.f), 70.f },
-		{ TEXT("eclipse"), FVector(0.f, -2400.f, 300.f), EclipseCenter, 60.f },
-		{ TEXT("overview"), FVector(-5200.f, -7600.f, 5200.f), FVector(-400.f, 800.f, 0.f), 75.f },
+		// The horizon: the eclipse, Corvane Keep on the northern mountains, the Vale's sides.
+		{ TEXT("eclipse"), FVector(0.f, -3000.f, 300.f), EclipseCenter, 60.f },
+		{ TEXT("horizon_north"), FVector(1200.f, 0.f, 1000.f), FVector(150000.f, 30000.f, 25000.f), 60.f },
+		{ TEXT("horizon_east"), FVector(-3000.f, 9500.f, 400.f), FVector(-20000.f, 80000.f, 6000.f), 70.f },
+		{ TEXT("horizon_west"), FVector(500.f, -12500.f, 300.f), FVector(4000.f, -80000.f, 8000.f), 70.f },
+		{ TEXT("horizon_south"), FVector(-9500.f, 3000.f, 350.f), FVector(-80000.f, -15000.f, 8000.f), 70.f },
+		{ TEXT("overview"), FVector(-15000.f, -23000.f, 15000.f), FVector(-1500.f, 2500.f, 0.f), 75.f },
 	};
 
 	FString Filter;

@@ -62,15 +62,18 @@ public:
 	/** A sword along +Z: blade from -Buried to Length - Buried (pointed at the bottom), guard, grip and pommel. */
 	void AddBlade(FName BladeSurface, FName GripSurface, float Length, float Width, float Buried = 0.f);
 
-	/** A height-field grid in the XY plane with a per-vertex colour (terrain layer weights). */
+	/**
+	 * A height-field grid in the XY plane with a per-vertex colour (terrain layer weights). Cells
+	 * wholly inside Hole are left out (a finer grid covers them).
+	 */
 	void AddGrid(FName Surface, const FVector2D& Min, const FVector2D& Max, int32 CellsX, int32 CellsY,
-		TFunctionRef<float(const FVector2D&)> Height, TFunctionRef<FColor(const FVector2D&)> Color);
+		TFunctionRef<float(const FVector2D&)> Height, TFunctionRef<FColor(const FVector2D&)> Color, const FBox2D* Hole = nullptr);
 
 	bool IsEmpty() const { return Sections.Num() == 0; }
 	int32 NumTriangles() const;
 
-	/** Creates one section per surface on Mesh (no collision), computing tangents from the UVs. */
-	void Commit(UProceduralMeshComponent* Mesh, TFunctionRef<UMaterialInterface*(FName)> MaterialFor) const;
+	/** Creates one section per surface on Mesh, computing tangents from the UVs; bCollision gives the sections collision. */
+	void Commit(UProceduralMeshComponent* Mesh, TFunctionRef<UMaterialInterface*(FName)> MaterialFor, bool bCollision = false) const;
 
 private:
 	struct FSection

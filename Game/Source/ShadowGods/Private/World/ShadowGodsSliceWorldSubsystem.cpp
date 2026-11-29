@@ -1,6 +1,8 @@
 #include "World/ShadowGodsSliceWorldSubsystem.h"
 #include "World/ShadowGodsSliceArt.h"
+#include "World/ShadowGodsSliceTown.h"
 #include "Art/ShadowGodsArtSubsystem.h"
+#include "Art/ShadowGodsMeshBuilder.h"
 #include "AI/Enemies/ShadowGodsEnemy_Undead.h"
 #include "AI/Enemies/ShadowGodsEnemy_Beastkin.h"
 #include "AI/Enemies/ShadowGodsEnemy_CultistCaster.h"
@@ -13,6 +15,8 @@
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/VolumetricCloudComponent.h"
+#include "Engine/CollisionProfile.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/PointLight.h"
@@ -22,13 +26,13 @@
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "Components/SkyAtmosphereComponent.h"
 #include "GameFramework/PlayerStart.h"
 #include "Engine/PlayerStartPIE.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "ProceduralMeshComponent.h"
 #include "World/ShadowGodsNavigationSystem.h"
 #include "NavigationSystem.h"
 #include "AI/NavigationSystemConfig.h"
@@ -48,6 +52,253 @@ const FName UShadowGodsSliceWorldSubsystem::POI_DuskwatchTop(TEXT("POI_Duskwatch
 const FName UShadowGodsSliceWorldSubsystem::POI_AshgraveEntrance(TEXT("POI_AshgraveEntrance"));
 const FName UShadowGodsSliceWorldSubsystem::POI_AshgraveHall(TEXT("POI_AshgraveHall"));
 
+namespace ShadowGodsSliceRoutes
+{
+	using namespace ShadowGodsSliceLayout;
+
+	/** Does the leg Start -> End pass through the box (XY)? (Liang-Barsky clipping.) */
+	bool SegmentHitsBox(const FVector2D& Start, const FVector2D& End, const FVector2D& Min, const FVector2D& Max)
+	{
+		const FVector2D Delta = End - Start;
+		const double P[4] = { -Delta.X, Delta.X, -Delta.Y, Delta.Y };
+		const double Q[4] = { Start.X - Min.X, Max.X - Start.X, Start.Y - Min.Y, Max.Y - Start.Y };
+		double Enter = 0.0;
+		double Leave = 1.0;
+		for (int32 Edge = 0; Edge < 4; ++Edge)
+		{
+			if (FMath::IsNearlyZero(P[Edge]))
+			{
+				if (Q[Edge] < 0.0)
+				{
+					return false; // parallel to this edge and outside it
+				}
+				continue;
+			}
+			const double T = Q[Edge] / P[Edge];
+			if (P[Edge] < 0.0)
+			{
+				Enter = FMath::Max(Enter, T);
+			}
+			else
+			{
+				Leave = FMath::Min(Leave, T);
+			}
+			if (Enter > Leave)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Walks a ring of waypoints (in angular order) the shorter way, from the point nearest From's
+	 * bearing to the one nearest To's - skipping the first if From is already past it, so an agent
+	 * that replans on the way keeps going forward.
+	 */
+	void WalkRing(const FVector2D* Ring, int32 Count, const FVector& From, const FVector& To, TArray<FVector>& OutRoute)
+	{
+		auto Nearest = [Ring, Count](const FVector& Location)
+		{
+			const float Bearing = FMath::Atan2(Location.Y, Location.X);
+			int32 Best = 0;
+			float BestDifference = TNumericLimits<float>::Max();
+			for (int32 Index = 0; Index < Count; ++Index)
+			{
+				const float Difference = FMath::Abs(FMath::FindDeltaAngleRadians(Bearing, static_cast<float>(FMath::Atan2(Ring[Index].Y, Ring[Index].X))));
+				if (Difference < BestDifference)
+				{
+					BestDifference = Difference;
+					Best = Index;
+				}
+			}
+			return Best;
+		};
+		int32 First = Nearest(From);
+		int32 Steps = (Nearest(To) - First + Count) % Count;
+		if (Steps > Count / 2)
+		{
+			Steps -= Count;
+		}
+		const int32 Direction = Steps >= 0 ? 1 : -1;
+		const float Past = FMath::FindDeltaAngleRadians(static_cast<float>(FMath::Atan2(Ring[First].Y, Ring[First].X)), static_cast<float>(FMath::Atan2(From.Y, From.X)));
+		if (Steps != 0 && Past * Direction > 0.f)
+		{
+			First = ((First + Direction) % Count + Count) % Count;
+			Steps -= Direction;
+		}
+		for (int32 Step = 0; Step <= FMath::Abs(Steps); ++Step)
+		{
+			OutRoute.Add(FVector(Ring[((First + Step * Direction) % Count + Count) % Count], 100.f));
+		}
+	}
+
+	/** Does the leg cut through the citadel's crag or its stair? */
+	bool HitsCrag(const FVector& From, const FVector& To)
+	{
+		const float Margin = 110.f;
+		const FVector2D A(From), B(To);
+		return SegmentHitsBox(A, B, FVector2D(-CastleRockHalfSize - Margin), FVector2D(CastleRockHalfSize + Margin))
+			|| SegmentHitsBox(A, B, FVector2D(-StairHalfWidth - 60.f - Margin, StairFootY - Margin), FVector2D(StairHalfWidth + 60.f + Margin, -CastleRockHalfSize));
+	}
+
+	/** Legs that would cut through the citadel's crag or its stair go round on the street about it. */
+	void AppendRouteAroundCastle(const FVector& From, const FVector& To, TArray<FVector>& OutRoute)
+	{
+		if (!HitsCrag(From, To))
+		{
+			return;
+		}
+		// On the axes and past the corners; on the west, either side of the stair's foot.
+		const float R = CastleRingRadius;
+		const FVector2D Ring[] = {
+			FVector2D(R, 0.f), FVector2D(R, R), FVector2D(0.f, R), FVector2D(-R, R), FVector2D(-R, 0.f), FVector2D(-R, -R),
+			FVector2D(-700.f, StairFootY - 180.f), FVector2D(700.f, StairFootY - 180.f), FVector2D(R, -R),
+		};
+		WalkRing(Ring, UE_ARRAY_COUNT(Ring), From, To, OutRoute);
+	}
+
+	bool IsInTown(const FVector& Location)
+	{
+		return FVector2D(Location).Size() < CityWallApothem;
+	}
+
+	/** From a point in the town to the square or the street round the crag, along its main street. */
+	void WayToCore(const FVector& Location, TArray<FVector>& OutWay)
+	{
+		const FVector2D Point(Location);
+		if (ShadowGodsSliceTown::IsInTownCore(Point, 100.f))
+		{
+			return;
+		}
+		if (FMath::Abs(Point.X) >= FMath::Abs(Point.Y))
+		{
+			OutWay.Add(FVector(Point.X, 0.f, 100.f));
+			OutWay.Add(FVector(FMath::Sign(Point.X) * CastleRingRadius, 0.f, 100.f));
+		}
+		else if (Point.Y > 0.f)
+		{
+			OutWay.Add(FVector(0.f, Point.Y, 100.f));
+			OutWay.Add(FVector(0.f, CastleRingRadius, 100.f));
+		}
+		else
+		{
+			OutWay.Add(FVector(0.f, Point.Y, 100.f));
+			OutWay.Add(FVector(0.f, GateSquareY.X + 400.f, 100.f));
+		}
+	}
+
+	/** Which main street a point off the town's core lies on: 0 north, 1 east, 2 south, 3 west. */
+	int32 MainStreetOf(const FVector& Location)
+	{
+		if (FMath::Abs(Location.X) >= FMath::Abs(Location.Y))
+		{
+			return Location.X >= 0.f ? 0 : 2;
+		}
+		return Location.Y >= 0.f ? 1 : 3;
+	}
+
+	/** Inside the wall: out along a main street to the middle of town, round the crag, and in along the other. */
+	void AppendTownRoute(const FVector& From, const FVector& To, TArray<FVector>& OutRoute)
+	{
+		// Along one main street: straight there.
+		if (!ShadowGodsSliceTown::IsInTownCore(FVector2D(From), 100.f) && !ShadowGodsSliceTown::IsInTownCore(FVector2D(To), 100.f) && MainStreetOf(From) == MainStreetOf(To))
+		{
+			return;
+		}
+		TArray<FVector> Out, In;
+		WayToCore(From, Out);
+		WayToCore(To, In);
+		FVector Previous = From;
+		for (const FVector& Point : Out)
+		{
+			if (FVector::Dist2D(Point, Previous) > 50.f)
+			{
+				OutRoute.Add(Point);
+				Previous = Point;
+			}
+		}
+		AppendRouteAroundCastle(Previous, In.Num() > 0 ? In.Last() : To, OutRoute);
+		for (int32 Index = In.Num() - 1; Index >= 0; --Index)
+		{
+			if (FVector::Dist2D(In[Index], To) > 50.f)
+			{
+				OutRoute.Add(In[Index]);
+			}
+		}
+	}
+
+	/** Outside the wall, a leg that would cross the town goes round it instead. */
+	void AppendRouteAroundTown(const FVector& From, const FVector& To, TArray<FVector>& OutRoute)
+	{
+		const float Clear = CityWallRadius + CityGateTowerRadius + 250.f;
+		if (DistanceToSegment(FVector2D::ZeroVector, FVector2D(From), FVector2D(To)) > Clear)
+		{
+			return;
+		}
+		const float Radius = CityWallRadius + 1150.f;
+		FVector2D Ring[8];
+		for (int32 Index = 0; Index < 8; ++Index)
+		{
+			const float Angle = Index * PI * 0.25f;
+			Ring[Index] = FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * Radius;
+		}
+		WalkRing(Ring, 8, From, To, OutRoute);
+	}
+
+	/** Waypoints between From and To (exclusive): through a gate when the leg enters or leaves the town. */
+	void AppendLeg(const FVector& From, const FVector& To, TArray<FVector>& OutRoute)
+	{
+		const bool bFromIn = IsInTown(From);
+		const bool bToIn = IsInTown(To);
+		if (bFromIn && bToIn)
+		{
+			AppendTownRoute(From, To, OutRoute);
+			return;
+		}
+		if (!bFromIn && !bToIn)
+		{
+			AppendRouteAroundTown(From, To, OutRoute);
+			return;
+		}
+		const FVector2D Gates[] = { FVector2D(1.f, 0.f), FVector2D(0.f, 1.f), FVector2D(-1.f, 0.f), FVector2D(0.f, -1.f) };
+		const FVector& InPoint = bFromIn ? From : To;
+		const FVector& OutPoint = bFromIn ? To : From;
+		FVector2D Best = Gates[0];
+		double BestTrip = TNumericLimits<double>::Max();
+		for (const FVector2D& Gate : Gates)
+		{
+			const double Trip = FVector2D::Distance(FVector2D(InPoint), Gate * CityWallApothem) + FVector2D::Distance(Gate * CityWallApothem, FVector2D(OutPoint));
+			if (Trip < BestTrip)
+			{
+				BestTrip = Trip;
+				Best = Gate;
+			}
+		}
+		const FVector Inner(Best * (CityWallApothem - 900.f), 100.f);
+		const FVector Outer(Best * (CityWallApothem + 1000.f), 100.f);
+		// An agent already between the two gate points heads on, not back to the first.
+		const float GateLength = FVector::Dist2D(Inner, Outer);
+		if (bFromIn)
+		{
+			if (FVector::Dist2D(From, Outer) >= GateLength)
+			{
+				AppendTownRoute(From, Inner, OutRoute);
+				OutRoute.Add(Inner);
+			}
+			OutRoute.Add(Outer);
+		}
+		else
+		{
+			if (FVector::Dist2D(From, Inner) >= GateLength)
+			{
+				OutRoute.Add(Outer);
+			}
+			OutRoute.Add(Inner);
+			AppendTownRoute(Inner, To, OutRoute);
+		}
+	}
+}
 
 bool UShadowGodsSliceWorldSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
@@ -60,19 +311,19 @@ void UShadowGodsSliceWorldSubsystem::Initialize(FSubsystemCollectionBase& Collec
 	Super::Initialize(Collection);
 
 	using namespace ShadowGodsSliceLayout;
-	PointsOfInterest.Add(POI_PlayerStart, FVector(0.f, -3600.f, 100.f));
-	// Millhaven's square lies before the citadel's gate, on the western road.
-	PointsOfInterest.Add(POI_Millhaven, FVector(0.f, -1600.f, 100.f));
-	PointsOfInterest.Add(POI_MillhavenShrine, FVector(-820.f, -1560.f, 100.f));
-	PointsOfInterest.Add(POI_Herald, FVector(-300.f, -1480.f, 100.f));
-	PointsOfInterest.Add(POI_Trader, StallCenter + FVector(0.f, -150.f, 100.f));
-	PointsOfInterest.Add(POI_SunkenField, FVector(-3200.f, 0.f, 100.f));
-	PointsOfInterest.Add(POI_Thornhollow, FVector(0.f, 5000.f, 100.f));
-	PointsOfInterest.Add(POI_ThornhollowClearing, FVector(0.f, 6900.f, 100.f));
+	PointsOfInterest.Add(POI_PlayerStart, FVector(0.f, -11500.f, 100.f));
+	// Millhaven's square lies before the citadel's stair, at the end of the western main street.
+	PointsOfInterest.Add(POI_Millhaven, FVector(0.f, -3900.f, 100.f));
+	PointsOfInterest.Add(POI_MillhavenShrine, FVector(-1450.f, -4300.f, 100.f));
+	PointsOfInterest.Add(POI_Herald, FVector(-760.f, -3350.f, 100.f));
+	PointsOfInterest.Add(POI_Trader, StallCenter + FVector(0.f, -200.f, 100.f));
+	PointsOfInterest.Add(POI_SunkenField, FVector(SunkenFieldCenter, 100.f));
+	PointsOfInterest.Add(POI_Thornhollow, FVector(0.f, 14000.f, 100.f));
+	PointsOfInterest.Add(POI_ThornhollowClearing, FVector(RoadEastEnd, 100.f));
 	PointsOfInterest.Add(POI_Duskwatch, FVector(RampStartX - 300.f, 0.f, 100.f));
 	PointsOfInterest.Add(POI_DuskwatchTop, TowerPlatformCenter + FVector(0.f, 0.f, TowerPlatformHeight + 100.f));
 	PointsOfInterest.Add(POI_AshgraveEntrance, FVector(BarrowNorthX + 400.f, 0.f, 100.f));
-	PointsOfInterest.Add(POI_AshgraveHall, FVector(-7200.f, 0.f, 100.f));
+	PointsOfInterest.Add(POI_AshgraveHall, FVector(BarrowNorthX - 2000.f, 0.f, 100.f));
 
 	ActorsInitializedHandle = FWorldDelegates::OnWorldInitializedActors.AddUObject(this, &UShadowGodsSliceWorldSubsystem::HandleActorsInitialized);
 
@@ -220,78 +471,67 @@ void UShadowGodsSliceWorldSubsystem::GetRouteToLocation(const FVector& From, con
 
 	OutRoute.Add(GoalLocation);
 
-	// The citadel stands where the roads cross: legs that would cut through it go round on the
-	// ring of streets instead.
+	// Millhaven is walled: legs into or out of town go through the gate on the nearest road, legs
+	// through the streets follow the main streets and go round the citadel's crag.
 	TArray<FVector> Direct = MoveTemp(OutRoute);
 	OutRoute.Reset();
 	FVector Previous = From;
 	for (const FVector& Point : Direct)
 	{
-		AppendRouteAroundCastle(Previous, Point, OutRoute);
+		ShadowGodsSliceRoutes::AppendLeg(Previous, Point, OutRoute);
 		OutRoute.Add(Point);
 		Previous = Point;
 	}
-}
 
-void UShadowGodsSliceWorldSubsystem::AppendRouteAroundCastle(const FVector& From, const FVector& To, TArray<FVector>& OutRoute)
-{
-	using namespace ShadowGodsSliceLayout;
-
-	// Liang-Barsky: does the leg pass through the walls' square (with the corner towers and a margin)?
-	const double Half = CastleHalfSize + CastleTowerRadius + 110.f;
-	const FVector2D Start(From.X, From.Y);
-	const FVector2D Delta = FVector2D(To.X, To.Y) - Start;
-	const double P[4] = { -Delta.X, Delta.X, -Delta.Y, Delta.Y };
-	const double Q[4] = { Start.X + Half, Half - Start.X, Start.Y + Half, Half - Start.Y };
-	double Enter = 0.0;
-	double Leave = 1.0;
-	for (int32 Edge = 0; Edge < 4; ++Edge)
+	// Legs across the square that would clip a stall, a cart, the fountain or the shrine go by its
+	// open middle instead. Only those legs: the route stays the same, or shortens, when an agent
+	// replans from wherever it has got to (a detour on every replan sent it back and forth).
+	const FVector SquareMiddle(0.f, -3900.f, 100.f);
+	auto Blocked = [this](const FVector& A, const FVector& B)
 	{
-		if (FMath::IsNearlyZero(P[Edge]))
+		const FVector2D Start(A), End(B);
+		for (const FShadowGodsSliceArtLayout::FPlacement& Stall : ArtLayout.Stalls)
 		{
-			if (Q[Edge] < 0.0)
+			const FVector2D Half(StallSize.X * 0.5f + 45.f, StallSize.Y * 0.5f + 45.f);
+			const FVector2D Center(Stall.Location);
+			if (ShadowGodsSliceRoutes::SegmentHitsBox(Start, End, Center - Half, Center + Half))
 			{
-				return; // parallel to this edge and outside it
+				return true;
 			}
-			continue;
 		}
-		const double T = Q[Edge] / P[Edge];
-		if (P[Edge] < 0.0)
+		for (const FShadowGodsSliceArtLayout::FPlacement& Prop : ArtLayout.FarmProps)
 		{
-			Enter = FMath::Max(Enter, T);
+			if (Prop.Size == 1.f && DistanceToSegment(FVector2D(Prop.Location), Start, End) < 240.f)
+			{
+				return true; // a cart
+			}
 		}
-		else
+		const FVector Shrine = PointsOfInterest.FindRef(POI_MillhavenShrine) + ShrinePillarOffset;
+		return DistanceToSegment(FVector2D(FountainCenter), Start, End) < FountainRadius + 80.f
+			|| DistanceToSegment(FVector2D(Shrine), Start, End) < 110.f;
+	};
+	TArray<FVector> Legs = MoveTemp(OutRoute);
+	OutRoute.Reset();
+	Previous = From;
+	for (const FVector& Point : Legs)
+	{
+		const bool bCore = ShadowGodsSliceTown::IsInTownCore(FVector2D(Previous), 100.f) && ShadowGodsSliceTown::IsInTownCore(FVector2D(Point), 100.f);
+		if (bCore && FVector::Dist2D(Previous, SquareMiddle) > 50.f && FVector::Dist2D(Point, SquareMiddle) > 50.f && Blocked(Previous, Point))
 		{
-			Leave = FMath::Min(Leave, T);
+			ShadowGodsSliceRoutes::AppendRouteAroundCastle(Previous, SquareMiddle, OutRoute);
+			OutRoute.Add(SquareMiddle);
+			ShadowGodsSliceRoutes::AppendRouteAroundCastle(SquareMiddle, Point, OutRoute);
 		}
-		if (Enter > Leave)
-		{
-			return;
-		}
+		OutRoute.Add(Point);
+		Previous = Point;
 	}
 
-	// Round the shorter way, through the ring's eight points (on the roads and past the corner towers).
-	auto Octant = [](const FVector& Location)
+	// An agent replanning on the way may already be past the first waypoints (a street's end, a
+	// gate): drop those it has passed when the way on is clear, so it never turns back for them.
+	while (OutRoute.Num() > 1 && FVector::Dist2D(From, OutRoute[1]) < FVector::Dist2D(OutRoute[0], OutRoute[1])
+		&& !ShadowGodsSliceRoutes::HitsCrag(From, OutRoute[1]) && !Blocked(From, OutRoute[1]))
 	{
-		const int32 Index = FMath::RoundToInt(FMath::Atan2(Location.Y, Location.X) / (PI * 0.25f));
-		return ((Index % 8) + 8) % 8;
-	};
-	auto RingPoint = [](int32 Index)
-	{
-		const float Angle = Index * PI * 0.25f;
-		const float Radius = (Index % 2 == 0) ? CastleRingRadius : (CastleRingRadius - 100.f) * UE_SQRT_2;
-		return FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, 100.f);
-	};
-	const int32 First = Octant(From);
-	int32 Steps = (Octant(To) - First + 8) % 8;
-	if (Steps > 4)
-	{
-		Steps -= 8;
-	}
-	const int32 Direction = Steps >= 0 ? 1 : -1;
-	for (int32 Step = 0; Step <= FMath::Abs(Steps); ++Step)
-	{
-		OutRoute.Add(RingPoint(((First + Step * Direction) % 8 + 8) % 8));
+		OutRoute.RemoveAt(0);
 	}
 }
 
@@ -323,13 +563,20 @@ void UShadowGodsSliceWorldSubsystem::EnsureBuilt()
 
 	UE_LOG(LogShadowGods, Log, TEXT("Building the Emberfall Vale vertical slice at runtime (map '%s' has no PlayerStart)."), *World->GetMapName());
 
+	// Purely cosmetic blocks (roofs, canopies, the keep) are only worth spawning when nothing
+	// dresses the blockout: not on a dedicated server, nor when the art layer replaces the look.
+	const UShadowGodsArtSubsystem* Art = UShadowGodsArtSubsystem::Get(this);
+	bBlockoutLook = World->GetNetMode() != NM_DedicatedServer && !(Art && Art->IsAvailable());
+
+	const double StartSeconds = FPlatformTime::Seconds();
 	BuildGeometry();
+	UE_LOG(LogShadowGods, Log, TEXT("Slice builder: blockout built (%d blocks) in %.2f s."), BlockoutActors.Num(), FPlatformTime::Seconds() - StartSeconds);
 
 	// The navmesh covers the walled playable area (see UShadowGodsNavigationSystem).
 	if (UShadowGodsNavigationSystem* Navigation = Cast<UShadowGodsNavigationSystem>(FNavigationSystem::GetCurrent<UNavigationSystemV1>(World)))
 	{
 		const float Extent = ShadowGodsSliceLayout::GroundHalfExtent;
-		Navigation->RegisterRuntimeBounds(FBox(FVector(-Extent, -Extent, -200.f), FVector(Extent, Extent, 1500.f)));
+		Navigation->RegisterRuntimeBounds(FBox(FVector(-Extent, -Extent, -200.f), FVector(Extent, Extent, 4500.f)));
 	}
 	else if (World->GetNetMode() != NM_Client)
 	{
@@ -366,11 +613,11 @@ void UShadowGodsSliceWorldSubsystem::BuildArt()
 	const int32 Triangles = Builder.Build();
 
 	// The blockout stays for collision and navigation; only its look is replaced.
-	for (const TWeakObjectPtr<AStaticMeshActor>& Block : BlockoutActors)
+	for (const TWeakObjectPtr<AActor>& Block : BlockoutActors)
 	{
-		if (AStaticMeshActor* Actor = Block.Get())
+		if (AActor* Actor = Block.Get())
 		{
-			Actor->GetStaticMeshComponent()->SetVisibility(false);
+			Actor->ForEachComponent<UPrimitiveComponent>(false, [](UPrimitiveComponent* Component) { Component->SetVisibility(false); });
 		}
 	}
 	UE_LOG(LogShadowGods, Display, TEXT("Art: dressed the slice (%d triangles) in %.2f s."), Triangles, FPlatformTime::Seconds() - StartSeconds);
@@ -426,6 +673,11 @@ AStaticMeshActor* UShadowGodsSliceWorldSubsystem::SpawnBlock(UStaticMesh* Mesh, 
 	return Actor;
 }
 
+AStaticMeshActor* UShadowGodsSliceWorldSubsystem::SpawnCosmetic(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color)
+{
+	return bBlockoutLook ? SpawnBlock(Mesh, Location, Rotation, Scale, Color, false) : nullptr;
+}
+
 AStaticMeshActor* UShadowGodsSliceWorldSubsystem::SpawnBox(const FVector& Center, const FVector& Size, const FLinearColor& Color, float Yaw)
 {
 	// The engine cube is 100 cm with its pivot at the centre.
@@ -445,98 +697,114 @@ void UShadowGodsSliceWorldSubsystem::SpawnWallSegment(const FVector& From, const
 	SpawnBox(Center, FVector(Length, Thickness, Height), Color, Delta.Rotation().Yaw);
 }
 
+void UShadowGodsSliceWorldSubsystem::SpawnRamp(const FVector2D& Foot, const FVector2D& Head, float HalfWidth, float Rise, float Lift, const FLinearColor& Color)
+{
+	// A solid wedge, not a thin slab: with a slab, characters could walk underneath its upper end
+	// and get wedged (found by autoplay). The box is thick enough that its underside sits below the
+	// ground everywhere; only its top face is exposed. Lift raises the top face (balustrades).
+	const FVector2D Delta = Head - Foot;
+	const float Run = static_cast<float>(Delta.Size());
+	const FVector2D Along = Delta / FMath::Max(Run, 1.f);
+	const float Length = FMath::Sqrt(Run * Run + Rise * Rise);
+	const float Pitch = FMath::Atan2(Rise, Run);
+	const float Thickness = 600.f;
+	const FVector SurfaceCenter(FVector2D((Foot + Head) * 0.5f), Rise * 0.5f);
+	const FVector SurfaceNormal(-FMath::Sin(Pitch) * Along.X, -FMath::Sin(Pitch) * Along.Y, FMath::Cos(Pitch));
+	SpawnBlock(CubeMesh, SurfaceCenter + SurfaceNormal * (Lift - Thickness * 0.5f), FRotator(FMath::RadiansToDegrees(Pitch), FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X)), 0.f),
+		FVector(Length / 100.f + 0.4f, HalfWidth * 2.f / 100.f, Thickness / 100.f), Color);
+}
+
+void UShadowGodsSliceWorldSubsystem::BuildTerrainCollision()
+{
+	using namespace ShadowGodsSliceLayout;
+
+	// The hills: collision (and, with the blockout look, a visible ground) in chunks, so each
+	// navmesh tile only gathers the few triangles near it. Level chunks are left to the ground slab.
+	const float Chunk = 6000.f;
+	const float Cell = 300.f;
+	const int32 Cells = FMath::RoundToInt(Chunk / Cell);
+	UMaterialInterface* Ground = GetColorMaterial(GroundColor);
+	int32 Chunks = 0;
+	for (float X0 = -GroundHalfExtent; X0 < GroundHalfExtent - 1.f; X0 += Chunk)
+	{
+		for (float Y0 = -GroundHalfExtent; Y0 < GroundHalfExtent - 1.f; Y0 += Chunk)
+		{
+			float Highest = 0.f;
+			for (int32 IX = 0; IX <= Cells; ++IX)
+			{
+				for (int32 IY = 0; IY <= Cells; ++IY)
+				{
+					Highest = FMath::Max(Highest, GetGroundHeight(FVector2D(X0 + IX * Cell, Y0 + IY * Cell)));
+				}
+			}
+			if (Highest < 1.f)
+			{
+				continue;
+			}
+
+			FShadowGodsMeshBuilder Builder;
+			Builder.AddGrid(TEXT("Ground"), FVector2D(X0, Y0), FVector2D(X0 + Chunk, Y0 + Chunk), Cells, Cells,
+				[](const FVector2D& Point) { return GetGroundHeight(Point); }, [](const FVector2D&) { return FColor::White; });
+
+			FActorSpawnParameters Params;
+			Params.ObjectFlags |= RF_Transient;
+			AActor* Actor = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params);
+			if (!Actor)
+			{
+				continue;
+			}
+			UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(Actor, TEXT("Hills"));
+			// Static, like every other floor (see SpawnBlock).
+			Mesh->SetMobility(EComponentMobility::Static);
+			Mesh->bUseComplexAsSimpleCollision = true;
+			Mesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+			Mesh->SetCastShadow(false);
+			Mesh->SetVisibility(bBlockoutLook);
+			Actor->SetRootComponent(Mesh);
+			Builder.Commit(Mesh, [Ground](FName) { return Ground; }, true);
+			Mesh->RegisterComponent();
+			BlockoutActors.Add(Actor);
+			++Chunks;
+		}
+	}
+	UE_LOG(LogShadowGods, Log, TEXT("Slice builder: %d hill chunks with collision."), Chunks);
+}
+
 void UShadowGodsSliceWorldSubsystem::BuildGeometry()
 {
 	using namespace ShadowGodsSliceLayout;
 
-	// --- Ground and the edge of the world ---------------------------------------------------
+	// --- Ground, hills and the edge of the world -----------------------------------------------
 	SpawnBox(FVector(0.f, 0.f, -50.f), FVector(GroundHalfExtent * 2.f, GroundHalfExtent * 2.f, 100.f), GroundColor);
+	BuildTerrainCollision();
 	const float E = GroundHalfExtent;
-	SpawnWallSegment(FVector(-E, -E, 0.f), FVector(E, -E, 0.f), BoundaryWallHeight, BoundaryWallThickness, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Boundary));
-	SpawnWallSegment(FVector(E, -E, 0.f), FVector(E, E, 0.f), BoundaryWallHeight, BoundaryWallThickness, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Boundary));
-	SpawnWallSegment(FVector(E, E, 0.f), FVector(-E, E, 0.f), BoundaryWallHeight, BoundaryWallThickness, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Boundary));
-	SpawnWallSegment(FVector(-E, E, 0.f), FVector(-E, -E, 0.f), BoundaryWallHeight, BoundaryWallThickness, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Boundary));
+	const uint8 Boundary = static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Boundary);
+	SpawnWallSegment(FVector(-E, -E, 0.f), FVector(E, -E, 0.f), BoundaryWallHeight, BoundaryWallThickness, DarkStoneColor, Boundary);
+	SpawnWallSegment(FVector(E, -E, 0.f), FVector(E, E, 0.f), BoundaryWallHeight, BoundaryWallThickness, DarkStoneColor, Boundary);
+	SpawnWallSegment(FVector(E, E, 0.f), FVector(-E, E, 0.f), BoundaryWallHeight, BoundaryWallThickness, DarkStoneColor, Boundary);
+	SpawnWallSegment(FVector(-E, E, 0.f), FVector(-E, -E, 0.f), BoundaryWallHeight, BoundaryWallThickness, DarkStoneColor, Boundary);
 
-	// Dirt roads (visual only) from the square to every point of interest.
-	SpawnBlock(CubeMesh, FVector(0.f, 1700.f, 1.f), FRotator::ZeroRotator, FVector(4.f, 68.f, 0.02f), PathColor, false);
-	SpawnBlock(CubeMesh, FVector(2350.f, 0.f, 1.f), FRotator::ZeroRotator, FVector(47.f, 4.f, 0.02f), PathColor, false);
-	SpawnBlock(CubeMesh, FVector(-2600.f, 0.f, 1.f), FRotator::ZeroRotator, FVector(52.f, 4.f, 0.02f), PathColor, false);
+	// Dirt roads (visual only) out of the town's gates.
+	SpawnCosmetic(CubeMesh, FVector(0.f, (RoadWestEnd.Y - CityWallApothem) * 0.5f, 1.f), FRotator::ZeroRotator, FVector(RoadHalfWidth / 50.f, (-CityWallApothem - RoadWestEnd.Y) / 100.f, 0.02f), PathColor);
+	SpawnCosmetic(CubeMesh, FVector(0.f, (RoadEastEnd.Y + CityWallApothem) * 0.5f, 1.f), FRotator::ZeroRotator, FVector(RoadHalfWidth / 50.f, (RoadEastEnd.Y - CityWallApothem) / 100.f, 0.02f), PathColor);
+	SpawnCosmetic(CubeMesh, FVector((RoadNorthEnd.X + CityWallApothem) * 0.5f, 0.f, 1.f), FRotator::ZeroRotator, FVector((RoadNorthEnd.X - CityWallApothem) / 100.f, RoadHalfWidth / 50.f, 0.02f), PathColor);
+	SpawnCosmetic(CubeMesh, FVector((RoadSouthEnd.X - CityWallApothem) * 0.5f, 0.f, 1.f), FRotator::ZeroRotator, FVector((-CityWallApothem - RoadSouthEnd.X) / 100.f, RoadHalfWidth / 50.f, 0.02f), PathColor);
 
-	// --- Millhaven's citadel: curtain wall and towers (solid), the keep above them -----------
-	{
-		const float Outer = CastleHalfSize + CastleBatter;
-		SpawnBox(FVector(0.f, 0.f, CastleWallHeight * 0.5f), FVector(Outer * 2.f, Outer * 2.f, CastleWallHeight), DarkStoneColor);
-		const float CornerRadius = CastleTowerRadius + CastleBatter;
-		for (int32 SX = -1; SX <= 1; SX += 2)
-		{
-			for (int32 SY = -1; SY <= 1; SY += 2)
-			{
-				SpawnBlock(CylinderMesh, FVector(SX * CastleHalfSize, SY * CastleHalfSize, CastleTowerHeight * 0.5f), FRotator::ZeroRotator,
-					FVector(CornerRadius / 50.f, CornerRadius / 50.f, CastleTowerHeight / 100.f), DarkStoneColor);
-			}
-			SpawnBlock(CylinderMesh, FVector(SX * GateTowerOffset, -CastleHalfSize, GateTowerHeight * 0.5f), FRotator::ZeroRotator,
-				FVector((GateTowerRadius + 25.f) / 50.f, (GateTowerRadius + 25.f) / 50.f, GateTowerHeight / 100.f), DarkStoneColor);
-		}
-		// The keep and its spire, out of reach above the walls (no collision).
-		SpawnBlock(CubeMesh, FVector(0.f, 0.f, 1300.f), FRotator::ZeroRotator, FVector(8.f, 13.f, 26.f), DarkStoneColor, false);
-		SpawnBlock(ConeMesh, FVector(0.f, 100.f, 2600.f + 1500.f), FRotator::ZeroRotator, FVector(5.f, 5.f, 30.f), RoofColor, false);
-	}
-
-	// --- Millhaven: streets of houses round the citadel, a mill, the arch on the western road --
-	// (centre, yaw, storeys). Each street's first houses, facing the square and the ring, have two.
-	struct FHouse { FVector Center; float Yaw; int32 Storeys; };
-	const FHouse Houses[] = {
-		// The western street, from the arch to the square.
-		{ FVector(680.f, -2330.f, 0.f), 90.f, 2 },
-		{ FVector(-680.f, -2330.f, 0.f), 90.f, 2 },
-		{ FVector(680.f, -2930.f, 0.f), 92.f, 1 },
-		{ FVector(-680.f, -2930.f, 0.f), 87.f, 1 },
-		// The eastern street, towards Thornhollow.
-		{ FVector(680.f, 2330.f, 0.f), 90.f, 2 },
-		{ FVector(-680.f, 2330.f, 0.f), 90.f, 2 },
-		{ FVector(700.f, 2930.f, 0.f), 94.f, 1 },
-		{ FVector(-690.f, 2930.f, 0.f), 88.f, 1 },
-		// The northern street, towards Duskwatch.
-		{ FVector(2330.f, 680.f, 0.f), 0.f, 2 },
-		{ FVector(2330.f, -680.f, 0.f), 0.f, 2 },
-		{ FVector(2930.f, 690.f, 0.f), 3.f, 1 },
-		{ FVector(2930.f, -680.f, 0.f), -2.f, 1 },
-		// Corners: by the north-east ring, beyond the mill, and above the Sunken Field.
-		{ FVector(2050.f, 2050.f, 0.f), 45.f, 1 },
-		{ FVector(2400.f, -1750.f, 0.f), 0.f, 1 },
-		{ FVector(-1500.f, 2150.f, 0.f), 90.f, 1 },
-	};
-	for (const FHouse& House : Houses)
-	{
-		const float WallHeight = HouseWallHeight + (House.Storeys - 1) * HouseUpperStory;
-		SpawnBox(House.Center + FVector(0.f, 0.f, WallHeight * 0.5f), FVector(HouseLength, HouseWidth, WallHeight), WallColor, House.Yaw);
-		ArtLayout.Houses.Add({ House.Center, FRotator(0.f, House.Yaw, 0.f), WallHeight });
-		SpawnBlock(ConeMesh, House.Center + FVector(0.f, 0.f, WallHeight + 110.f), FRotator(0.f, House.Yaw + 45.f, 0.f), FVector(5.f, 5.f, 2.2f), RoofColor, false);
-	}
-	SpawnBlock(CylinderMesh, FVector(MillCenter.X, MillCenter.Y, 450.f), FRotator::ZeroRotator, FVector(4.f, 4.f, 9.f), WallColor);
-	SpawnBox(FVector(MillCenter.X, MillCenter.Y, 800.f), FVector(60.f, 900.f, 60.f), TrunkColor, 30.f);
-
-	// The arch over the western road: two solid piers, the span overhead.
-	for (int32 Side = -1; Side <= 1; Side += 2)
-	{
-		SpawnBox(FVector(Side * TownArchHalfSpan, TownArchY, 330.f), FVector(110.f, 110.f, 660.f), StoneColor);
-	}
-	SpawnBlock(CubeMesh, FVector(0.f, TownArchY, 640.f), FRotator::ZeroRotator, FVector(TownArchHalfSpan * 2.f / 100.f, 1.f, 0.8f), StoneColor, false);
-
-	// Market stall for the trader in the square, a well on the northern ring.
-	SpawnBox(StallCenter + FVector(0.f, 0.f, 50.f), FVector(StallSize.X, StallSize.Y, StallSize.Z), TrunkColor);
-	SpawnBlock(CylinderMesh, WellCenter + FVector(0.f, 0.f, 50.f), FRotator::ZeroRotator, FVector(1.6f, 1.6f, 1.f), StoneColor);
-
-	// Shrine: a pale pillar with a glow.
-	const FVector Shrine = PointsOfInterest.FindChecked(POI_MillhavenShrine);
-	SpawnBlock(CylinderMesh, FVector(Shrine.X - 120.f, Shrine.Y - 120.f, 150.f), FRotator::ZeroRotator, FVector(0.7f, 0.7f, 3.f), ShrineColor);
+	BuildCitadel();
+	BuildTown();
+	BuildOutskirts();
 
 	// --- The Sunken Field: graves and broken pillars ----------------------------------------
 	FRandomStream FieldRandom(1201);
-	for (int32 Index = 0; Index < 26; ++Index)
+	for (int32 Index = 0; Index < 70; ++Index)
 	{
-		const FVector Spot(-3200.f + FieldRandom.FRandRange(-1300.f, 1300.f), FieldRandom.FRandRange(-1600.f, 1600.f), 0.f);
-		if (FMath::Abs(Spot.Y) < 350.f)
+		const FVector2D Unit = FVector2D(FieldRandom.FRandRange(-1.f, 1.f), FieldRandom.FRandRange(-1.f, 1.f));
+		if (Unit.SizeSquared() > 1.f)
+		{
+			continue;
+		}
+		const FVector Spot(SunkenFieldCenter + Unit * SunkenFieldRadii, 0.f);
+		if (FMath::Abs(Spot.Y) < 380.f)
 		{
 			continue; // keep the road clear
 		}
@@ -557,85 +825,345 @@ void UShadowGodsSliceWorldSubsystem::BuildGeometry()
 		}
 	}
 
-	// --- Thornhollow Wood: trees, with a path to the Alpha's clearing ------------------------
+	// --- Trees: Thornhollow Wood, with a path to the Alpha's clearing; copses in open country ---
 	FRandomStream WoodRandom(4242);
-	const FVector Clearing = PointsOfInterest.FindChecked(POI_ThornhollowClearing);
-	for (int32 Index = 0; Index < 90; ++Index)
+	const FVector2D Clearing(RoadEastEnd);
+	auto Plant = [this](const FVector2D& Spot, float TrunkHeight, float CanopySize, int32 Index)
 	{
-		const FVector Spot(WoodRandom.FRandRange(-2600.f, 2600.f), WoodRandom.FRandRange(3900.f, 8600.f), 0.f);
-		const bool bOnPath = FMath::Abs(Spot.X) < 420.f;
-		const bool bInClearing = FVector::Dist2D(Spot, Clearing) < 900.f;
-		if (bOnPath || bInClearing)
-		{
-			continue;
-		}
-		const float TrunkHeight = WoodRandom.FRandRange(450.f, 750.f);
-		SpawnBlock(CylinderMesh, Spot + FVector(0.f, 0.f, TrunkHeight * 0.5f), FRotator::ZeroRotator, FVector(0.6f, 0.6f, TrunkHeight / 100.f), TrunkColor);
+		const float Ground = GetGroundHeight(Spot);
+		SpawnBlock(CylinderMesh, FVector(Spot, Ground + TrunkHeight * 0.5f - 60.f), FRotator::ZeroRotator, FVector(0.6f, 0.6f, (TrunkHeight + 120.f) / 100.f), TrunkColor);
+		SpawnCosmetic(SphereMesh, FVector(Spot, Ground + TrunkHeight + CanopySize * 30.f), FRotator::ZeroRotator, FVector(CanopySize), (Index % 3 == 0) ? CanopyColorAlt : CanopyColor);
+		ArtLayout.Trees.Add({ FVector(Spot, Ground), FRotator::ZeroRotator, TrunkHeight, CanopySize * 50.f });
+	};
+	for (int32 Index = 0; Index < 620; ++Index)
+	{
+		const FVector2D Spot(WoodRandom.FRandRange(-ForestHalfWidth, ForestHalfWidth), WoodRandom.FRandRange(ForestStartY, GroundHalfExtent - 250.f));
+		const float TrunkHeight = WoodRandom.FRandRange(450.f, 800.f);
 		const float CanopySize = WoodRandom.FRandRange(2.6f, 4.0f);
-		SpawnBlock(SphereMesh, Spot + FVector(0.f, 0.f, TrunkHeight + CanopySize * 30.f), FRotator::ZeroRotator, FVector(CanopySize), (Index % 3 == 0) ? CanopyColorAlt : CanopyColor, false);
-		ArtLayout.Trees.Add({ Spot, FRotator::ZeroRotator, TrunkHeight, CanopySize * 50.f });
+		const bool bOnPath = FMath::Abs(Spot.X) < 520.f;
+		const bool bInClearing = FVector2D::Distance(Spot, Clearing) < 1000.f;
+		// The wood thins out towards its western edge and its sides.
+		const bool bThinned = (Spot.Y < ForestStartY + 1800.f || FMath::Abs(Spot.X) > ForestHalfWidth - 1200.f) && WoodRandom.FRand() < 0.45f;
+		if (!bOnPath && !bInClearing && !bThinned)
+		{
+			Plant(Spot, TrunkHeight, CanopySize, Index);
+		}
+	}
+	for (int32 Copse = 0; Copse < 48; ++Copse)
+	{
+		const FVector2D Center(WoodRandom.FRandRange(-GroundHalfExtent + 1500.f, GroundHalfExtent - 1500.f), WoodRandom.FRandRange(-GroundHalfExtent + 1500.f, ForestStartY - 1000.f));
+		const int32 Count = WoodRandom.RandRange(3, 8);
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			const FVector2D Spot = Center + FVector2D(WoodRandom.FRandRange(-900.f, 900.f), WoodRandom.FRandRange(-900.f, 900.f));
+			const float TrunkHeight = WoodRandom.FRandRange(420.f, 720.f);
+			const float CanopySize = WoodRandom.FRandRange(2.4f, 3.6f);
+			if (IsOpenCountry(Spot, 500.f))
+			{
+				Plant(Spot, TrunkHeight, CanopySize, Copse * 10 + Index);
+			}
+		}
 	}
 
 	// --- Duskwatch Tower: platform, ramp, broken tower -------------------------------------
 	SpawnBox(TowerPlatformCenter + FVector(0.f, 0.f, TowerPlatformHeight * 0.5f), FVector(TowerPlatformHalfSize * 2.f, TowerPlatformHalfSize * 2.f, TowerPlatformHeight), StoneColor);
-	{
-		// A solid wedge, not a thin slab: with a slab, characters could walk underneath its upper
-		// end and get wedged against the platform (found by autoplay). The box is thick enough
-		// that its underside sits below the ground everywhere; only its top face is exposed.
-		const float RampEndX = TowerPlatformCenter.X - TowerPlatformHalfSize;
-		const float Run = RampEndX - RampStartX;
-		const float Length = FMath::Sqrt(Run * Run + TowerPlatformHeight * TowerPlatformHeight);
-		const float PitchRadians = FMath::Atan2(TowerPlatformHeight, Run);
-		const float Thickness = 600.f;
-		const FVector SurfaceCenter((RampStartX + RampEndX) * 0.5f, 0.f, TowerPlatformHeight * 0.5f);
-		const FVector SurfaceNormal(-FMath::Sin(PitchRadians), 0.f, FMath::Cos(PitchRadians));
-		SpawnBlock(CubeMesh, SurfaceCenter - SurfaceNormal * (Thickness * 0.5f), FRotator(FMath::RadiansToDegrees(PitchRadians), 0.f, 0.f),
-			FVector(Length / 100.f + 0.4f, 4.f, Thickness / 100.f), DarkStoneColor);
-	}
+	SpawnRamp(FVector2D(RampStartX, 0.f), FVector2D(TowerPlatformCenter.X - TowerPlatformHalfSize, 0.f), RampHalfWidth, TowerPlatformHeight, 0.f, DarkStoneColor);
 	SpawnBlock(CylinderMesh, TowerPlatformCenter + FVector(300.f, 300.f, TowerPlatformHeight + 600.f), FRotator::ZeroRotator, FVector(4.f, 4.f, 12.f), DarkStoneColor);
 	// Parapets (low, so casters stay visible) on three sides.
 	const float P = TowerPlatformHalfSize;
 	const FVector PC = TowerPlatformCenter + FVector(0.f, 0.f, TowerPlatformHeight);
-	SpawnWallSegment(PC + FVector(P, -P, 0.f), PC + FVector(P, P, 0.f), ParapetHeight, 40.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Parapet));
-	SpawnWallSegment(PC + FVector(-P, P, 0.f), PC + FVector(P, P, 0.f), ParapetHeight, 40.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Parapet));
-	SpawnWallSegment(PC + FVector(-P, -P, 0.f), PC + FVector(P, -P, 0.f), ParapetHeight, 40.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Parapet));
+	const uint8 Parapet = static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Parapet);
+	SpawnWallSegment(PC + FVector(P, -P, 0.f), PC + FVector(P, P, 0.f), ParapetHeight, 40.f, DarkStoneColor, Parapet);
+	SpawnWallSegment(PC + FVector(-P, P, 0.f), PC + FVector(P, P, 0.f), ParapetHeight, 40.f, DarkStoneColor, Parapet);
+	SpawnWallSegment(PC + FVector(-P, -P, 0.f), PC + FVector(P, -P, 0.f), ParapetHeight, 40.f, DarkStoneColor, Parapet);
 
 	// --- Ashgrave Barrow: walled rooms with single doorways ---------------------------------
 	const float W = BarrowHalfWidth;
 	const float H = BarrowWallHeight;
 	const float D = DoorHalfWidth;
+	const uint8 Barrow = static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow);
 	// North wall with the entrance.
-	SpawnWallSegment(FVector(BarrowNorthX, -W, 0.f), FVector(BarrowNorthX, -D, 0.f), H, 80.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
-	SpawnWallSegment(FVector(BarrowNorthX, D, 0.f), FVector(BarrowNorthX, W, 0.f), H, 80.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
+	SpawnWallSegment(FVector(BarrowNorthX, -W, 0.f), FVector(BarrowNorthX, -D, 0.f), H, 80.f, DarkStoneColor, Barrow);
+	SpawnWallSegment(FVector(BarrowNorthX, D, 0.f), FVector(BarrowNorthX, W, 0.f), H, 80.f, DarkStoneColor, Barrow);
 	// Outer walls.
-	SpawnWallSegment(FVector(BarrowNorthX, -W, 0.f), FVector(BarrowSouthX, -W, 0.f), H, 80.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
-	SpawnWallSegment(FVector(BarrowNorthX, W, 0.f), FVector(BarrowSouthX, W, 0.f), H, 80.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
-	SpawnWallSegment(FVector(BarrowSouthX, -W, 0.f), FVector(BarrowSouthX, W, 0.f), H, 80.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
+	SpawnWallSegment(FVector(BarrowNorthX, -W, 0.f), FVector(BarrowSouthX, -W, 0.f), H, 80.f, DarkStoneColor, Barrow);
+	SpawnWallSegment(FVector(BarrowNorthX, W, 0.f), FVector(BarrowSouthX, W, 0.f), H, 80.f, DarkStoneColor, Barrow);
+	SpawnWallSegment(FVector(BarrowSouthX, -W, 0.f), FVector(BarrowSouthX, W, 0.f), H, 80.f, DarkStoneColor, Barrow);
 	// Inner wall with the doorway into the burial hall.
-	SpawnWallSegment(FVector(BarrowInnerX, -W, 0.f), FVector(BarrowInnerX, -D, 0.f), H, 80.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
-	SpawnWallSegment(FVector(BarrowInnerX, D, 0.f), FVector(BarrowInnerX, W, 0.f), H, 80.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
+	SpawnWallSegment(FVector(BarrowInnerX, -W, 0.f), FVector(BarrowInnerX, -D, 0.f), H, 80.f, DarkStoneColor, Barrow);
+	SpawnWallSegment(FVector(BarrowInnerX, D, 0.f), FVector(BarrowInnerX, W, 0.f), H, 80.f, DarkStoneColor, Barrow);
 	// Side chamber off the antechamber, with its own doorway.
-	SpawnWallSegment(FVector(BarrowNorthX, BarrowSideWallY, 0.f), FVector(-5600.f, BarrowSideWallY, 0.f), H, 60.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
-	SpawnWallSegment(FVector(-6050.f, BarrowSideWallY, 0.f), FVector(BarrowInnerX, BarrowSideWallY, 0.f), H, 60.f, DarkStoneColor, static_cast<uint8>(FShadowGodsSliceArtLayout::EWallKind::Barrow));
+	SpawnWallSegment(FVector(BarrowNorthX, BarrowSideWallY, 0.f), FVector(BarrowSideChamberX.X, BarrowSideWallY, 0.f), H, 60.f, DarkStoneColor, Barrow);
+	SpawnWallSegment(FVector(BarrowSideChamberX.Y, BarrowSideWallY, 0.f), FVector(BarrowInnerX, BarrowSideWallY, 0.f), H, 60.f, DarkStoneColor, Barrow);
 	// Floor slab and a sarcophagus in the hall.
-	SpawnBlock(CubeMesh, FVector((BarrowNorthX + BarrowSouthX) * 0.5f, 0.f, 1.f), FRotator::ZeroRotator, FVector((BarrowNorthX - BarrowSouthX) / 100.f, W * 2.f / 100.f, 0.02f), BarrowFloorColor, false);
-	SpawnBox(FVector(-7700.f, 0.f, 50.f), FVector(220.f, 120.f, 100.f), GraveColor);
+	SpawnCosmetic(CubeMesh, FVector((BarrowNorthX + BarrowSouthX) * 0.5f, 0.f, 1.f), FRotator::ZeroRotator, FVector((BarrowNorthX - BarrowSouthX) / 100.f, W * 2.f / 100.f, 0.02f), BarrowFloorColor);
+	SpawnBox(SarcophagusCenter + FVector(0.f, 0.f, 50.f), SarcophagusSize, GraveColor);
 	// Burial mounds outside (the barrow lies beneath the Sunken Field).
 	for (int32 Index = 0; Index < 4; ++Index)
 	{
-		const float Y = (Index % 2 == 0 ? -1 : 1) * (W + 500.f + Index * 150.f);
-		SpawnBlock(SphereMesh, FVector(-6200.f - Index * 400.f, Y, -150.f), FRotator::ZeroRotator, FVector(8.f, 8.f, 4.f), GroundColor);
-		ArtLayout.Mounds.Add({ FVector(-6200.f - Index * 400.f, Y, -150.f), FRotator::ZeroRotator, 200.f, 400.f });
+		const FVector Mound(BarrowNorthX - 1000.f - Index * 400.f, (Index % 2 == 0 ? -1 : 1) * (W + 500.f + Index * 150.f), -150.f);
+		SpawnBlock(SphereMesh, Mound, FRotator::ZeroRotator, FVector(8.f, 8.f, 4.f), GroundColor);
+		ArtLayout.Mounds.Add({ Mound, FRotator::ZeroRotator, 200.f, 400.f });
 	}
+}
+
+bool UShadowGodsSliceWorldSubsystem::IsOpenCountry(const FVector2D& Spot, float Margin) const
+{
+	using namespace ShadowGodsSliceLayout;
+	if (GetLevelGround(Spot) > 0.05f || RimDistance(Spot) > GroundHalfExtent - 400.f || FVector2D::Distance(Spot, FVector2D(MillCenter.X, MillCenter.Y)) < 1400.f + Margin)
+	{
+		return false;
+	}
+	for (const FShadowGodsSliceArtLayout::FPlacement& Field : ArtLayout.Fields)
+	{
+		const FVector2D Local = (Spot - FVector2D(Field.Location)).GetRotated(-Field.Rotation.Yaw);
+		if (FMath::Abs(Local.X) < Field.Height + Margin && FMath::Abs(Local.Y) < Field.Size + Margin)
+		{
+			return false;
+		}
+	}
+	for (const FShadowGodsSliceArtLayout::FBuilding& Building : ArtLayout.Buildings)
+	{
+		if (FVector2D::Distance(FVector2D(Building.Location), Spot) < FMath::Max(Building.Width, Building.Depth) * 0.75f + Margin)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void UShadowGodsSliceWorldSubsystem::BuildCitadel()
+{
+	using namespace ShadowGodsSliceLayout;
+
+	// The crag: solid, its top the terrace the citadel stands on.
+	const float Lift = CastleRockHeight;
+	SpawnBox(FVector(0.f, 0.f, Lift * 0.5f), FVector(CastleRockHalfSize * 2.f, CastleRockHalfSize * 2.f, Lift), DarkStoneColor);
+	// A parapet round the terrace's edge, open at the head of the stair.
+	const float Edge = CastleRockHalfSize - 25.f;
+	const float ParapetZ = Lift + 55.f;
+	SpawnBox(FVector(Edge, 0.f, ParapetZ), FVector(50.f, Edge * 2.f, 110.f), StoneColor);
+	SpawnBox(FVector(-Edge, 0.f, ParapetZ), FVector(50.f, Edge * 2.f, 110.f), StoneColor);
+	SpawnBox(FVector(0.f, Edge, ParapetZ), FVector(Edge * 2.f, 50.f, 110.f), StoneColor);
+	for (int32 Side = -1; Side <= 1; Side += 2)
+	{
+		const float Inner = StairHalfWidth + 60.f;
+		SpawnBox(FVector(Side * (Inner + Edge) * 0.5f, -Edge, ParapetZ), FVector(Edge - Inner, 50.f, 110.f), StoneColor);
+	}
+	// The grand stair: a ramp under the steps, balustrades either side.
+	SpawnRamp(FVector2D(0.f, StairFootY), FVector2D(0.f, -CastleRockHalfSize), StairHalfWidth, Lift, 0.f, StoneColor);
+	for (int32 Side = -1; Side <= 1; Side += 2)
+	{
+		const float X = Side * (StairHalfWidth + 30.f);
+		SpawnRamp(FVector2D(X, StairFootY), FVector2D(X, -CastleRockHalfSize), 30.f, Lift, 110.f, StoneColor);
+	}
+	// Braziers on plinths either side of the stair's foot.
+	for (int32 Side = -1; Side <= 1; Side += 2)
+	{
+		SpawnBox(FVector(Side * 650.f, StairFootY + 120.f, 60.f), FVector(150.f, 150.f, 120.f), StoneColor);
+	}
+
+	// The curtain wall and its towers (solid), the keep above them (out of reach, no collision).
+	const float Outer = CastleHalfSize + CastleBatter;
+	SpawnBox(FVector(0.f, 0.f, Lift + CastleWallHeight * 0.5f), FVector(Outer * 2.f, Outer * 2.f, CastleWallHeight), DarkStoneColor);
+	const float CornerRadius = CastleTowerRadius + CastleBatter;
+	for (int32 SX = -1; SX <= 1; SX += 2)
+	{
+		for (int32 SY = -1; SY <= 1; SY += 2)
+		{
+			SpawnBlock(CylinderMesh, FVector(SX * CastleHalfSize, SY * CastleHalfSize, Lift + CastleTowerHeight * 0.5f), FRotator::ZeroRotator,
+				FVector(CornerRadius / 50.f, CornerRadius / 50.f, CastleTowerHeight / 100.f), DarkStoneColor);
+		}
+		SpawnBlock(CylinderMesh, FVector(SX * GateTowerOffset, -CastleHalfSize, Lift + GateTowerHeight * 0.5f), FRotator::ZeroRotator,
+			FVector((GateTowerRadius + 25.f) / 50.f, (GateTowerRadius + 25.f) / 50.f, GateTowerHeight / 100.f), DarkStoneColor);
+	}
+	SpawnCosmetic(CubeMesh, FVector(0.f, 0.f, Lift + 1300.f), FRotator::ZeroRotator, FVector(8.f, 13.f, 26.f), DarkStoneColor);
+	SpawnCosmetic(ConeMesh, FVector(0.f, 100.f, Lift + 4100.f), FRotator::ZeroRotator, FVector(5.f, 5.f, 30.f), RoofColor);
+}
+
+void UShadowGodsSliceWorldSubsystem::BuildTown()
+{
+	using namespace ShadowGodsSliceLayout;
+
+	// --- The town wall: sixteen sides, a tower on each corner, a gatehouse on each road ----------
+	for (int32 Side = 0; Side < CityWallSides; ++Side)
+	{
+		const FVector2D A = CityWallCorner(Side);
+		const FVector2D B = CityWallCorner(Side + 1);
+		const FVector2D Along = (B - A).GetSafeNormal();
+		const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X));
+		auto Wall = [this, Yaw](const FVector2D& From, const FVector2D& To)
+		{
+			SpawnBox(FVector((From + To) * 0.5f, CityWallHeight * 0.5f), FVector(FVector2D::Distance(From, To), CityWallThickness, CityWallHeight), DarkStoneColor, Yaw);
+		};
+		if (IsCityGateSide(Side))
+		{
+			const FVector2D Middle = (A + B) * 0.5f;
+			const FVector2D Out = Middle.GetSafeNormal();
+			Wall(A, Middle - Along * CityGatehouseHalfWidth);
+			Wall(Middle + Along * CityGatehouseHalfWidth, B);
+			// The gatehouse: solid either side of the passage, the arch overhead out of reach.
+			const float BlockHalf = (CityGatehouseHalfWidth - CityGateHalfWidth) * 0.5f;
+			for (int32 Flank = -1; Flank <= 1; Flank += 2)
+			{
+				const FVector2D Center = Middle + Along * (Flank * (CityGateHalfWidth + BlockHalf)) + Out * 50.f;
+				SpawnBox(FVector(Center, 650.f), FVector(BlockHalf * 2.f, 600.f, 1300.f), DarkStoneColor, Yaw);
+				const FVector2D Tower = Middle + Along * (Flank * (CityGatehouseHalfWidth - 60.f)) + Out * 330.f;
+				SpawnBlock(CylinderMesh, FVector(Tower, CityGateTowerHeight * 0.5f), FRotator::ZeroRotator,
+					FVector(CityGateTowerRadius / 50.f, CityGateTowerRadius / 50.f, CityGateTowerHeight / 100.f), DarkStoneColor);
+			}
+		}
+		else
+		{
+			Wall(A, B);
+		}
+		SpawnBlock(CylinderMesh, FVector(A, CityTowerHeight * 0.5f), FRotator::ZeroRotator, FVector(CityTowerRadius / 50.f, CityTowerRadius / 50.f, CityTowerHeight / 100.f), DarkStoneColor);
+	}
+
+	// --- The houses, along every street (see ShadowGodsSliceTown) ----------------------------------
+	ShadowGodsSliceTown::Plan(ArtLayout);
+	for (const FShadowGodsSliceArtLayout::FBuilding& Building : ArtLayout.Buildings)
+	{
+		const float WallHeight = Building.GetWallHeight();
+		SpawnBox(Building.Location + FVector(0.f, 0.f, WallHeight * 0.5f), FVector(Building.Width, Building.Depth, WallHeight), WallColor, Building.Yaw);
+		SpawnCosmetic(ConeMesh, Building.Location + FVector(0.f, 0.f, WallHeight + 110.f), FRotator(0.f, Building.Yaw + 45.f, 0.f),
+			FVector(Building.Width / 110.f, Building.Depth / 110.f, 2.2f), RoofColor);
+	}
+	for (const FShadowGodsSliceArtLayout::FPlacement& Tree : ArtLayout.TownTrees)
+	{
+		SpawnBlock(CylinderMesh, Tree.Location + FVector(0.f, 0.f, Tree.Height * 0.5f), FRotator::ZeroRotator, FVector(0.5f, 0.5f, Tree.Height / 100.f), TrunkColor);
+		SpawnCosmetic(SphereMesh, Tree.Location + FVector(0.f, 0.f, Tree.Height + Tree.Size * 0.6f), FRotator::ZeroRotator, FVector(Tree.Size / 50.f), CanopyColor);
+	}
+
+	// --- The square: the trader's stall and three more, the fountain, the shrine, a well ----------
+	ArtLayout.Stalls.Add({ StallCenter, FRotator::ZeroRotator, 0.f, 0.f });
+	ArtLayout.Stalls.Add({ FVector(2000.f, -4780.f, 0.f), FRotator(0.f, 10.f, 0.f), 0.f, 1.f });
+	ArtLayout.Stalls.Add({ FVector(-1950.f, -3250.f, 0.f), FRotator(0.f, -6.f, 0.f), 0.f, 2.f });
+	ArtLayout.Stalls.Add({ FVector(-2000.f, -4850.f, 0.f), FRotator(0.f, 4.f, 0.f), 0.f, 3.f });
+	for (const FShadowGodsSliceArtLayout::FPlacement& Stall : ArtLayout.Stalls)
+	{
+		SpawnBox(Stall.Location + FVector(0.f, 0.f, 50.f), FVector(StallSize.X, StallSize.Y, StallSize.Z), TrunkColor, Stall.Rotation.Yaw);
+	}
+	// Two carts by the stalls.
+	ArtLayout.FarmProps.Add({ FVector(-2050.f, -4150.f, 0.f), FRotator(0.f, 80.f, 0.f), 0.f, 1.f });
+	ArtLayout.FarmProps.Add({ FVector(2080.f, -2700.f, 0.f), FRotator(0.f, -100.f, 0.f), 0.f, 1.f });
+	SpawnBlock(CylinderMesh, FountainCenter + FVector(0.f, 0.f, 45.f), FRotator::ZeroRotator, FVector(FountainRadius / 50.f, FountainRadius / 50.f, 0.9f), StoneColor);
+	SpawnBlock(CylinderMesh, FountainCenter + FVector(0.f, 0.f, 200.f), FRotator::ZeroRotator, FVector(1.2f, 1.2f, 4.f), StoneColor);
+	SpawnBlock(CylinderMesh, WellCenter + FVector(0.f, 0.f, 50.f), FRotator::ZeroRotator, FVector(1.6f, 1.6f, 1.f), StoneColor);
+	const FVector Shrine = PointsOfInterest.FindChecked(POI_MillhavenShrine);
+	SpawnBlock(CylinderMesh, FVector(Shrine.X - 120.f, Shrine.Y - 120.f, 150.f), FRotator::ZeroRotator, FVector(0.7f, 0.7f, 3.f), ShrineColor);
+}
+
+void UShadowGodsSliceWorldSubsystem::BuildOutskirts()
+{
+	using namespace ShadowGodsSliceLayout;
+	using EStyle = FShadowGodsSliceArtLayout::EBuildingStyle;
+
+	// --- The mill on its hill ------------------------------------------------------------------
+	const float MillGround = GetGroundHeight(MillCenter);
+	SpawnBlock(CylinderMesh, FVector(MillCenter.X, MillCenter.Y, MillGround + MillHeight * 0.5f - 50.f), FRotator::ZeroRotator, FVector(4.f, 4.f, (MillHeight + 100.f) / 100.f), WallColor);
+	SpawnCosmetic(CubeMesh, FVector(MillCenter.X, MillCenter.Y, MillGround + 800.f), FRotator(0.f, 30.f, 0.f), FVector(60.f, 900.f, 60.f) / 100.f, TrunkColor);
+
+	// --- Farmsteads: a farmhouse, a barn, haystacks, a cart; their fields around them --------------
+	// Placed clear of the straight lines between the points of interest (the routes of agents
+	// without a navmesh) and of the ring round the town wall.
+	struct FFarm { FVector2D Center; float Yaw; };
+	const FFarm Farms[] = {
+		{ FVector2D(8200.f, -7600.f), 28.f },
+		{ FVector2D(6000.f, 10500.f), -35.f },
+		{ FVector2D(-9800.f, 9500.f), 110.f },
+		{ FVector2D(-7000.f, -8500.f), 62.f },
+	};
+	FRandomStream FarmRandom(8080);
+	int32 FarmIndex = 0;
+	for (const FFarm& Farm : Farms)
+	{
+		const FTransform Frame(FRotator(0.f, Farm.Yaw, 0.f), FVector(Farm.Center, 0.f));
+		auto AddBuilding = [&](const FVector& Local, float LocalYaw, float Width, float Depth, EStyle Style)
+		{
+			FShadowGodsSliceArtLayout::FBuilding& Building = ArtLayout.Buildings.AddDefaulted_GetRef();
+			const FVector Center = Frame.TransformPosition(Local);
+			Building.Location = FVector(Center.X, Center.Y, 0.f);
+			// Floor level with the highest corner: the plinth reaches down the slope below it.
+			float Highest = 0.f;
+			for (int32 Corner = 0; Corner < 4; ++Corner)
+			{
+				const FVector Offset = FRotator(0.f, Farm.Yaw + LocalYaw, 0.f).RotateVector(FVector((Corner % 2 ? 0.5f : -0.5f) * Width, (Corner / 2 ? 0.5f : -0.5f) * Depth, 0.f));
+				Highest = FMath::Max(Highest, GetGroundHeight(Building.Location + Offset));
+			}
+			Building.Location.Z = Highest;
+			Building.Yaw = Farm.Yaw + LocalYaw;
+			Building.Width = Width;
+			Building.Depth = Depth;
+			Building.Storeys = 1;
+			Building.Style = Style;
+			Building.bRidgeAlongStreet = true;
+			Building.Seed = 9100 + FarmIndex * 31 + ArtLayout.Buildings.Num();
+			const float WallHeight = Building.GetWallHeight();
+			SpawnBox(Building.Location + FVector(0.f, 0.f, WallHeight * 0.5f - 100.f), FVector(Width, Depth, WallHeight + 200.f), WallColor, Building.Yaw);
+		};
+		AddBuilding(FVector(0.f, 0.f, 0.f), 0.f, 900.f, 620.f, EStyle::Farm);
+		AddBuilding(FVector(-250.f, 1350.f, 0.f), 90.f, 1150.f, 760.f, EStyle::Barn);
+		// Haystacks, a cart, fences (art only, kinds 0..2) and a woodpile.
+		for (int32 Stack = 0; Stack < 3; ++Stack)
+		{
+			const FVector Spot = Frame.TransformPosition(FVector(900.f + Stack * 260.f, 900.f + FarmRandom.FRandRange(-120.f, 120.f), 0.f));
+			ArtLayout.FarmProps.Add({ FVector(Spot.X, Spot.Y, GetGroundHeight(Spot)), FRotator(0.f, FarmRandom.FRandRange(0.f, 360.f), 0.f), 0.f, 0.f });
+		}
+		{
+			const FVector Spot = Frame.TransformPosition(FVector(650.f, -650.f, 0.f));
+			ArtLayout.FarmProps.Add({ FVector(Spot.X, Spot.Y, GetGroundHeight(Spot)), FRotator(0.f, Farm.Yaw + 70.f, 0.f), 0.f, 1.f });
+		}
+		{
+			// A paddock fence round the yard: Height = half length, along the frame's X.
+			const FVector Spot = Frame.TransformPosition(FVector(300.f, 700.f, 0.f));
+			ArtLayout.FarmProps.Add({ FVector(Spot.X, Spot.Y, GetGroundHeight(Spot)), FRotator(0.f, Farm.Yaw, 0.f), 1700.f, 2.f });
+		}
+
+		// Two or three fields beside the farmstead, running down the slopes.
+		const int32 FieldCount = 2 + FarmIndex % 2;
+		for (int32 Field = 0; Field < FieldCount; ++Field)
+		{
+			const float Angle = FMath::DegreesToRadians(Farm.Yaw + 180.f + (Field - (FieldCount - 1) * 0.5f) * 70.f);
+			const FVector2D Direction(FMath::Cos(Angle), FMath::Sin(Angle));
+			const float HalfLength = FarmRandom.FRandRange(1300.f, 2100.f);
+			const float HalfWidth = FarmRandom.FRandRange(700.f, 1100.f);
+			const FVector2D Center = Farm.Center + Direction * (HalfLength + 1300.f);
+			const float FieldYaw = FMath::RadiansToDegrees(Angle) + FarmRandom.FRandRange(-8.f, 8.f);
+			// Fields keep off the roads and the town.
+			const bool bClearOfRoads = FMath::Abs(Center.X) > HalfLength + 1200.f && FMath::Abs(Center.Y) > HalfLength + 1200.f;
+			if (bClearOfRoads && Center.Size() > CityWallRadius + 3000.f)
+			{
+				ArtLayout.Fields.Add({ FVector(Center, 0.f), FRotator(0.f, FieldYaw, 0.f), HalfLength, HalfWidth });
+			}
+		}
+		++FarmIndex;
+	}
+
+	for (const FShadowGodsSliceArtLayout::FPlacement& Prop : ArtLayout.FarmProps)
+	{
+		if (Prop.Size == 1.f)
+		{
+			SpawnBox(Prop.Location + FVector(0.f, 0.f, 70.f), FVector(300.f, 160.f, 140.f), TrunkColor, Prop.Rotation.Yaw);
+		}
+	}
+
+	// The gallows by the western road, outside the gate, and a wayside shrine further out (kinds 3, 4).
+	ArtLayout.FarmProps.Add({ FVector(1150.f, -9300.f, 0.f), FRotator(0.f, 15.f, 0.f), 0.f, 3.f });
+	ArtLayout.FarmProps.Add({ FVector(-700.f, -15800.f, 0.f), FRotator(0.f, 90.f, 0.f), 0.f, 4.f });
+	SpawnBox(FVector(1150.f, -9300.f, 180.f), FVector(60.f, 60.f, 360.f), TrunkColor, 15.f);
+	SpawnBox(FVector(-700.f, -15800.f, 120.f), FVector(120.f, 120.f, 240.f), StoneColor);
 }
 
 void UShadowGodsSliceWorldSubsystem::BuildLighting()
 {
+	using namespace ShadowGodsSliceLayout;
 	UWorld* World = GetWorld();
 	FActorSpawnParameters Params;
 	Params.ObjectFlags |= RF_Transient;
 
-	// The dressed level (ShadowGodsArt) gets a darker dusk: lower sun, colder fill, volumetric fog.
+	// The dressed level (ShadowGodsArt) gets a darker dusk: lower sun, colder fill, volumetric fog,
+	// clouds.
 	const UShadowGodsArtSubsystem* Art = UShadowGodsArtSubsystem::Get(this);
 	const bool bMood = Art && Art->IsAvailable();
 
@@ -651,7 +1179,11 @@ void UShadowGodsSliceWorldSubsystem::BuildLighting()
 		Light->SetAtmosphereSunLight(true);
 		// The sun, not the fill light, drives forward shading / fog (avoids the engine's on-screen warning).
 		Light->SetForwardShadingPriority(1);
-		Light->SetDynamicShadowDistanceMovableLight(12000.f);
+		Light->SetDynamicShadowDistanceMovableLight(30000.f);
+		Light->SetDynamicShadowCascades(4);
+		Light->bCastCloudShadows = bMood;
+		// The sun also lights the far landscape, which is kept out of the fill lights' channel.
+		Light->SetLightingChannels(true, true, false);
 	}
 
 	if (AActor* Sky = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params))
@@ -660,12 +1192,34 @@ void UShadowGodsSliceWorldSubsystem::BuildLighting()
 		Sky->SetRootComponent(Atmosphere);
 		if (bMood)
 		{
-			// Ash-laden dusk: more haze, a dimmer blue.
+			// Ash-laden dusk: more haze, a dimmer blue; distant ridges fade into it.
 			Atmosphere->SetMieScatteringScale(0.03f);
 			Atmosphere->SetMieAnisotropy(0.85f);
 			Atmosphere->SetRayleighScattering(FLinearColor(0.0331f, 0.0697f, 0.1649f) * 0.55f);
+			Atmosphere->SetAerialPespectiveViewDistanceScale(0.7f);
 		}
 		Atmosphere->RegisterComponent();
+	}
+
+	if (bMood)
+	{
+		// Clouds over the Vale, lit from below by the low sun (the engine's simple cloud material).
+		if (UMaterialInterface* CloudMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst")))
+		{
+			if (AActor* Clouds = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params))
+			{
+				UVolumetricCloudComponent* Cloud = NewObject<UVolumetricCloudComponent>(Clouds, TEXT("Clouds"));
+				Clouds->SetRootComponent(Cloud);
+				Cloud->SetMaterial(CloudMaterial);
+				Cloud->SetLayerBottomAltitude(2.2f);
+				Cloud->SetLayerHeight(6.f);
+				Cloud->RegisterComponent();
+			}
+		}
+		else
+		{
+			UE_LOG(LogShadowGods, Warning, TEXT("Slice builder: the engine's volumetric cloud material is missing; no clouds."));
+		}
 	}
 
 	if (ASkyLight* SkyLight = World->SpawnActorDeferred<ASkyLight>(ASkyLight::StaticClass(), FTransform::Identity, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
@@ -675,7 +1229,7 @@ void UShadowGodsSliceWorldSubsystem::BuildLighting()
 		Light->bRealTimeCapture = true;
 		Light->bLowerHemisphereIsBlack = false;
 		Light->SetLowerHemisphereColor(bMood ? FLinearColor(0.06f, 0.045f, 0.04f) : FLinearColor(0.12f, 0.08f, 0.05f));
-		Light->SetIntensity(bMood ? 0.75f : 1.5f);
+		Light->SetIntensity(bMood ? 0.95f : 1.5f);
 		SkyLight->FinishSpawning(FTransform::Identity);
 		Light->RecaptureSky();
 	}
@@ -691,14 +1245,24 @@ void UShadowGodsSliceWorldSubsystem::BuildLighting()
 		Light->SetCastShadows(false);
 		Light->SetAtmosphereSunLight(false);
 	}
+	// A weaker second fill for the faces turned from both (north-west walls were black).
+	if (bMood)
+	{
+		if (ADirectionalLight* Fill = World->SpawnActor<ADirectionalLight>(FVector(0.f, 0.f, 3000.f), FRotator(-25.f, 120.f, 0.f), Params))
+		{
+			UDirectionalLightComponent* Light = Cast<UDirectionalLightComponent>(Fill->GetLightComponent());
+			Light->SetMobility(EComponentMobility::Movable);
+			Light->SetIntensity(0.45f);
+			Light->SetLightColor(FLinearColor(0.6f, 0.58f, 0.7f));
+			Light->SetCastShadows(false);
+			Light->SetAtmosphereSunLight(false);
+		}
+	}
 
 	// The coming eclipse hangs over the Vale (GDD/continents/continent-01-valcrest.md): a dark disc
 	// high in the northern sky, ringed by a pale corona.
-	{
-		const FVector EclipseCenter(60000.f, -15000.f, 30000.f);
-		SpawnBlock(SphereMesh, EclipseCenter, FRotator::ZeroRotator, FVector(55.f), FLinearColor(0.01f, 0.01f, 0.012f), false);
-		SpawnBlock(SphereMesh, EclipseCenter + FVector(400.f, 0.f, 0.f), FRotator::ZeroRotator, FVector(60.f), FLinearColor(0.9f, 0.75f, 0.5f), false);
-	}
+	SpawnCosmetic(SphereMesh, EclipseCenter, FRotator::ZeroRotator, FVector(EclipseRadius / 50.f), FLinearColor(0.01f, 0.01f, 0.012f));
+	SpawnCosmetic(SphereMesh, EclipseCenter + FVector(900.f, 0.f, 0.f), FRotator::ZeroRotator, FVector(EclipseRadius * 1.09f / 50.f), FLinearColor(0.9f, 0.75f, 0.5f));
 
 	// Slight exposure compensation: the blockout reads better a little darker and moodier.
 	if (APostProcessVolume* PostProcess = World->SpawnActor<APostProcessVolume>(FVector::ZeroVector, FRotator::ZeroRotator, Params))
@@ -730,12 +1294,25 @@ void UShadowGodsSliceWorldSubsystem::BuildLighting()
 	if (AExponentialHeightFog* Fog = World->SpawnActor<AExponentialHeightFog>(FVector(0.f, 0.f, -200.f), FRotator::ZeroRotator, Params))
 	{
 		UExponentialHeightFogComponent* FogComponent = Fog->GetComponent();
-		FogComponent->SetFogDensity(bMood ? 0.03f : 0.012f);
-		FogComponent->SetFogInscatteringColor(bMood ? FLinearColor(0.26f, 0.17f, 0.2f) : FLinearColor(0.45f, 0.32f, 0.25f));
+		FogComponent->SetFogDensity(bMood ? 0.009f : 0.006f);
+		FogComponent->SetFogInscatteringColor(bMood ? FLinearColor(0.13f, 0.1f, 0.13f) : FLinearColor(0.45f, 0.32f, 0.25f));
 		if (bMood)
 		{
-			FogComponent->SetFogHeightFalloff(0.35f);
+			// A thin haze over the Vale that thickens into the distance (the ridges and mountains
+			// fade into it), a low mist in its hollows, and the sun's glow through the haze.
+			FogComponent->SetFogHeightFalloff(0.16f);
+			FogComponent->SetStartDistance(2000.f);
+			FogComponent->SetFogMaxOpacity(0.94f);
+			FExponentialHeightFogData Mist;
+			Mist.FogDensity = 0.006f;
+			Mist.FogHeightFalloff = 0.9f;
+			Mist.FogHeightOffset = 0.f;
+			FogComponent->SetSecondFogData(Mist);
+			FogComponent->SetDirectionalInscatteringExponent(6.f);
+			FogComponent->SetDirectionalInscatteringStartDistance(4000.f);
+			FogComponent->SetDirectionalInscatteringColor(FLinearColor(0.9f, 0.42f, 0.18f) * 0.6f);
 			FogComponent->SetVolumetricFog(true);
+			FogComponent->SetVolumetricFogDistance(9000.f);
 			FogComponent->SetVolumetricFogScatteringDistribution(0.55f);
 			FogComponent->SetVolumetricFogExtinctionScale(1.2f);
 			FogComponent->SetVolumetricFogAlbedo(FColor(200, 185, 180));
@@ -756,19 +1333,20 @@ void UShadowGodsSliceWorldSubsystem::BuildLighting()
 
 	const FVector Shrine = PointsOfInterest.FindChecked(POI_MillhavenShrine);
 	SpawnPointLight(Shrine + FVector(-120.f, -120.f, 250.f), FLinearColor(1.f, 0.85f, 0.5f), 8000.f, 900.f);
-	SpawnPointLight(FVector(-5800.f, 0.f, 380.f), FLinearColor(0.5f, 0.65f, 1.f), 6000.f, 1400.f);
-	SpawnPointLight(FVector(-7300.f, 0.f, 380.f), FLinearColor(0.4f, 0.55f, 1.f), 8000.f, 1600.f);
-	SpawnPointLight(ShadowGodsSliceLayout::TowerPlatformCenter + FVector(0.f, 0.f, 700.f), FLinearColor(0.75f, 0.35f, 1.f), 9000.f, 1500.f);
+	SpawnPointLight(FVector(BarrowNorthX - 600.f, 0.f, 380.f), FLinearColor(0.5f, 0.65f, 1.f), 6000.f, 1400.f);
+	SpawnPointLight(FVector(BarrowNorthX - 2100.f, 0.f, 380.f), FLinearColor(0.4f, 0.55f, 1.f), 8000.f, 1600.f);
+	SpawnPointLight(TowerPlatformCenter + FVector(0.f, 0.f, 700.f), FLinearColor(0.75f, 0.35f, 1.f), 9000.f, 1500.f);
 }
 
 void UShadowGodsSliceWorldSubsystem::SpawnGameplayActors()
 {
+	using namespace ShadowGodsSliceLayout;
 	UWorld* World = GetWorld();
 
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
-	// Player start on the western road, facing the town and its citadel.
+	// Player start on the western road, facing the town wall's gate and the citadel beyond it.
 	World->SpawnActor<APlayerStart>(PointsOfInterest.FindChecked(POI_PlayerStart), FRotator(0.f, 90.f, 0.f), Params);
 
 	auto SpawnNpc = [World](const FVector& Location, float Yaw, TFunctionRef<void(AShadowGodsNPCActor&)> Configure)
@@ -819,7 +1397,8 @@ void UShadowGodsSliceWorldSubsystem::SpawnGameplayActors()
 		Npc.FallbackLines = { TEXT("Warmth gathers in the old stone. Your wounds close.") };
 	});
 
-	// Enemies: (class, location, facing, encounter).
+	// Enemies: (class, location, facing, encounter). Each group keeps its old arrangement round
+	// its point of interest.
 	struct FEnemySpawn
 	{
 		UClass* Class;
@@ -831,23 +1410,26 @@ void UShadowGodsSliceWorldSubsystem::SpawnGameplayActors()
 	const FName Thornhollow(TEXT("Encounter_Thornhollow"));
 	const FName Duskwatch(TEXT("Encounter_Duskwatch"));
 	const FName Ashgrave(TEXT("Encounter_AshgraveBarrow"));
-	const float Top = ShadowGodsSliceLayout::TowerPlatformHeight + 100.f;
+	const float Top = TowerPlatformHeight + 100.f;
+	const FVector Field(SunkenFieldCenter, 100.f);
+	const FVector Wood = PointsOfInterest.FindChecked(POI_Thornhollow);
+	const FVector Lair = PointsOfInterest.FindChecked(POI_ThornhollowClearing);
 	const FEnemySpawn Enemies[] = {
-		{ AShadowGodsEnemy_Undead::StaticClass(), FVector(-2900.f, 900.f, 100.f), 0.f, SunkenField },
-		{ AShadowGodsEnemy_Undead::StaticClass(), FVector(-3500.f, -700.f, 100.f), 0.f, SunkenField },
-		{ AShadowGodsEnemy_Undead::StaticClass(), FVector(-3900.f, 500.f, 100.f), 0.f, SunkenField },
+		{ AShadowGodsEnemy_Undead::StaticClass(), Field + FVector(300.f, 900.f, 0.f), 0.f, SunkenField },
+		{ AShadowGodsEnemy_Undead::StaticClass(), Field + FVector(-300.f, -700.f, 0.f), 0.f, SunkenField },
+		{ AShadowGodsEnemy_Undead::StaticClass(), Field + FVector(-700.f, 500.f, 0.f), 0.f, SunkenField },
 
-		{ AShadowGodsEnemy_Undead::StaticClass(), FVector(250.f, 4600.f, 100.f), 270.f, Thornhollow },
-		{ AShadowGodsEnemy_Undead::StaticClass(), FVector(-300.f, 5600.f, 100.f), 270.f, Thornhollow },
-		{ AShadowGodsEnemy_Beastkin::StaticClass(), FVector(0.f, 7200.f, 100.f), 270.f, Thornhollow },
+		{ AShadowGodsEnemy_Undead::StaticClass(), Wood + FVector(250.f, -400.f, 0.f), 270.f, Thornhollow },
+		{ AShadowGodsEnemy_Undead::StaticClass(), Wood + FVector(-300.f, 600.f, 0.f), 270.f, Thornhollow },
+		{ AShadowGodsEnemy_Beastkin::StaticClass(), Lair + FVector(0.f, 300.f, 0.f), 270.f, Thornhollow },
 
-		{ AShadowGodsEnemy_CultistCaster::StaticClass(), FVector(6200.f, -300.f, Top), 180.f, Duskwatch },
-		{ AShadowGodsEnemy_CultistCaster::StaticClass(), FVector(6250.f, 350.f, Top), 180.f, Duskwatch },
+		{ AShadowGodsEnemy_CultistCaster::StaticClass(), FVector(TowerPlatformCenter.X + 200.f, -300.f, Top), 180.f, Duskwatch },
+		{ AShadowGodsEnemy_CultistCaster::StaticClass(), FVector(TowerPlatformCenter.X + 250.f, 350.f, Top), 180.f, Duskwatch },
 
-		{ AShadowGodsEnemy_Undead::StaticClass(), FVector(-5800.f, -700.f, 100.f), 0.f, Ashgrave },
-		{ AShadowGodsEnemy_Undead::StaticClass(), FVector(-6050.f, 150.f, 100.f), 0.f, Ashgrave },
-		{ AShadowGodsEnemy_CultistCaster::StaticClass(), FVector(-5900.f, 1000.f, 100.f), 180.f, Ashgrave },
-		{ AShadowGodsEnemy_BarrowWarden::StaticClass(), FVector(-7350.f, 0.f, 120.f), 0.f, Ashgrave },
+		{ AShadowGodsEnemy_Undead::StaticClass(), FVector(BarrowNorthX - 600.f, -700.f, 100.f), 0.f, Ashgrave },
+		{ AShadowGodsEnemy_Undead::StaticClass(), FVector(BarrowNorthX - 850.f, 150.f, 100.f), 0.f, Ashgrave },
+		{ AShadowGodsEnemy_CultistCaster::StaticClass(), FVector(BarrowNorthX - 700.f, 1000.f, 100.f), 180.f, Ashgrave },
+		{ AShadowGodsEnemy_BarrowWarden::StaticClass(), FVector(BarrowNorthX - 2150.f, 0.f, 120.f), 0.f, Ashgrave },
 	};
 
 	for (const FEnemySpawn& Spawn : Enemies)

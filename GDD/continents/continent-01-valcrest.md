@@ -10,8 +10,8 @@ enemies, a dungeon, a vendor hub, and the game's opening narrative hook.
 
 Emberfall Vale takes its name from the way its farmland turns rust-red and ember-
 orange in autumn — a deliberately warm, lived-in contrast to the "last war"
-scars underneath it. It is a working border region: tenant farms, a single trade
-village, and a scatter of old battlefield remains from the Last War Against the
+scars underneath it. It is a working border region: tenant farms, a single walled
+market town, and a scatter of old battlefield remains from the Last War Against the
 Gods (`cosmology.md`), which was fought across ground not far from here. Corvane
 Keep itself is visible on the northern horizon as a distant skyline landmark —
 narratively close, but not part of the explorable vertical slice this phase.
@@ -25,7 +25,7 @@ NPCs have about the king without anyone saying so outright yet.
 
 | Location | Type | Notes |
 |---|---|---|
-| **Millhaven** | Vendor hub / village | Small trade village at the Vale's center; home to `Shop_Vale_General` and `npc_eric_herald` |
+| **Millhaven** | Vendor hub / town | Walled market town at the Vale's center; home to `Shop_Vale_General` and `npc_eric_herald` |
 | **The Sunken Field** | Enemy encounter area | Open battlefield scarred by the Last War; `Enemy_Undead_Wight` incursions |
 | **Thornhollow Wood** | Enemy encounter area | Dense woodland bordering the Vale; territory of `Enemy_Beastkin_Alpha` and the `Quest_BeastHunt` questline |
 | **Duskwatch Tower** | Enemy encounter area | A half-collapsed old signal tower repurposed as a ritual site; `Enemy_Cultist_Warlock` reads the coming eclipse here |
@@ -33,17 +33,20 @@ NPCs have about the king without anyone saying so outright yet.
 
 ### Millhaven
 
-The Vale's only real settlement: a market town grown up around an old citadel —
-a gothic keep inside a curtain wall, dark stone and slate needle spires, its gate
-shut and its portcullis down, the king's crimson banners hanging from its walls.
-Streets of half-timbered houses run round it, with a mill on the edge of town,
-and the square before the gate doubles as `Shop_Vale_General`'s storefront (see
+The Vale's only real settlement: a walled market town grown up around an old
+citadel raised on a crag — a gothic keep inside a curtain wall, dark stone and
+slate needle spires, its gate shut and its portcullis down, the king's crimson
+banners hanging from its walls. A town wall with a gatehouse on each road rings
+streets of jettied half-timbered houses, shops and a chapel; the guildhall and
+the tavern face the citadel across the square, where a grand stair climbs to its
+sealed gate. The mill stands on a hill outside the walls among the tenant farms,
+and the square doubles as `Shop_Vale_General`'s storefront (see
 `items-and-economy.md` for its stock). The citadel is a landmark, not a
 garrison: nobody in town remembers it opened, and Valcrest Reach's real
 military strength is still concentrated at Corvane Keep, so the Vale survives
 day to day on the goodwill of a king who is running out of time.
-`npc_eric_herald` is posted in the square before the citadel's gate, and is the
-game's primary early-game story gateway.
+`npc_eric_herald` is posted in the square at the foot of the citadel's stair, and
+is the game's primary early-game story gateway.
 
 ### The Sunken Field
 

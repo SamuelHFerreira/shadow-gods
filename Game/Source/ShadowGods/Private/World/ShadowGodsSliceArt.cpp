@@ -7,20 +7,12 @@
 #include "Components/PointLightComponent.h"
 #include "Engine/PointLight.h"
 #include "Engine/World.h"
-#include "GameFramework/RotatingMovementComponent.h"
 #include "ProceduralMeshComponent.h"
 
 using namespace ShadowGodsSliceLayout;
 
 namespace ShadowGodsSliceArtPrivate
 {
-	float DistanceToSegment(const FVector2D& Point, const FVector2D& A, const FVector2D& B)
-	{
-		const FVector2D AB = B - A;
-		const double T = FMath::Clamp(FVector2D::DotProduct(Point - A, AB) / FMath::Max(AB.SizeSquared(), 1.0), 0.0, 1.0);
-		return static_cast<float>(FVector2D::Distance(Point, A + AB * T));
-	}
-
 	float Smooth(float Edge0, float Edge1, float X)
 	{
 		return FMath::SmoothStep(Edge0, Edge1, X);
@@ -30,25 +22,6 @@ namespace ShadowGodsSliceArtPrivate
 	{
 		return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Value * 255.f), 0, 255));
 	}
-
-	// Surfaces (see Game/Tools/art/generate_textures.py).
-	const FName Masonry(TEXT("Stone_Masonry"));
-	const FName Rock(TEXT("Stone_Rock"));
-	const FName Planks(TEXT("Wood_Planks"));
-	const FName DarkPlanks(TEXT("Wood_Planks:Dark"));
-	const FName Bark(TEXT("Wood_Bark"));
-	const FName Slate(TEXT("Roof_Slate"));
-	const FName Thatch(TEXT("Roof_Thatch"));
-	const FName Plaster(TEXT("Plaster_Daub"));
-	const FName Rust(TEXT("Metal_RustIron"));
-	const FName Steel(TEXT("Metal_DarkSteel"));
-	const FName Bone(TEXT("Bone_Aged"));
-	const FName Mud(TEXT("Ground_Mud"));
-	const FName Grass(TEXT("Ground_AutumnGrass"));
-	const FName Leaves(TEXT("Foliage_Autumn"));
-	const FName Needles(TEXT("Foliage_Dark"));
-	const FName Sackcloth(TEXT("Cloth_Rough:Umber"));
-	const FName Terrain(TEXT("Terrain"));
 }
 
 using namespace ShadowGodsSliceArtPrivate;
@@ -65,8 +38,9 @@ int32 FShadowGodsSliceArt::Build()
 {
 	BuildTerrain();
 	BuildBoundary();
-	BuildMillhaven();
+	BuildTown();
 	BuildCastle();
+	BuildOutskirts();
 	BuildSunkenField();
 	BuildThornhollow();
 	BuildDuskwatch();
@@ -77,7 +51,7 @@ int32 FShadowGodsSliceArt::Build()
 
 // --- infrastructure ----------------------------------------------------------------------------
 
-AActor* FShadowGodsSliceArt::Spawn(const FShadowGodsMeshBuilder& Builder, const TCHAR* Label, bool bMovable, bool bCastShadow)
+AActor* FShadowGodsSliceArt::Spawn(const FShadowGodsMeshBuilder& Builder, const TCHAR* Label, bool bMovable, bool bCastShadow, const FVector& Offset, float CullDistance)
 {
 	if (Builder.IsEmpty())
 	{
@@ -96,6 +70,11 @@ AActor* FShadowGodsSliceArt::Spawn(const FShadowGodsMeshBuilder& Builder, const 
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetCanEverAffectNavigation(false);
 	Mesh->SetCastShadow(bCastShadow);
+	Mesh->SetRelativeLocation(Offset);
+	if (CullDistance > 0.f)
+	{
+		Mesh->SetCullDistance(CullDistance);
+	}
 	Actor->SetRootComponent(Mesh);
 	Mesh->RegisterComponent();
 	Builder.Commit(Mesh, [this](FName Surface) { return MaterialFor(Surface); });
@@ -144,562 +123,15 @@ void FShadowGodsSliceArt::SpawnLight(const FVector& Location, const FLinearColor
 	}
 }
 
-// --- terrain and boundary ----------------------------------------------------------------------
-
-void FShadowGodsSliceArt::BuildTerrain()
-{
-	// Vertex colour = layer weights for M_SG_Terrain: base autumn grass, R mud, G cobbles,
-	// B scorched earth, A forest floor.
-	auto Weights = [](const FVector2D& P) -> FColor
-	{
-		const float Broad = FMath::PerlinNoise2D(P * 0.0011f);
-		const float Fine = FMath::PerlinNoise2D(P * 0.0047f + FVector2D(31.7f, 7.1f));
-
-		float Road = DistanceToSegment(P, RoadEastStart, RoadEastEnd);
-		Road = FMath::Min(Road, DistanceToSegment(P, FVector2D::ZeroVector, RoadNorthEnd));
-		Road = FMath::Min(Road, DistanceToSegment(P, FVector2D::ZeroVector, RoadSouthEnd));
-		const float Trails = FMath::Min(
-			DistanceToSegment(P, FVector2D(0.f, -3800.f), RoadEastStart),
-			DistanceToSegment(P, RoadEastEnd, FVector2D(0.f, 6900.f))) + 60.f;
-		Road = FMath::Min(Road, Trails);
-
-		const float Radius = static_cast<float>(P.Size());
-		float MudWeight = 1.f - Smooth(RoadHalfWidth * 0.55f, RoadHalfWidth * 1.5f, Road + Fine * 90.f);
-		MudWeight = FMath::Max(MudWeight, 0.6f * Smooth(0.2f, 0.6f, Broad) * (1.f - Smooth(TownRadius - 900.f, TownRadius, Radius)));
-
-		// Cobbles: the ring of streets round the citadel, the square before its gate, and the
-		// streets out of town.
-		const float RingDistance = FMath::Max(FMath::Abs(static_cast<float>(P.X)), FMath::Abs(static_cast<float>(P.Y)));
-		float Cobble = 1.f - Smooth(CastleRingRadius - 300.f, CastleRingRadius, RingDistance + Fine * 120.f);
-		const float SquareOutside = FMath::Max(
-			FMath::Max(GateSquareX.X - static_cast<float>(P.X), static_cast<float>(P.X) - GateSquareX.Y),
-			FMath::Max(GateSquareY.X - static_cast<float>(P.Y), static_cast<float>(P.Y) - GateSquareY.Y));
-		Cobble = FMath::Max(Cobble, 1.f - Smooth(-150.f, 60.f, SquareOutside + Fine * 90.f));
-		Cobble = FMath::Max(Cobble, (1.f - Smooth(150.f, 260.f, Road + Fine * 40.f)) * (1.f - Smooth(TownRadius - 500.f, TownRadius, Radius)));
-		MudWeight *= 1.f - Cobble * 0.8f;
-
-		const FVector2D Field = (P - SunkenFieldCenter) / FVector2D(1750.f, 2100.f);
-		float Scorched = 1.f - Smooth(0.7f, 1.05f, static_cast<float>(Field.Size()) + Broad * 0.18f);
-		if (P.X < BarrowNorthX + 500.f)
-		{
-			Scorched = FMath::Max(Scorched, 0.65f * Smooth(-0.1f, 0.4f, Broad + Fine * 0.3f));
-		}
-		// Scorch and cracked stone around the cult's tower.
-		const float Tower = static_cast<float>(FVector2D::Distance(P, FVector2D(TowerPlatformCenter.X, TowerPlatformCenter.Y)));
-		Scorched = FMath::Max(Scorched, 0.7f * (1.f - Smooth(800.f, 1300.f, Tower + Broad * 200.f)));
-
-		float Forest = Smooth(3400.f, 4100.f, static_cast<float>(P.Y) + Broad * 250.f) * (1.f - Smooth(2700.f, 3200.f, FMath::Abs(static_cast<float>(P.X)) + Fine * 150.f));
-		Forest *= 1.f - MudWeight * 0.85f;
-		Scorched *= 1.f - MudWeight * 0.6f;
-		return FColor(ToByte(MudWeight), ToByte(Cobble), ToByte(Scorched), ToByte(Forest));
-	};
-
-	FShadowGodsMeshBuilder Builder(11);
-	const float E = GroundHalfExtent + 1500.f;
-	Builder.AddGrid(ShadowGodsSliceArtPrivate::Terrain, FVector2D(-E, -E), FVector2D(E, E), 168, 168, [](const FVector2D&) { return 0.f; }, Weights);
-	Spawn(Builder, TEXT("Terrain"), false, false);
-}
-
-void FShadowGodsSliceArt::BuildBoundary()
-{
-	// Rock cliffs stand in for the boundary walls: a near row hugging the wall's inner face and a
-	// taller row behind it. The walls keep their collision; the rocks only overlap them.
-	int32 Seed = 300;
-	for (const FShadowGodsSliceArtLayout::FWall& Wall : Layout.Walls)
-	{
-		if (Wall.Kind != FShadowGodsSliceArtLayout::EWallKind::Boundary)
-		{
-			continue;
-		}
-		FShadowGodsMeshBuilder Builder(++Seed);
-		FRandomStream& Random = Builder.GetRandom();
-		const FVector Along = (Wall.To - Wall.From).GetSafeNormal2D();
-		FVector Out(-Along.Y, Along.X, 0.f);
-		const FVector Mid = (Wall.From + Wall.To) * 0.5f;
-		if (FVector::DotProduct(Out, Mid) < 0.f)
-		{
-			Out = -Out;
-		}
-		const float Length = FVector::Dist2D(Wall.From, Wall.To);
-		const FVector InnerFace = -Out * (Wall.Thickness * 0.5f);
-		for (float Distance = 0.f; Distance < Length + 400.f; Distance += Random.FRandRange(330.f, 480.f))
-		{
-			const FVector Spot = Wall.From + Along * Distance + InnerFace;
-			const FVector Near(Random.FRandRange(320.f, 480.f), Random.FRandRange(320.f, 480.f), Random.FRandRange(300.f, 600.f));
-			Builder.AddBlob(Rock, Spot + Out * (Near.X * 0.95f) + FVector(0.f, 0.f, Near.Z * 0.1f), Near, 3, 0.42f, 2.4f, -0.55f, true);
-			const FVector Far(Random.FRandRange(650.f, 1050.f), Random.FRandRange(650.f, 1050.f), Random.FRandRange(700.f, 1450.f));
-			Builder.AddBlob(TEXT("Stone_Rock:Dark"), Spot + Along * 220.f + Out * (Far.X + 450.f) + FVector(0.f, 0.f, Far.Z * 0.05f), Far, 3, 0.4f, 2.f, -0.6f, true);
-			if (Random.FRand() < 0.35f)
-			{
-				// Fallen boulders at the cliff's foot.
-				const FVector Small(Random.FRandRange(60.f, 120.f), Random.FRandRange(60.f, 120.f), Random.FRandRange(50.f, 100.f));
-				Builder.AddBlob(Rock, Spot - Out * Random.FRandRange(-20.f, 60.f) + Along * Random.FRandRange(-150.f, 150.f), Small, 1, 0.25f, 2.2f, -0.3f);
-			}
-		}
-		Spawn(Builder, TEXT("Cliffs"));
-	}
-}
-
-// --- Millhaven ---------------------------------------------------------------------------------
-
-void FShadowGodsSliceArt::AddHouse(FShadowGodsMeshBuilder& Builder, const FShadowGodsSliceArtLayout::FPlacement& House, int32 Index)
-{
-	FRandomStream& Random = Builder.GetRandom();
-	const FTransform Frame(House.Rotation, House.Location);
-	Builder.SetTransform(Frame);
-
-	const float L = HouseLength * 0.5f;
-	const float W = HouseWidth * 0.5f;
-	const float H = House.Height > 0.f ? House.Height : HouseWallHeight;
-	const bool bUpper = H > HouseWallHeight + 1.f;
-	const float Plinth = 70.f;
-	// Window rows: the ground floor, and the upper floor's when there is one.
-	TArray<float, TInlineAllocator<2>> WindowRows = { 268.f };
-	if (bUpper)
-	{
-		WindowRows.Add(268.f + HouseUpperStory);
-	}
-	// Limewash in a few shades, so the streets aren't one colour.
-	static const FName Washes[] = { Plaster, FName(TEXT("Plaster_Daub:Ash")), FName(TEXT("Plaster_Daub:Umber")) };
-	const FName Wash = Washes[Index % UE_ARRAY_COUNT(Washes)];
-
-	Builder.AddRoughBox(Masonry, FVector(0.f, 0.f, Plinth * 0.5f), FVector(L + 12.f, W + 12.f, Plinth * 0.5f), 3.f);
-	Builder.AddBox(Wash, FVector(0.f, 0.f, (Plinth + H) * 0.5f), FVector(L, W, (H - Plinth) * 0.5f));
-
-	// Timber frame: corner posts, sill / middle rail / top plate, studs and braces.
-	const float Proud = 4.f;
-	for (int32 SX = -1; SX <= 1; SX += 2)
-	{
-		for (int32 SY = -1; SY <= 1; SY += 2)
-		{
-			Builder.AddBeam(DarkPlanks, FVector(SX * (L + Proud), SY * (W + Proud), Plinth), FVector(SX * (L + Proud), SY * (W + Proud), H + 6.f), 18.f);
-		}
-	}
-	TArray<float, TInlineAllocator<5>> Rails = { Plinth + 6.f, 215.f };
-	if (bUpper)
-	{
-		Rails.Add(HouseWallHeight - 6.f); // the upper floor's sill beam
-	}
-	Rails.Add(H - 6.f);
-	for (float Z : Rails)
-	{
-		Builder.AddBeam(DarkPlanks, FVector(-L - Proud, W + Proud, Z), FVector(L + Proud, W + Proud, Z), 14.f);
-		Builder.AddBeam(DarkPlanks, FVector(-L - Proud, -W - Proud, Z), FVector(L + Proud, -W - Proud, Z), 14.f);
-		Builder.AddBeam(DarkPlanks, FVector(L + Proud, -W - Proud, Z), FVector(L + Proud, W + Proud, Z), 14.f);
-		Builder.AddBeam(DarkPlanks, FVector(-L - Proud, -W - Proud, Z), FVector(-L - Proud, W + Proud, Z), 14.f);
-	}
-
-	// The door faces the street, on the citadel's side.
-	const FVector ToSquare = Frame.InverseTransformPosition(FVector::ZeroVector);
-	const float DoorSide = ToSquare.Y >= 0.f ? 1.f : -1.f;
-	for (int32 SideIndex = 0; SideIndex < 2; ++SideIndex)
-	{
-		const float SY = SideIndex == 0 ? 1.f : -1.f;
-		const float Y = SY * (W + Proud);
-		for (float X = -L + 135.f; X < L - 60.f; X += 135.f)
-		{
-			const bool bDoorBay = SY == DoorSide && FMath::Abs(X) < 70.f;
-			if (!bDoorBay)
-			{
-				Builder.AddBeam(DarkPlanks, FVector(X, Y, Plinth), FVector(X, Y, H), 12.f);
-			}
-		}
-		// Braces in the end bays, one per panel between the rails.
-		for (int32 Rail = 0; Rail + 1 < Rails.Num(); ++Rail)
-		{
-			const float Bottom = Rails[Rail] + 10.f;
-			const float Top = Rails[Rail + 1] - 10.f;
-			Builder.AddBeam(DarkPlanks, FVector(-L, Y, Bottom), FVector(-L + 125.f, Y, Top), 10.f);
-			Builder.AddBeam(DarkPlanks, FVector(L, Y, Bottom), FVector(L - 125.f, Y, Top), 10.f);
-		}
-
-		// Windows between the studs; some lit from within.
-		for (int32 Window = 0; Window < 2 * WindowRows.Num(); ++Window)
-		{
-			const float X = (Window % 2 == 0) ? -202.f : 202.f;
-			const FVector Center(X, Y + SY * 2.f, WindowRows[Window / 2]);
-			const bool bLit = Random.FRand() < 0.55f;
-			Builder.AddBox(bLit ? FName(TEXT("Glow_Candle")) : FName(TEXT("Stone_Rock:Void")), Center - FVector(0.f, SY * 4.f, 0.f), FVector(32.f, 3.f, 30.f));
-			Builder.AddBeam(DarkPlanks, Center + FVector(-36.f, 0.f, -34.f), Center + FVector(36.f, 0.f, -34.f), 10.f);
-			Builder.AddBeam(DarkPlanks, Center + FVector(-36.f, 0.f, 34.f), Center + FVector(36.f, 0.f, 34.f), 10.f);
-			Builder.AddBeam(DarkPlanks, Center + FVector(0.f, 0.f, -30.f), Center + FVector(0.f, 0.f, 30.f), 5.f);
-			// An open shutter.
-			Builder.AddOrientedBox(Planks, Center + FVector(-62.f, SY * 14.f, 0.f), FRotator(0.f, SY * 35.f, 0.f), FVector(22.f, 2.5f, 32.f));
-		}
-	}
-
-	// Door, frame and step.
-	const float DoorY = DoorSide * (W + 6.f);
-	Builder.AddBox(DarkPlanks, FVector(0.f, DoorY, Plinth + 100.f), FVector(52.f, 4.f, 100.f));
-	Builder.AddBeam(Planks, FVector(-60.f, DoorY, Plinth), FVector(-60.f, DoorY, Plinth + 212.f), 12.f);
-	Builder.AddBeam(Planks, FVector(60.f, DoorY, Plinth), FVector(60.f, DoorY, Plinth + 212.f), 12.f);
-	Builder.AddBeam(Planks, FVector(-66.f, DoorY, Plinth + 212.f), FVector(66.f, DoorY, Plinth + 212.f), 14.f);
-	Builder.AddBox(Rust, FVector(32.f, DoorY + DoorSide * 5.f, Plinth + 95.f), FVector(6.f, 2.f, 6.f));
-	Builder.AddRoughBox(Masonry, FVector(0.f, DoorSide * (W + 45.f), 12.f), FVector(70.f, 32.f, 12.f), 2.f);
-
-	// Short-wall windows.
-	for (int32 Window = 0; Window < 2 * WindowRows.Num(); ++Window)
-	{
-		const float SX = (Window % 2 == 0) ? -1.f : 1.f;
-		const FVector Center(SX * (L + Proud + 2.f), 0.f, WindowRows[Window / 2]);
-		Builder.AddBox(Random.FRand() < 0.5f ? FName(TEXT("Glow_Candle")) : FName(TEXT("Stone_Rock:Void")), Center - FVector(SX * 4.f, 0.f, 0.f), FVector(3.f, 32.f, 30.f));
-		Builder.AddBeam(DarkPlanks, Center + FVector(0.f, -36.f, -34.f), Center + FVector(0.f, 36.f, -34.f), 10.f);
-		Builder.AddBeam(DarkPlanks, Center + FVector(0.f, -36.f, 34.f), Center + FVector(0.f, 36.f, 34.f), 10.f);
-	}
-
-	// Roof, ridge and chimney.
-	const bool bThatch = Index % 3 == 1;
-	const float RoofHeight = bThatch ? 290.f : 250.f;
-	Builder.AddGableRoof(bThatch ? Thatch : Slate, Wash, FVector(0.f, 0.f, H), L * 2.f + 10.f, W * 2.f + 10.f, RoofHeight, bThatch ? 60.f : 45.f, bThatch ? 32.f : 14.f);
-	if (!bThatch)
-	{
-		Builder.AddBeam(DarkPlanks, FVector(-L - 50.f, 0.f, H + RoofHeight + 6.f), FVector(L + 50.f, 0.f, H + RoofHeight + 6.f), 18.f);
-	}
-	if (Index % 2 == 0)
-	{
-		const FVector ChimneyBase(L * 0.45f, -W * 0.35f, H);
-		Builder.AddRoughBox(Masonry, ChimneyBase + FVector(0.f, 0.f, 170.f), FVector(32.f, 32.f, 170.f), 2.f);
-		Builder.AddRoughBox(Masonry, ChimneyBase + FVector(0.f, 0.f, 345.f), FVector(38.f, 38.f, 8.f), 1.f);
-	}
-
-	// Clutter by the back wall: a barrel and a woodpile.
-	Builder.ResetTransform();
-	AddBarrel(Builder, Frame.TransformPosition(FVector(L - 40.f, -DoorSide * (W + 45.f), 0.f)));
-	Builder.SetTransform(Frame);
-	for (int32 Log = 0; Log < 5; ++Log)
-	{
-		const float Row = Log < 3 ? 0.f : 1.f;
-		const float Column = Log < 3 ? Log : (Log - 3) + 0.5f;
-		const FVector Start(-L + 30.f, -DoorSide * (W + 28.f + Column * 25.f), 13.f + Row * 22.f);
-		Builder.AddBeam(Bark, Start, Start + FVector(120.f, 0.f, 0.f), 23.f);
-	}
-	Builder.ResetTransform();
-}
-
-void FShadowGodsSliceArt::AddBarrel(FShadowGodsMeshBuilder& Builder, const FVector& Base)
-{
-	Builder.AddCylinder(Planks, Base, 27.f, 32.f, 42.f, 14, true, false);
-	Builder.AddCylinder(Planks, Base + FVector(0.f, 0.f, 42.f), 32.f, 27.f, 42.f, 14, false, true);
-	for (float Z : { 10.f, 40.f, 72.f })
-	{
-		const float Radius = Z < 42.f ? FMath::Lerp(27.f, 32.f, Z / 42.f) : FMath::Lerp(32.f, 27.f, (Z - 42.f) / 42.f);
-		Builder.AddCylinder(Rust, Base + FVector(0.f, 0.f, Z - 3.f), Radius + 1.2f, Radius + 1.2f, 6.f, 14, false, false);
-	}
-}
-
-void FShadowGodsSliceArt::BuildMillhaven()
-{
-	int32 Index = 0;
-	for (const FShadowGodsSliceArtLayout::FPlacement& House : Layout.Houses)
-	{
-		FShadowGodsMeshBuilder Builder(1000 + Index);
-		AddHouse(Builder, House, Index);
-		Spawn(Builder, TEXT("House"));
-		++Index;
-	}
-
-	// The windmill: a stone tower, thatched cap and turning sails facing the village.
-	{
-		FShadowGodsMeshBuilder Builder(1100);
-		Builder.AddCylinder(Masonry, MillCenter, MillRadius + 15.f, MillRadius - 10.f, MillHeight - 20.f, 24, false, false, 4.f, 6);
-		for (float Z : { 280.f, 600.f })
-		{
-			Builder.AddCylinder(Rock, MillCenter + FVector(0.f, 0.f, Z), MillRadius + 14.f - Z * 0.028f, MillRadius + 12.f - Z * 0.028f, 22.f, 24, false, true);
-		}
-		Builder.AddCylinder(Thatch, MillCenter + FVector(0.f, 0.f, MillHeight - 30.f), MillRadius + 45.f, MillRadius + 40.f, 40.f, 24, true, false);
-		Builder.AddCone(Thatch, MillCenter + FVector(0.f, 0.f, MillHeight + 10.f), MillCenter + FVector(0.f, 0.f, MillHeight + 330.f), MillRadius + 40.f, 24);
-
-		const FVector ToVillage = (-MillCenter).GetSafeNormal2D();
-		const FVector Right(-ToVillage.Y, ToVillage.X, 0.f);
-		const FVector DoorBase = MillCenter + ToVillage * (MillRadius + 8.f);
-		Builder.SetTransform(FTransform(ToVillage.Rotation(), DoorBase));
-		Builder.AddBox(DarkPlanks, FVector(0.f, 0.f, 110.f), FVector(6.f, 55.f, 110.f));
-		Builder.AddBeam(Planks, FVector(4.f, -62.f, 0.f), FVector(4.f, -62.f, 228.f), 14.f);
-		Builder.AddBeam(Planks, FVector(4.f, 62.f, 0.f), FVector(4.f, 62.f, 228.f), 14.f);
-		Builder.AddBeam(Planks, FVector(4.f, -68.f, 228.f), FVector(4.f, 68.f, 228.f), 16.f);
-		Builder.AddBox(TEXT("Glow_Candle"), FVector(-6.f, 0.f, 470.f), FVector(4.f, 22.f, 30.f));
-		Builder.ResetTransform();
-		AddBarrel(Builder, DoorBase + Right * 110.f + ToVillage * 30.f);
-		for (int32 Sack = 0; Sack < 3; ++Sack)
-		{
-			Builder.AddBlob(Sackcloth, DoorBase - Right * (100.f + Sack * 30.f) + ToVillage * 40.f + FVector(0.f, 0.f, 22.f + (Sack == 2 ? 30.f : 0.f)), FVector(24.f, 20.f, 26.f), 1, 0.15f, 2.f, -0.5f);
-		}
-		Spawn(Builder, TEXT("Mill"));
-
-		// Sails: their own movable actor, turning slowly.
-		FShadowGodsMeshBuilder Sails(1101);
-		Sails.AddCylinder(DarkPlanks, FVector(-30.f, 0.f, 0.f), 26.f, 22.f, 1.f, 12, false, false);
-		Sails.SetTransform(FTransform(FRotator(90.f, 0.f, 0.f), FVector::ZeroVector));
-		Sails.AddCylinder(DarkPlanks, FVector(0.f, 0.f, -40.f), 24.f, 24.f, 80.f, 12, true, true);
-		Sails.ResetTransform();
-		for (int32 Arm = 0; Arm < 4; ++Arm)
-		{
-			const float Angle = Arm * 90.f + 15.f;
-			const FVector Direction(0.f, FMath::Cos(FMath::DegreesToRadians(Angle)), FMath::Sin(FMath::DegreesToRadians(Angle)));
-			const FVector Across(0.f, -Direction.Z, Direction.Y);
-			Sails.AddBeam(DarkPlanks, Direction * 20.f, Direction * 480.f, 14.f);
-			for (float Distance = 120.f; Distance <= 460.f; Distance += 68.f)
-			{
-				Sails.AddBeam(Planks, Direction * Distance, Direction * Distance + Across * 95.f, 6.f);
-			}
-			Sails.AddBeam(Planks, Direction * 110.f + Across * 95.f, Direction * 470.f + Across * 95.f, 6.f);
-			Sails.SetTransform(FTransform(FRotationMatrix::MakeFromXZ(FVector::ForwardVector, Direction).Rotator(), Direction * 290.f + Across * 50.f + FVector(4.f, 0.f, 0.f)));
-			Sails.AddBox(TEXT("Cloth_Rough:Umber"), FVector::ZeroVector, FVector(1.5f, 44.f, 170.f));
-			Sails.ResetTransform();
-		}
-		if (AActor* SailActor = Spawn(Sails, TEXT("MillSails"), true))
-		{
-			SailActor->SetActorLocationAndRotation(MillCenter + ToVillage * (MillRadius + 40.f) + FVector(0.f, 0.f, 760.f), ToVillage.Rotation());
-			URotatingMovementComponent* Rotation = NewObject<URotatingMovementComponent>(SailActor);
-			Rotation->RotationRate = FRotator(0.f, 0.f, 9.f);
-			Rotation->RegisterComponent();
-		}
-	}
-
-	// The trader's stall: counter, posts, a crimson awning, wares.
-	{
-		FShadowGodsMeshBuilder Builder(1200);
-		const FVector C = StallCenter;
-		Builder.AddRoughBox(Planks, C + FVector(0.f, 0.f, 48.f), FVector(StallSize.X * 0.5f, StallSize.Y * 0.5f, 48.f), 1.5f);
-		Builder.AddBox(DarkPlanks, C + FVector(0.f, 0.f, 99.f), FVector(StallSize.X * 0.5f + 8.f, StallSize.Y * 0.5f + 8.f, 4.f));
-		for (int32 SX = -1; SX <= 1; SX += 2)
-		{
-			for (int32 SY = -1; SY <= 1; SY += 2)
-			{
-				const float Top = SY > 0 ? 250.f : 205.f;
-				Builder.AddBeam(DarkPlanks, C + FVector(SX * 78.f, SY * 128.f, 0.f), C + FVector(SX * 78.f, SY * 128.f, Top), 12.f);
-			}
-		}
-		const FVector Back = C + FVector(0.f, 150.f, 255.f);
-		const FVector Front = C + FVector(0.f, -190.f, 196.f);
-		Builder.SetTransform(FTransform(FRotationMatrix::MakeFromYZ((Back - Front).GetSafeNormal(), FVector::UpVector).Rotator(), (Back + Front) * 0.5f));
-		Builder.AddBox(TEXT("Cloth_Rough:Crimson"), FVector::ZeroVector, FVector(100.f, FVector::Dist(Back, Front) * 0.5f, 1.5f));
-		Builder.ResetTransform();
-		for (int32 Item = 0; Item < 7; ++Item)
-		{
-			const FVector Spot = C + FVector(FMath::Lerp(-55.f, 55.f, (Item % 2) * 1.f), FMath::Lerp(-110.f, 110.f, Item / 6.f), 103.f);
-			if (Item % 3 == 0)
-			{
-				Builder.AddCylinder(TEXT("Glow_Ember"), Spot, 6.f, 4.f, 16.f, 8, true, true);
-			}
-			else
-			{
-				Builder.AddBlob(Sackcloth, Spot + FVector(0.f, 0.f, 14.f), FVector(18.f, 16.f, 16.f), 1, 0.15f, 2.f, -0.4f);
-			}
-		}
-		AddBarrel(Builder, C + FVector(-60.f, -190.f, 0.f));
-		AddBarrel(Builder, C + FVector(40.f, -205.f, 0.f));
-		Builder.AddRoughBox(Planks, C + FVector(115.f, 30.f, 30.f), FVector(32.f, 32.f, 30.f), 1.f);
-		Builder.AddRoughBox(Planks, C + FVector(112.f, 32.f, 82.f), FVector(26.f, 26.f, 22.f), 1.f);
-		Spawn(Builder, TEXT("Stall"));
-	}
-
-	// The well: a stone ring, dark water, a little roof and a bucket.
-	{
-		FShadowGodsMeshBuilder Builder(1300);
-		const FVector C = WellCenter;
-		Builder.AddCylinder(Masonry, C, WellRadius + 8.f, WellRadius + 4.f, WellHeight - 8.f, 20, false, false, 2.f, 2);
-		for (int32 Block = 0; Block < 14; ++Block)
-		{
-			const float Angle = 2.f * PI * Block / 14;
-			const FVector Spot = C + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * (WellRadius - 4.f) + FVector(0.f, 0.f, WellHeight - 4.f);
-			Builder.AddOrientedBox(Masonry, Spot, FRotator(0.f, FMath::RadiansToDegrees(Angle), 0.f), FVector(14.f, 19.f, 7.f), 1.5f);
-		}
-		Builder.AddCylinder(TEXT("Stone_Rock:Water"), C + FVector(0.f, 0.f, 60.f), WellRadius - 12.f, WellRadius - 12.f, 1.f, 20, false, true);
-		Builder.AddBeam(DarkPlanks, C + FVector(0.f, -WellRadius - 6.f, 0.f), C + FVector(0.f, -WellRadius - 6.f, 240.f), 14.f);
-		Builder.AddBeam(DarkPlanks, C + FVector(0.f, WellRadius + 6.f, 0.f), C + FVector(0.f, WellRadius + 6.f, 240.f), 14.f);
-		Builder.AddBeam(Planks, C + FVector(0.f, -WellRadius - 20.f, 205.f), C + FVector(0.f, WellRadius + 20.f, 205.f), 10.f);
-		Builder.SetTransform(FTransform(FRotator(0.f, 90.f, 0.f), C + FVector(0.f, 0.f, 236.f)));
-		Builder.AddGableRoof(Slate, Planks, FVector::ZeroVector, 230.f, 80.f, 55.f, 25.f, 8.f);
-		Builder.ResetTransform();
-		Builder.AddBeam(Bark, C + FVector(0.f, 20.f, 205.f), C + FVector(0.f, 20.f, 150.f), 2.f);
-		Builder.AddCylinder(Planks, C + FVector(0.f, 20.f, 128.f), 12.f, 14.f, 22.f, 10, true, false);
-		Spawn(Builder, TEXT("Well"));
-	}
-
-	// The Shrine of the Vale: stepped base, banded pillar, a held light, candles.
-	if (const FVector* ShrinePoint = PointsOfInterest.Find(UShadowGodsSliceWorldSubsystem::POI_MillhavenShrine))
-	{
-		FShadowGodsMeshBuilder Builder(1400);
-		const FVector P = *ShrinePoint + ShrinePillarOffset;
-		Builder.AddCylinder(Masonry, P, 112.f, 108.f, 18.f, 20, false, true, 1.5f);
-		Builder.AddCylinder(Masonry, P + FVector(0.f, 0.f, 18.f), 86.f, 82.f, 18.f, 20, false, true, 1.5f);
-		Builder.AddCylinder(Masonry, P + FVector(0.f, 0.f, 36.f), 62.f, 58.f, 16.f, 20, false, true, 1.f);
-		Builder.AddCylinder(Masonry, P + FVector(0.f, 0.f, 52.f), 34.f, 30.f, 222.f, 16, false, false, 1.f, 4);
-		for (float Z : { 80.f, 160.f, 250.f })
-		{
-			Builder.AddCylinder(Rock, P + FVector(0.f, 0.f, Z), 37.f - Z * 0.012f, 37.f - Z * 0.012f, 9.f, 16, true, true);
-		}
-		Builder.AddCylinder(Masonry, P + FVector(0.f, 0.f, 274.f), 30.f, 46.f, 22.f, 16, false, true);
-		Builder.AddBlob(TEXT("Glow_Shrine"), P + FVector(0.f, 0.f, 334.f), FVector(28.f), 2, 0.06f, 2.f);
-		for (int32 Prong = 0; Prong < 3; ++Prong)
-		{
-			const float Angle = 2.f * PI * Prong / 3;
-			const FVector Out(FMath::Cos(Angle), FMath::Sin(Angle), 0.f);
-			Builder.AddCone(Steel, P + Out * 40.f + FVector(0.f, 0.f, 294.f), P + Out * 18.f + FVector(0.f, 0.f, 370.f), 5.f, 6);
-		}
-		for (int32 Candle = 0; Candle < 9; ++Candle)
-		{
-			const float Angle = 2.f * PI * Candle / 9 + 0.3f;
-			const float Height = 10.f + (Candle % 3) * 6.f;
-			const FVector Spot = P + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * 74.f + FVector(0.f, 0.f, 36.f);
-			Builder.AddCylinder(Bone, Spot, 3.5f, 3.2f, Height, 8, false, true);
-			Builder.AddBlob(TEXT("Glow_Candle"), Spot + FVector(0.f, 0.f, Height + 3.f), FVector(1.6f, 1.6f, 3.f), 1, 0.f, 1.f);
-		}
-		Spawn(Builder, TEXT("Shrine"));
-		SpawnLight(P + FVector(0.f, 0.f, 60.f), FLinearColor(1.f, 0.7f, 0.35f), 900.f, 350.f, true);
-	}
-
-	// Lantern posts: the square, the foot of the citadel's walls, the streets. Each arm leans over
-	// the way people walk.
-	{
-		FShadowGodsMeshBuilder Builder(1500);
-		struct FLantern { FVector2D Spot; FVector2D Arm; };
-		const float Foot = CastleHalfSize + 150.f;
-		const FLantern Lanterns[] = {
-			{ FVector2D(900.f, -1380.f), FVector2D(-1.f, 0.f) },
-			{ FVector2D(-900.f, -1380.f), FVector2D(1.f, 0.f) },
-			{ FVector2D(330.f, -2630.f), FVector2D(-1.f, 0.f) },
-			{ FVector2D(-330.f, -2630.f), FVector2D(1.f, 0.f) },
-			{ FVector2D(Foot, 500.f), FVector2D(1.f, 0.f) },
-			{ FVector2D(Foot, -500.f), FVector2D(1.f, 0.f) },
-			{ FVector2D(500.f, Foot), FVector2D(0.f, 1.f) },
-			{ FVector2D(-500.f, Foot), FVector2D(0.f, 1.f) },
-			{ FVector2D(-Foot, 500.f), FVector2D(-1.f, 0.f) },
-			{ FVector2D(-Foot, -500.f), FVector2D(-1.f, 0.f) },
-			{ FVector2D(330.f, 2630.f), FVector2D(-1.f, 0.f) },
-			{ FVector2D(2630.f, -330.f), FVector2D(0.f, 1.f) },
-		};
-		for (const FLantern& Post : Lanterns)
-		{
-			const FVector Base(Post.Spot, 0.f);
-			const FVector Arm = FVector(Post.Arm, 0.f) * 45.f;
-			Builder.AddRoughBox(Masonry, Base + FVector(0.f, 0.f, 15.f), FVector(22.f, 22.f, 15.f), 1.f);
-			Builder.AddBeam(DarkPlanks, Base + FVector(0.f, 0.f, 30.f), Base + FVector(0.f, 0.f, 300.f), 14.f);
-			Builder.AddBeam(DarkPlanks, Base + FVector(0.f, 0.f, 290.f), Base + Arm + FVector(0.f, 0.f, 290.f), 9.f);
-			const FVector Lantern = Base + Arm + FVector(0.f, 0.f, 255.f);
-			Builder.AddBox(TEXT("Glow_Candle"), Lantern, FVector(11.f, 11.f, 15.f));
-			Builder.AddCone(Rust, Lantern + FVector(0.f, 0.f, 15.f), Lantern + FVector(0.f, 0.f, 32.f), 17.f, 4);
-			for (int32 SX = -1; SX <= 1; SX += 2)
-			{
-				for (int32 SY = -1; SY <= 1; SY += 2)
-				{
-					Builder.AddBeam(Rust, Lantern + FVector(SX * 12.f, SY * 12.f, -16.f), Lantern + FVector(SX * 12.f, SY * 12.f, 16.f), 2.5f);
-				}
-			}
-			SpawnLight(Lantern, FLinearColor(1.f, 0.62f, 0.3f), 1500.f, 900.f, true, 0.25f);
-		}
-		Spawn(Builder, TEXT("Lanterns"));
-	}
-
-	// Market clutter round the square and the streets: barrels, crates and sacks by the walls.
-	{
-		FShadowGodsMeshBuilder Builder(1700);
-		FRandomStream& Random = Builder.GetRandom();
-		const FVector2D Piles[] = { FVector2D(-1180.f, -1960.f), FVector2D(1180.f, -1980.f), FVector2D(-330.f, -2050.f), FVector2D(1300.f, 1300.f), FVector2D(-1250.f, 1300.f), FVector2D(330.f, 2050.f) };
-		for (const FVector2D& Pile : Piles)
-		{
-			const FVector Base(Pile, 0.f);
-			AddBarrel(Builder, Base);
-			AddBarrel(Builder, Base + FVector(Random.FRandRange(55.f, 70.f), Random.FRandRange(-20.f, 20.f), 0.f));
-			const float Yaw = Random.FRandRange(-20.f, 20.f);
-			Builder.AddOrientedBox(Planks, Base + FVector(-30.f, 70.f, 30.f), FRotator(0.f, Yaw, 0.f), FVector(32.f, 32.f, 30.f), 1.f);
-			Builder.AddOrientedBox(Planks, Base + FVector(-26.f, 72.f, 82.f), FRotator(0.f, Yaw + 12.f, 0.f), FVector(24.f, 24.f, 22.f), 1.f);
-			Builder.AddBlob(Sackcloth, Base + FVector(40.f, 75.f, 22.f), FVector(24.f, 20.f, 26.f), 1, 0.15f, 2.f, -0.5f);
-		}
-		Spawn(Builder, TEXT("Market"));
-	}
-
-	BuildTownArch();
-}
-
-void FShadowGodsSliceArt::BuildTownArch()
-{
-	// Where the western road enters the town: two masonry piers and a pointed arch of voussoirs,
-	// coursed stone filling the spandrels, a crenellated top, the king's banners, a hanging lantern.
-	FShadowGodsMeshBuilder Builder(1600);
-	const float Y = TownArchY;
-	const float PierHalf = 55.f;
-	const float Inner = TownArchHalfSpan - PierHalf;   // half the opening
-	const float Outer = TownArchHalfSpan + PierHalf;
-	const float Spring = 420.f;
-	const float Radius = Inner + 55.f;                  // a blunt two-centred arch
-	const float Ring = 55.f;                            // depth of the voussoirs
-	const float Top = 1000.f;
-	const FName Arch(TEXT("Stone_Masonry"));
-
-	for (int32 Side = -1; Side <= 1; Side += 2)
-	{
-		Builder.AddRoughBox(Arch, FVector(Side * TownArchHalfSpan, Y, Spring * 0.5f), FVector(PierHalf + 4.f, PierHalf + 4.f, Spring * 0.5f), 2.f);
-		Builder.AddRoughBox(Masonry, FVector(Side * TownArchHalfSpan, Y, 20.f), FVector(PierHalf + 12.f, PierHalf + 12.f, 20.f), 2.f);
-		Builder.AddRoughBox(Arch, FVector(Side * TownArchHalfSpan, Y, Spring + 8.f), FVector(PierHalf + 10.f, PierHalf + 10.f, 8.f), 1.f);
-	}
-	// Voussoirs on the two arcs (centres either side of the middle), and the keystone.
-	const float CentreX = Inner - Radius;
-	const float Sweep = FMath::Acos(-CentreX / Radius);
-	constexpr int32 Stones = 7;
-	for (int32 Side = -1; Side <= 1; Side += 2)
-	{
-		for (int32 Stone = 0; Stone < Stones; ++Stone)
-		{
-			const float Angle = Sweep * (Stone + 0.5f) / Stones;
-			const FVector Radial(Side * FMath::Cos(Angle), 0.f, FMath::Sin(Angle));
-			const FVector Tangent(-Side * FMath::Sin(Angle), 0.f, FMath::Cos(Angle));
-			const FVector Center = FVector(Side * CentreX, Y, Spring) + Radial * (Radius + Ring * 0.5f);
-			Builder.AddOrientedBox(Arch, Center, FRotationMatrix::MakeFromYZ(Tangent, Radial).Rotator(), FVector(PierHalf, Radius * Sweep / Stones * 0.5f - 1.5f, Ring * 0.5f), 1.5f);
-		}
-	}
-	const float Apex = Spring + FMath::Sqrt(Radius * Radius - CentreX * CentreX);
-	Builder.AddRoughBox(Arch, FVector(0.f, Y, Apex + Ring * 0.5f), FVector(22.f, PierHalf + 6.f, Ring * 0.6f), 1.f);
-	// Coursed spandrels up to the top, each course stopping at the arch's back.
-	for (float Z = Spring + 20.f; Z < Top; Z += 40.f)
-	{
-		const float Above = Z - Spring;
-		const float Extrados = Radius + Ring;
-		const float Opening = Above < Extrados ? FMath::Max(0.f, FMath::Sqrt(Extrados * Extrados - Above * Above) + CentreX) : 0.f;
-		const float Fill = Outer - Opening;
-		if (Fill > 8.f)
-		{
-			for (int32 Side = -1; Side <= 1; Side += 2)
-			{
-				Builder.AddRoughBox(Masonry, FVector(Side * (Opening + Fill * 0.5f), Y, Z), FVector(Fill * 0.5f, PierHalf - 4.f, 19.f), 1.5f);
-			}
-		}
-	}
-	Builder.AddRoughBox(Arch, FVector(0.f, Y, Top + 10.f), FVector(Outer + 12.f, PierHalf + 10.f, 12.f), 1.f);
-	for (float X = -Outer + 30.f; X < Outer; X += 95.f)
-	{
-		Builder.AddRoughBox(Masonry, FVector(X, Y, Top + 55.f), FVector(26.f, PierHalf - 4.f, 34.f), 1.5f);
-	}
-	// Banners on the side the road comes from, a lantern on a chain under the arch.
-	for (int32 Side = -1; Side <= 1; Side += 2)
-	{
-		AddBanner(Builder, FVector(Side * TownArchHalfSpan, Y - PierHalf - 8.f, Top - 30.f), -90.f, 360.f, TEXT("Cloth_Rough:Crimson"), true);
-	}
-	const FVector Lantern(0.f, Y, Apex - 150.f);
-	Builder.AddBeam(Rust, Lantern + FVector(0.f, 0.f, 16.f), FVector(0.f, Y, Apex - 4.f), 2.5f);
-	Builder.AddBox(TEXT("Glow_Candle"), Lantern, FVector(11.f, 11.f, 15.f));
-	Builder.AddCone(Rust, Lantern + FVector(0.f, 0.f, 15.f), Lantern + FVector(0.f, 0.f, 32.f), 17.f, 4);
-	Spawn(Builder, TEXT("TownArch"));
-	SpawnLight(Lantern, FLinearColor(1.f, 0.62f, 0.3f), 1500.f, 900.f, true, 0.25f);
-}
-
 // --- the citadel -------------------------------------------------------------------------------
 
 namespace ShadowGodsCastleArt
 {
-	const FName Stone(TEXT("Stone_Masonry:Dark"));
-	const FName Trim(TEXT("Stone_Masonry:Ash"));
-	const FName Gold(TEXT("Metal_DarkSteel:Gold"));
-	const FName Void(TEXT("Stone_Rock:Void"));
-	const FName ColdGlow(TEXT("Glow_Rune"));
-	const FName WarmGlow(TEXT("Glow_Candle"));
-
 	/**
 	 * A pointed arch's outline (X across, Y up, base on Y = 0): straight jambs, then two arcs of
 	 * radius Width * RadiusScale meeting at the apex (1 = equilateral; lower is blunter).
 	 */
-	TArray<FVector2D> PointedArch(float Width, float Height, float RadiusScale = 1.f)
+	TArray<FVector2D> PointedArch(float Width, float Height, float RadiusScale)
 	{
 		const float A = Width * 0.5f;
 		const float R = FMath::Max(A + 1.f, Width * RadiusScale);
@@ -722,7 +154,7 @@ namespace ShadowGodsCastleArt
 	}
 
 	/** Half the opening's width at height Z inside the arch above (same parameters as PointedArch). */
-	float ArchHalfWidthAt(float Width, float Height, float Z, float RadiusScale = 1.f)
+	float ArchHalfWidthAt(float Width, float Height, float Z, float RadiusScale)
 	{
 		const float A = Width * 0.5f;
 		const float R = FMath::Max(A + 1.f, Width * RadiusScale);
@@ -736,7 +168,7 @@ namespace ShadowGodsCastleArt
 	}
 
 	/** An arched slab standing on Base, its face across Along (the current space's up stays up). */
-	void AddArchedPanel(FShadowGodsMeshBuilder& Builder, FName Surface, const FVector& Base, const FVector& Along, float Width, float Height, float Depth, float RadiusScale = 1.f)
+	void AddArchedPanel(FShadowGodsMeshBuilder& Builder, FName Surface, const FVector& Base, const FVector& Along, float Width, float Height, float Depth, float RadiusScale)
 	{
 		const FTransform Parent = Builder.GetTransform();
 		Builder.SetTransform(FTransform(FRotationMatrix::MakeFromXY(Along, FVector::UpVector).ToQuat(), Base) * Parent);
@@ -745,15 +177,15 @@ namespace ShadowGodsCastleArt
 	}
 
 	/** A lancet window on a wall face: a pale surround, the glass (or darkness) proud of it, a mullion and a sill. */
-	void AddLancet(FShadowGodsMeshBuilder& Builder, FName Glass, const FVector& Base, const FVector& Along, const FVector& Out, float Width, float Height)
+	void AddLancet(FShadowGodsMeshBuilder& Builder, FName Glass, const FVector& Base, const FVector& Along, const FVector& Out, float Width, float Height, FName Surround)
 	{
-		AddArchedPanel(Builder, Trim, Base + Out * 4.f, Along, Width + 26.f, Height + 18.f, 8.f);
+		AddArchedPanel(Builder, Surround, Base + Out * 4.f, Along, Width + 26.f, Height + 18.f, 8.f);
 		AddArchedPanel(Builder, Glass, Base + Out * 8.f + FVector(0.f, 0.f, 9.f), Along, Width, Height - 4.f, 4.f);
 		if (Width > 70.f)
 		{
-			Builder.AddBeam(Trim, Base + Out * 11.f + FVector(0.f, 0.f, 9.f), Base + Out * 11.f + FVector(0.f, 0.f, Height - Width * 0.75f), 7.f);
+			Builder.AddBeam(Surround, Base + Out * 11.f + FVector(0.f, 0.f, 9.f), Base + Out * 11.f + FVector(0.f, 0.f, Height - Width * 0.75f), 7.f);
 		}
-		Builder.AddOrientedBox(Trim, Base + Out * 9.f, FRotationMatrix::MakeFromXY(Along, FVector::UpVector).Rotator(), FVector(Width * 0.5f + 18.f, 6.f, 9.f));
+		Builder.AddOrientedBox(Surround, Base + Out * 9.f, FRotationMatrix::MakeFromXY(Along, FVector::UpVector).Rotator(), FVector(Width * 0.5f + 18.f, 6.f, 9.f));
 	}
 
 	/** A round window with spokes of tracery, facing Out. */
@@ -799,107 +231,118 @@ namespace ShadowGodsCastleArt
 	}
 
 	/** A slender pinnacle: a shaft, a pale collar, a pointed cap and a knob. */
-	void AddPinnacle(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Size, float Height)
+	void AddPinnacle(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Size, float Height, FName Surface)
 	{
-		Builder.AddBox(Stone, Base + FVector(0.f, 0.f, Height * 0.2f), FVector(Size, Size, Height * 0.2f));
+		Builder.AddBox(Surface, Base + FVector(0.f, 0.f, Height * 0.2f), FVector(Size, Size, Height * 0.2f));
 		Builder.AddBox(Trim, Base + FVector(0.f, 0.f, Height * 0.4f + 3.f), FVector(Size + 4.f, Size + 4.f, 4.f));
-		Builder.AddCone(Stone, Base + FVector(0.f, 0.f, Height * 0.4f + 7.f), Base + FVector(0.f, 0.f, Height), Size * 1.2f, 8);
+		Builder.AddCone(Surface, Base + FVector(0.f, 0.f, Height * 0.4f + 7.f), Base + FVector(0.f, 0.f, Height), Size * 1.2f, 8);
 		Builder.AddBlob(Trim, Base + FVector(0.f, 0.f, Height + 4.f), FVector(Size * 0.32f), 1, 0.f, 1.f);
 	}
 
-	/**
-	 * A round tower standing on Base: battered foot, string courses, corbelled crenellated crown,
-	 * a slate needle spire; arrow slits and one lit window face Outward.
-	 */
-	void AddRoundTower(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Radius, float Height, float SpireHeight, const FVector& Outward, FName WindowGlow)
-	{
-		constexpr int32 Sides = 28;
-		const float Crown = Height - 90.f;
-		Builder.AddCylinder(Stone, Base, Radius + ShadowGodsSliceLayout::CastleBatter, Radius, 200.f, Sides, false, false, 2.f, 2);
-		Builder.AddCylinder(Stone, Base + FVector(0.f, 0.f, 200.f), Radius, Radius - 8.f, Crown - 200.f, Sides, false, false, 2.5f, 6);
-		for (float Z : { 200.f, Height * 0.46f })
-		{
-			Builder.AddCylinder(Trim, Base + FVector(0.f, 0.f, Z), Radius + 7.f, Radius + 6.f, 14.f, Sides, false, true);
-		}
-		// The crown flares out on a ring of corbels.
-		Builder.AddCylinder(Stone, Base + FVector(0.f, 0.f, Crown), Radius - 8.f, Radius + 26.f, 90.f, Sides, false, false);
-		for (int32 Corbel = 0; Corbel < 22; ++Corbel)
-		{
-			const float Angle = 2.f * PI * Corbel / 22;
-			const FVector Direction(FMath::Cos(Angle), FMath::Sin(Angle), 0.f);
-			Builder.AddOrientedBox(Trim, Base + Direction * (Radius + 4.f) + FVector(0.f, 0.f, Crown + 26.f), FRotator(0.f, FMath::RadiansToDegrees(Angle), 0.f), FVector(14.f, 8.f, 26.f));
-		}
-		Builder.AddCylinder(Stone, Base + FVector(0.f, 0.f, Height), Radius + 26.f, Radius + 26.f, 50.f, Sides, false, true);
-		for (int32 Merlon = 0; Merlon < 12; ++Merlon)
-		{
-			const float Angle = 2.f * PI * (Merlon + 0.5f) / 12;
-			const FVector Direction(FMath::Cos(Angle), FMath::Sin(Angle), 0.f);
-			Builder.AddOrientedBox(Stone, Base + Direction * (Radius + 18.f) + FVector(0.f, 0.f, Height + 82.f), FRotator(0.f, FMath::RadiansToDegrees(Angle), 0.f), FVector(10.f, 24.f, 32.f), 1.5f);
-		}
-		AddSpire(Builder, Base + FVector(0.f, 0.f, Height + 30.f), Radius + 4.f, SpireHeight, 16);
-
-		// Arrow slits on three sides of the outward face, at two levels; a lit window near the top.
-		const float OutYaw = FMath::RadiansToDegrees(FMath::Atan2(Outward.Y, Outward.X));
-		for (float Offset : { -55.f, 0.f, 55.f })
-		{
-			const float Angle = FMath::DegreesToRadians(OutYaw + Offset);
-			const FVector Direction(FMath::Cos(Angle), FMath::Sin(Angle), 0.f);
-			for (float Fraction : { 0.3f, 0.62f })
-			{
-				Builder.AddOrientedBox(Void, Base + Direction * (Radius - 3.f) + FVector(0.f, 0.f, Height * Fraction), FRotator(0.f, OutYaw + Offset, 0.f), FVector(5.f, 7.f, 42.f));
-			}
-		}
-		const FVector Along(-Outward.Y, Outward.X, 0.f);
-		AddLancet(Builder, WindowGlow, Base + Outward * (Radius - 12.f) + FVector(0.f, 0.f, Height * 0.72f), Along, Outward, 48.f, 130.f);
-	}
-
-	/** A square belfry tower: clasping buttresses, paired belfry lancets, corner pinnacles, an octagonal spire. */
-	void AddBelfryTower(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Half, float Height, float SpireHeight, FName Glow)
-	{
-		Builder.AddBox(Stone, Base + FVector(0.f, 0.f, Height * 0.5f), FVector(Half, Half, Height * 0.5f));
-		for (int32 SX = -1; SX <= 1; SX += 2)
-		{
-			for (int32 SY = -1; SY <= 1; SY += 2)
-			{
-				for (int32 Stage = 0; Stage < 3; ++Stage)
-				{
-					const float Z0 = Height * 0.3f * Stage;
-					const float Z1 = Stage == 2 ? Height : Height * 0.3f * (Stage + 1);
-					const float Size = 30.f - Stage * 6.f;
-					const float Inset = Stage * 7.f;
-					Builder.AddRoughBox(Stone, Base + FVector(SX * (Half + 12.f - Inset), SY * (Half + 12.f - Inset), (Z0 + Z1) * 0.5f), FVector(Size, Size, (Z1 - Z0) * 0.5f), 1.5f);
-				}
-			}
-		}
-		for (float Fraction : { 0.3f, 0.6f })
-		{
-			Builder.AddBox(Trim, Base + FVector(0.f, 0.f, Height * Fraction), FVector(Half + 7.f, Half + 7.f, 7.f));
-		}
-		const FVector Faces[] = { FVector(1.f, 0.f, 0.f), FVector(-1.f, 0.f, 0.f), FVector(0.f, 1.f, 0.f), FVector(0.f, -1.f, 0.f) };
-		for (const FVector& Out : Faces)
-		{
-			const FVector Along(-Out.Y, Out.X, 0.f);
-			for (int32 Pair = -1; Pair <= 1; Pair += 2)
-			{
-				AddLancet(Builder, Glow, Base + Out * Half + Along * (Pair * Half * 0.38f) + FVector(0.f, 0.f, Height * 0.64f), Along, Out, Half * 0.42f, Height * 0.27f);
-			}
-			AddLancet(Builder, Void, Base + Out * Half + FVector(0.f, 0.f, Height * 0.36f), Along, Out, Half * 0.3f, Height * 0.15f);
-		}
-		Builder.AddBox(Trim, Base + FVector(0.f, 0.f, Height + 10.f), FVector(Half + 16.f, Half + 16.f, 10.f));
-		for (int32 SX = -1; SX <= 1; SX += 2)
-		{
-			for (int32 SY = -1; SY <= 1; SY += 2)
-			{
-				AddPinnacle(Builder, Base + FVector(SX * (Half + 2.f), SY * (Half + 2.f), Height + 20.f), 20.f, 420.f);
-			}
-		}
-		AddSpire(Builder, Base + FVector(0.f, 0.f, Height + 20.f), Half * 0.92f, SpireHeight, 8);
-	}
 }
 
+void FShadowGodsSliceArt::AddRoundTower(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Radius, float Height, float SpireHeight, const FVector& Outward, FName WindowGlow, FName Stone, bool bConicalCap)
+{
+	using namespace ShadowGodsCastleArt;
+	constexpr int32 Sides = 28;
+	const float Crown = Height - 90.f;
+	Builder.AddCylinder(Stone, Base, Radius + ShadowGodsSliceLayout::CastleBatter, Radius, 200.f, Sides, false, false, 2.f, 2);
+	Builder.AddCylinder(Stone, Base + FVector(0.f, 0.f, 200.f), Radius, Radius - 8.f, Crown - 200.f, Sides, false, false, 2.5f, 6);
+	for (float Z : { 200.f, Height * 0.46f })
+	{
+		Builder.AddCylinder(Trim, Base + FVector(0.f, 0.f, Z), Radius + 7.f, Radius + 6.f, 14.f, Sides, false, true);
+	}
+	// The crown flares out on a ring of corbels.
+	Builder.AddCylinder(Stone, Base + FVector(0.f, 0.f, Crown), Radius - 8.f, Radius + 26.f, 90.f, Sides, false, false);
+	for (int32 Corbel = 0; Corbel < 22; ++Corbel)
+	{
+		const float Angle = 2.f * PI * Corbel / 22;
+		const FVector Direction(FMath::Cos(Angle), FMath::Sin(Angle), 0.f);
+		Builder.AddOrientedBox(Trim, Base + Direction * (Radius + 4.f) + FVector(0.f, 0.f, Crown + 26.f), FRotator(0.f, FMath::RadiansToDegrees(Angle), 0.f), FVector(14.f, 8.f, 26.f));
+	}
+	Builder.AddCylinder(Stone, Base + FVector(0.f, 0.f, Height), Radius + 26.f, Radius + 26.f, 50.f, Sides, false, true);
+	for (int32 Merlon = 0; Merlon < 12; ++Merlon)
+	{
+		const float Angle = 2.f * PI * (Merlon + 0.5f) / 12;
+		const FVector Direction(FMath::Cos(Angle), FMath::Sin(Angle), 0.f);
+		Builder.AddOrientedBox(Stone, Base + Direction * (Radius + 18.f) + FVector(0.f, 0.f, Height + 82.f), FRotator(0.f, FMath::RadiansToDegrees(Angle), 0.f), FVector(10.f, 24.f, 32.f), 1.5f);
+	}
+	if (bConicalCap)
+	{
+		// A steep slate cap over the crown, like the town's towers.
+		Builder.AddCone(Slate, Base + FVector(0.f, 0.f, Height + 40.f), Base + FVector(0.f, 0.f, Height + 40.f + SpireHeight), Radius + 40.f, 16);
+		Builder.AddBeam(Rust, Base + FVector(0.f, 0.f, Height + SpireHeight), Base + FVector(0.f, 0.f, Height + SpireHeight + 120.f), 4.f);
+	}
+	else
+	{
+		AddSpire(Builder, Base + FVector(0.f, 0.f, Height + 30.f), Radius + 4.f, SpireHeight, 16);
+	}
+
+	// Arrow slits on three sides of the outward face, at two levels; a lit window near the top.
+	const float OutYaw = FMath::RadiansToDegrees(FMath::Atan2(Outward.Y, Outward.X));
+	for (float Offset : { -55.f, 0.f, 55.f })
+	{
+		const float Angle = FMath::DegreesToRadians(OutYaw + Offset);
+		const FVector Direction(FMath::Cos(Angle), FMath::Sin(Angle), 0.f);
+		for (float Fraction : { 0.3f, 0.62f })
+		{
+			Builder.AddOrientedBox(Void, Base + Direction * (Radius - 3.f) + FVector(0.f, 0.f, Height * Fraction), FRotator(0.f, OutYaw + Offset, 0.f), FVector(5.f, 7.f, 42.f));
+		}
+	}
+	const FVector Along(-Outward.Y, Outward.X, 0.f);
+	AddLancet(Builder, WindowGlow, Base + Outward * (Radius - 12.f) + FVector(0.f, 0.f, Height * 0.72f), Along, Outward, 48.f, 130.f);
+}
+
+
+/** A square belfry tower: clasping buttresses, paired belfry lancets, corner pinnacles, an octagonal spire. */
+void FShadowGodsSliceArt::AddBelfryTower(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Half, float Height, float SpireHeight, FName Glow, FName Stone)
+{
+	using namespace ShadowGodsCastleArt;
+	Builder.AddBox(Stone, Base + FVector(0.f, 0.f, Height * 0.5f), FVector(Half, Half, Height * 0.5f));
+	for (int32 SX = -1; SX <= 1; SX += 2)
+	{
+		for (int32 SY = -1; SY <= 1; SY += 2)
+		{
+			for (int32 Stage = 0; Stage < 3; ++Stage)
+			{
+				const float Z0 = Height * 0.3f * Stage;
+				const float Z1 = Stage == 2 ? Height : Height * 0.3f * (Stage + 1);
+				const float Size = 30.f - Stage * 6.f;
+				const float Inset = Stage * 7.f;
+				Builder.AddRoughBox(Stone, Base + FVector(SX * (Half + 12.f - Inset), SY * (Half + 12.f - Inset), (Z0 + Z1) * 0.5f), FVector(Size, Size, (Z1 - Z0) * 0.5f), 1.5f);
+			}
+		}
+	}
+	for (float Fraction : { 0.3f, 0.6f })
+	{
+		Builder.AddBox(Trim, Base + FVector(0.f, 0.f, Height * Fraction), FVector(Half + 7.f, Half + 7.f, 7.f));
+	}
+	const FVector Faces[] = { FVector(1.f, 0.f, 0.f), FVector(-1.f, 0.f, 0.f), FVector(0.f, 1.f, 0.f), FVector(0.f, -1.f, 0.f) };
+	for (const FVector& Out : Faces)
+	{
+		const FVector Along(-Out.Y, Out.X, 0.f);
+		for (int32 Pair = -1; Pair <= 1; Pair += 2)
+		{
+			AddLancet(Builder, Glow, Base + Out * Half + Along * (Pair * Half * 0.38f) + FVector(0.f, 0.f, Height * 0.64f), Along, Out, Half * 0.42f, Height * 0.27f);
+		}
+		AddLancet(Builder, Void, Base + Out * Half + FVector(0.f, 0.f, Height * 0.36f), Along, Out, Half * 0.3f, Height * 0.15f);
+	}
+	Builder.AddBox(Trim, Base + FVector(0.f, 0.f, Height + 10.f), FVector(Half + 16.f, Half + 16.f, 10.f));
+	for (int32 SX = -1; SX <= 1; SX += 2)
+	{
+		for (int32 SY = -1; SY <= 1; SY += 2)
+		{
+			AddPinnacle(Builder, Base + FVector(SX * (Half + 2.f), SY * (Half + 2.f), Height + 20.f), 20.f, 420.f, Stone);
+		}
+	}
+	AddSpire(Builder, Base + FVector(0.f, 0.f, Height + 20.f), Half * 0.92f, SpireHeight, 8);
+}
 void FShadowGodsSliceArt::BuildCastle()
 {
 	using namespace ShadowGodsCastleArt;
+	BuildCrag();
+	// Everything below stands on the crag's terrace: built from the ground plane, spawned raised.
+	const FVector Lift(0.f, 0.f, CastleRockHeight);
 	const float S = CastleHalfSize;
 	const float T = CastleWallThickness;
 	const float H = CastleWallHeight;
@@ -1016,14 +459,14 @@ void FShadowGodsSliceArt::BuildCastle()
 			}
 		}
 	}
-	Spawn(Walls, TEXT("CastleWalls"));
+	Spawn(Walls, TEXT("CastleWalls"), false, true, Lift);
 
 	// Braziers either side of the gate.
 	{
 		FShadowGodsMeshBuilder Fires(7050);
 		for (int32 Side = -1; Side <= 1; Side += 2)
 		{
-			AddBrazier(Fires, FVector(Side * 560.f, -S - 260.f, 0.f));
+			AddBrazier(Fires, FVector(Side * 560.f, -S - 260.f, CastleRockHeight));
 		}
 		Spawn(Fires, TEXT("CastleFires"));
 	}
@@ -1192,10 +635,110 @@ void FShadowGodsSliceArt::BuildCastle()
 			}
 		}
 	}
-	Spawn(Keep, TEXT("CastleKeep"));
+	Spawn(Keep, TEXT("CastleKeep"), false, true, Lift);
 
 	// A cold glow before the rose window, so the front reads at dusk.
-	SpawnLight(FVector(0.f, FrontY - 260.f, 1500.f), FLinearColor(0.55f, 0.45f, 1.f), 900.f, 900.f, false);
+	SpawnLight(Lift + FVector(0.f, FrontY - 260.f, 1500.f), FLinearColor(0.55f, 0.45f, 1.f), 900.f, 900.f, false);
+}
+
+void FShadowGodsSliceArt::BuildCrag()
+{
+	// The crag the citadel stands on: dark rock bulging at its foot, dressed masonry above it with
+	// buttresses and a string course, a crenellated parapet round the paved terrace, and the grand
+	// stair down to the square between balustrades, braziers on plinths at its foot.
+	using namespace ShadowGodsCastleArt;
+	FShadowGodsMeshBuilder Builder(6900);
+	FRandomStream& Random = Builder.GetRandom();
+	const float R = CastleRockHalfSize;
+	const float H = CastleRockHeight;
+	const float StairClear = StairHalfWidth + 90.f;
+
+	// Each side in its own frame: +X out of the crag, +Y along it. The stair is on the west side.
+	const float SideYaws[] = { -90.f, 0.f, 90.f, 180.f };
+	for (float Yaw : SideYaws)
+	{
+		const bool bStairSide = Yaw == -90.f;
+		Builder.SetTransform(FTransform(FRotator(0.f, Yaw, 0.f)));
+		auto Clear = [bStairSide, StairClear](float Y, float Margin) { return !bStairSide || FMath::Abs(Y) > StairClear + Margin; };
+
+		// Dressed masonry, a little battered, over the whole face.
+		Builder.AddQuad(Stone, FVector(R + 8.f, -R, 0.f), FVector(R + 8.f, R, 0.f), FVector(R - 6.f, R, H), FVector(R - 6.f, -R, H), FVector(1.f, 0.f, 0.02f));
+		Builder.AddRoughBox(Trim, FVector(R + 2.f, 0.f, H - 16.f), FVector(10.f, R + 10.f, 9.f), 1.f);
+		for (float Y = -R + 260.f; Y < R - 200.f; Y += 520.f)
+		{
+			if (Clear(Y, 80.f))
+			{
+				Builder.AddRoughBox(Stone, FVector(R + 26.f, Y, H * 0.5f - 20.f), FVector(28.f, 44.f, H * 0.5f - 20.f), 2.f);
+				Builder.AddBox(Trim, FVector(R + 28.f, Y, H - 40.f), FVector(32.f, 48.f, 8.f));
+			}
+		}
+		// The rock it was cut from, bulging at the foot (barely past the blockout's face).
+		for (float Y = -R + 120.f; Y < R; Y += Random.FRandRange(260.f, 380.f))
+		{
+			if (!Clear(Y, 140.f))
+			{
+				continue;
+			}
+			const FVector Size(Random.FRandRange(200.f, 300.f), Random.FRandRange(220.f, 340.f), Random.FRandRange(150.f, 260.f));
+			Builder.AddBlob(TEXT("Stone_Rock:Dark"), FVector(R - Size.X * 1.05f, Y, Size.Z * 0.35f), Size, 2, 0.3f, 2.2f, -0.6f, true);
+		}
+		// The parapet: a coping with merlons, open at the head of the stair.
+		for (float Y = -R + 60.f; Y < R - 30.f; Y += 120.f)
+		{
+			if (Clear(Y, 20.f))
+			{
+				Builder.AddRoughBox(Stone, FVector(R - 25.f, Y, H + 55.f), FVector(25.f, 61.f, 55.f), 1.f);
+				if (FMath::RoundToInt((Y + R) / 120.f) % 2 == 0)
+				{
+					Builder.AddRoughBox(Stone, FVector(R - 25.f, Y, H + 140.f), FVector(23.f, 40.f, 30.f), 1.2f);
+				}
+			}
+		}
+		Builder.AddBox(Trim, FVector(R - 25.f, 0.f, H + 112.f), FVector(30.f, R, 4.f));
+	}
+	Builder.ResetTransform();
+
+	// The terrace's paving.
+	for (float X = -R + 75.f; X < R; X += 150.f)
+	{
+		for (float Y = -R + 75.f; Y < R; Y += 150.f)
+		{
+			if (FMath::Max(FMath::Abs(X), FMath::Abs(Y)) > CastleHalfSize + 20.f)
+			{
+				Builder.AddRoughBox(Trim, FVector(X, Y, H - 2.f), FVector(73.f, 73.f, 4.f), 0.8f);
+			}
+		}
+	}
+
+	// The grand stair: forty steps, a balustrade either side, newel posts top and bottom.
+	const int32 Steps = 40;
+	const float Tread = StairRun / Steps;
+	const float Riser = H / Steps;
+	for (int32 Step = 0; Step < Steps; ++Step)
+	{
+		const float Y0 = StairFootY + Step * Tread;
+		const float Top = (Step + 1) * Riser;
+		// Pale treads over dark risers, so the flight reads step by step even in flat light.
+		Builder.AddBox(Trim, FVector(0.f, Y0 + Tread * 0.5f + 6.f, Top * 0.5f), FVector(StairHalfWidth, Tread * 0.5f + 6.f, Top * 0.5f));
+		Builder.AddBox(Stone, FVector(0.f, Y0 - 0.5f, Top - Riser * 0.5f - 2.f), FVector(StairHalfWidth + 1.f, 1.5f, Riser * 0.5f - 1.f));
+		Builder.AddBox(Trim, FVector(0.f, Y0 + 3.f, Top - 1.f), FVector(StairHalfWidth + 3.f, 5.f, 2.5f));
+	}
+	for (int32 Side = -1; Side <= 1; Side += 2)
+	{
+		const float X = Side * (StairHalfWidth + 30.f);
+		// The balustrade: a sloping wall, its coping, and the newels.
+		Builder.AddBeam(Stone, FVector(X, StairFootY, 50.f), FVector(X, -R, H + 50.f), 60.f, 110.f);
+		Builder.AddBeam(Trim, FVector(X, StairFootY, 110.f), FVector(X, -R, H + 110.f), 72.f, 12.f);
+		Builder.AddRoughBox(Stone, FVector(X, StairFootY + 40.f, 90.f), FVector(48.f, 48.f, 90.f), 1.5f);
+		Builder.AddBox(Trim, FVector(X, StairFootY + 40.f, 186.f), FVector(54.f, 54.f, 8.f));
+		AddPinnacle(Builder, FVector(X, StairFootY + 40.f, 194.f), 26.f, 170.f);
+		// Braziers on tall plinths, either side of the stair's foot.
+		const FVector Plinth(Side * 650.f, StairFootY + 120.f, 0.f);
+		Builder.AddRoughBox(Stone, Plinth + FVector(0.f, 0.f, 55.f), FVector(75.f, 75.f, 55.f), 1.5f);
+		Builder.AddBox(Trim, Plinth + FVector(0.f, 0.f, 116.f), FVector(82.f, 82.f, 6.f));
+		AddBrazier(Builder, Plinth + FVector(0.f, 0.f, 120.f));
+	}
+	Spawn(Builder, TEXT("Crag"));
 }
 
 // --- the Sunken Field --------------------------------------------------------------------------
@@ -1301,7 +844,7 @@ void FShadowGodsSliceArt::AddBanner(FShadowGodsMeshBuilder& Builder, const FVect
 			const float Angle = PI * (0.15f + 0.7f * Step / 10.f);
 			Crescent.Add(FVector2D(FMath::Cos(Angle) * 30.f, -FMath::Sin(Angle) * 30.f));
 		}
-		Builder.AddExtrudedPolygon(TEXT("Metal_DarkSteel:Gold"), Crescent, 1.5f);
+		Builder.AddExtrudedPolygon(Gilt, Crescent, 1.5f);
 		TArray<FVector2D> Star;
 		for (int32 Point = 0; Point < 8; ++Point)
 		{
@@ -1309,7 +852,7 @@ void FShadowGodsSliceArt::AddBanner(FShadowGodsMeshBuilder& Builder, const FVect
 			const float Radius = (Point % 2 == 0) ? 13.f : 5.f;
 			Star.Add(FVector2D(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius - 2.f));
 		}
-		Builder.AddExtrudedPolygon(TEXT("Metal_DarkSteel:Gold"), Star, 1.5f);
+		Builder.AddExtrudedPolygon(Gilt, Star, 1.5f);
 	}
 	Builder.SetTransform(Parent);
 }
@@ -1333,22 +876,23 @@ void FShadowGodsSliceArt::BuildSunkenField()
 	{
 		for (int32 Attempt = 0; Attempt < 20; ++Attempt)
 		{
-			const FVector Spot(SunkenFieldCenter.X + Random.FRandRange(-1500.f, 1500.f), Random.FRandRange(-1800.f, 1800.f), 0.f);
-			if (FMath::Abs(Spot.Y) > 380.f)
+			const FVector2D Unit(Random.FRandRange(-1.f, 1.f), Random.FRandRange(-1.f, 1.f));
+			const FVector Spot(SunkenFieldCenter + Unit * SunkenFieldRadii * 0.95f, 0.f);
+			if (FMath::Abs(Spot.Y) > 380.f && Unit.SizeSquared() < 1.f)
 			{
 				return Spot;
 			}
 		}
 		return FVector(SunkenFieldCenter.X, 900.f, 0.f);
 	};
-	for (int32 Blade = 0; Blade < 16; ++Blade)
+	for (int32 Blade = 0; Blade < 36; ++Blade)
 	{
 		const FVector Spot = FieldSpot();
 		Builder.SetTransform(FTransform(FRotator(Random.FRandRange(-25.f, 25.f), Random.FRandRange(0.f, 360.f), Random.FRandRange(-20.f, 20.f)), Spot));
 		Builder.AddBlade(Rust, DarkPlanks, 100.f, 7.f, 30.f);
 		Builder.ResetTransform();
 	}
-	for (int32 Standard = 0; Standard < 6; ++Standard)
+	for (int32 Standard = 0; Standard < 12; ++Standard)
 	{
 		const FVector Spot = FieldSpot();
 		const float Lean = Random.FRandRange(-14.f, 14.f);
@@ -1358,7 +902,7 @@ void FShadowGodsSliceArt::BuildSunkenField()
 		AddBanner(Builder, FVector(0.f, 0.f, 310.f), 0.f, 150.f, TEXT("Cloth_Rough:Crimson"), Standard % 2 == 0);
 		Builder.ResetTransform();
 	}
-	for (int32 Pile = 0; Pile < 14; ++Pile)
+	for (int32 Pile = 0; Pile < 30; ++Pile)
 	{
 		const FVector Spot = FieldSpot();
 		for (int32 BoneIndex = 0; BoneIndex < 5; ++BoneIndex)
@@ -1369,21 +913,26 @@ void FShadowGodsSliceArt::BuildSunkenField()
 		}
 		Builder.AddBlob(Bone, Spot + FVector(0.f, 0.f, 9.f), FVector(10.f, 8.f, 9.f), 1, 0.1f, 3.f, -0.4f);
 	}
-	Spawn(Builder, TEXT("SunkenField"));
+	Spawn(Builder, TEXT("SunkenField"), false, true, FVector::ZeroVector, 26000.f);
 
-	// Dead trees along the cliffs at the field's edge (away from the fighting).
+	// Dead trees round the field's rim and along the barrow's mounds (away from the fighting).
 	FShadowGodsMeshBuilder Trees(2100);
-	for (int32 Tree = 0; Tree < 7; ++Tree)
+	for (int32 Tree = 0; Tree < 16; ++Tree)
 	{
-		const FVector Base(-2000.f - Tree * 520.f, (Tree % 2 == 0 ? -1.f : 1.f) * (GroundHalfExtent - 450.f - Random.FRandRange(0.f, 250.f)), 0.f);
-		AddTree(Trees, Base, Random.FRandRange(420.f, 640.f), 0.f, 2100 + Tree, true);
+		const float Angle = 2.f * PI * Tree / 16 + Random.FRandRange(-0.12f, 0.12f);
+		const FVector2D Spot = SunkenFieldCenter + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * SunkenFieldRadii * Random.FRandRange(1.25f, 1.6f);
+		if (FMath::Abs(Spot.Y) < 900.f)
+		{
+			continue; // the road
+		}
+		AddTree(Trees, FVector(Spot, GetGroundHeight(Spot) - 10.f), Random.FRandRange(420.f, 640.f), 0.f, 2100 + Tree, true);
 	}
 	Spawn(Trees, TEXT("DeadTrees"));
 }
 
 // --- Thornhollow Wood --------------------------------------------------------------------------
 
-void FShadowGodsSliceArt::AddTree(FShadowGodsMeshBuilder& Builder, const FVector& Base, float TrunkHeight, float CanopyRadius, int32 Seed, bool bDead)
+void FShadowGodsSliceArt::AddTree(FShadowGodsMeshBuilder& Builder, const FVector& Base, float TrunkHeight, float CanopyRadius, int32 Seed, bool bDead, bool bSimple)
 {
 	FRandomStream Random(Seed);
 	if (!bDead && Seed % 3 == 0)
@@ -1447,56 +996,62 @@ void FShadowGodsSliceArt::AddTree(FShadowGodsMeshBuilder& Builder, const FVector
 		if (!bDead)
 		{
 			const float Clump = CanopyRadius * Random.FRandRange(0.45f, 0.65f);
-			Builder.AddBlob(Foliage, End + FVector(0.f, 0.f, Clump * 0.3f), FVector(Clump, Clump, Clump * 0.8f), 2, 0.38f, 2.6f);
+			Builder.AddBlob(Foliage, End + FVector(0.f, 0.f, Clump * 0.3f), FVector(Clump, Clump, Clump * 0.8f), bSimple ? 1 : 2, 0.38f, 2.6f);
 		}
 	}
 	if (!bDead)
 	{
 		// A cloud of clumps rather than one dome: denser at the core, ragged at the edge.
 		const FVector Crown = Base + FVector(0.f, 0.f, TrunkHeight + CanopyRadius * 0.5f) + Lean * 30.f;
-		Builder.AddBlob(Foliage, Crown, FVector(CanopyRadius * 0.62f, CanopyRadius * 0.62f, CanopyRadius * 0.55f), 2, 0.35f, 2.4f, -1.f, true);
-		const int32 Clumps = Random.RandRange(7, 10);
+		Builder.AddBlob(Foliage, Crown, FVector(CanopyRadius * 0.62f, CanopyRadius * 0.62f, CanopyRadius * 0.55f), bSimple ? 1 : 2, 0.35f, 2.4f, -1.f, true);
+		const int32 Clumps = bSimple ? Random.RandRange(4, 5) : Random.RandRange(7, 10);
 		for (int32 Clump = 0; Clump < Clumps; ++Clump)
 		{
 			const float Yaw = 2.f * PI * Clump / Clumps + Random.FRandRange(-0.35f, 0.35f);
 			const float Pitch = Random.FRandRange(-0.35f, 0.9f);
 			const FVector Direction(FMath::Cos(Yaw) * FMath::Cos(Pitch), FMath::Sin(Yaw) * FMath::Cos(Pitch), FMath::Sin(Pitch));
 			const float Size = CanopyRadius * Random.FRandRange(0.36f, 0.52f);
-			Builder.AddBlob(Foliage, Crown + Direction * CanopyRadius * Random.FRandRange(0.5f, 0.75f), FVector(Size, Size, Size * 0.8f), 2, 0.4f, 3.2f, -1.f, true);
+			Builder.AddBlob(Foliage, Crown + Direction * CanopyRadius * Random.FRandRange(0.5f, 0.75f), FVector(Size, Size, Size * 0.8f), bSimple ? 1 : 2, 0.4f, 3.2f, -1.f, true);
 		}
 	}
 }
 
 void FShadowGodsSliceArt::BuildThornhollow()
 {
-	// Trees in batches so each actor stays a reasonable size for culling.
-	FShadowGodsMeshBuilder Batch(3000);
-	int32 InBatch = 0;
-	int32 Index = 0;
-	for (const FShadowGodsSliceArtLayout::FPlacement& Tree : Layout.Trees)
+	// Trees in batches by area so each actor culls on its own. Those by the roads and the
+	// clearing, which players pass close by, get the full crown; the rest are lighter.
+	const FVector2D Lair(RoadEastEnd);
+	TMap<FIntPoint, TArray<int32>> Cells;
+	for (int32 Index = 0; Index < Layout.Trees.Num(); ++Index)
 	{
-		AddTree(Batch, Tree.Location, Tree.Height, Tree.Size, 3000 + Index, false);
-		++Index;
-		if (++InBatch == 12)
-		{
-			Spawn(Batch, TEXT("Trees"));
-			Batch = FShadowGodsMeshBuilder(3000 + Index);
-			InBatch = 0;
-		}
+		const FVector& Location = Layout.Trees[Index].Location;
+		Cells.FindOrAdd(FIntPoint(FMath::FloorToInt(Location.X / 3000.f), FMath::FloorToInt(Location.Y / 3000.f))).Add(Index);
 	}
-	Spawn(Batch, TEXT("Trees"));
+	for (const TPair<FIntPoint, TArray<int32>>& Cell : Cells)
+	{
+		FShadowGodsMeshBuilder Batch(3000 + Cell.Value[0]);
+		for (int32 Index : Cell.Value)
+		{
+			const FShadowGodsSliceArtLayout::FPlacement& Tree = Layout.Trees[Index];
+			const FVector2D Spot(Tree.Location);
+			const bool bNearWay = FMath::Abs(Spot.X) < 2600.f || FMath::Abs(Spot.Y) < 2600.f || FVector2D::Distance(Spot, Lair) < 2600.f;
+			AddTree(Batch, Tree.Location, Tree.Height, Tree.Size, 3000 + Index, false, !bNearWay);
+		}
+		Spawn(Batch, TEXT("Trees"));
+	}
 
 	// Undergrowth: ferns and brambles, mossy rocks; the Alpha's clearing is littered with bones.
 	FShadowGodsMeshBuilder Ground(3500);
 	FRandomStream Random(3501);
 	const FVector Clearing = PointsOfInterest.FindRef(UShadowGodsSliceWorldSubsystem::POI_ThornhollowClearing);
-	for (int32 Bush = 0; Bush < 110; ++Bush)
+	for (int32 Bush = 0; Bush < 700; ++Bush)
 	{
-		const FVector Spot(Random.FRandRange(-2700.f, 2700.f), Random.FRandRange(3700.f, 8700.f), 0.f);
-		if (FMath::Abs(Spot.X) < 380.f || FVector::Dist2D(Spot, Clearing) < 850.f)
+		const FVector2D Flat(Random.FRandRange(-ForestHalfWidth, ForestHalfWidth), Random.FRandRange(ForestStartY - 400.f, GroundHalfExtent - 300.f));
+		if (FMath::Abs(Flat.X) < 380.f || FVector2D::Distance(Flat, FVector2D(Clearing)) < 850.f)
 		{
 			continue;
 		}
+		const FVector Spot(Flat, GetGroundHeight(Flat));
 		if (Bush % 4 == 0)
 		{
 			const float Size = Random.FRandRange(30.f, 70.f);
@@ -1525,7 +1080,7 @@ void FShadowGodsSliceArt::BuildThornhollow()
 			Ground.AddTube(Bone, { Skull + FVector(4.f, Side * 8.f, 8.f), Skull + FVector(-6.f, Side * 30.f, 38.f), Skull + FVector(-20.f, Side * 42.f, 70.f) }, { 3.f, 2.2f, 0.8f }, 5, true);
 		}
 	}
-	Spawn(Ground, TEXT("Undergrowth"));
+	Spawn(Ground, TEXT("Undergrowth"), false, true, FVector::ZeroVector, 14000.f);
 }
 
 // --- Duskwatch ---------------------------------------------------------------------------------
@@ -1724,7 +1279,7 @@ void FShadowGodsSliceArt::BuildBarrow()
 	};
 	Doorway(FVector(BarrowNorthX, 0.f, 0.f), 0.f, DoorHalfWidth, 80.f);
 	Doorway(FVector(BarrowInnerX, 0.f, 0.f), 0.f, DoorHalfWidth, 80.f);
-	Doorway(FVector((-5600.f + -6050.f) * 0.5f, BarrowSideWallY, 0.f), 90.f, 225.f, 60.f);
+	Doorway(FVector((BarrowSideChamberX.X + BarrowSideChamberX.Y) * 0.5f, BarrowSideWallY, 0.f), 90.f, 225.f, 60.f);
 
 	// Flagstones across the barrow floor, on a bed of silt that shows in the joints.
 	Builder.AddBox(Mud, FVector((BarrowNorthX + BarrowSouthX) * 0.5f, 0.f, -1.5f), FVector((BarrowNorthX - BarrowSouthX) * 0.5f, BarrowHalfWidth, 1.f), 32);
@@ -1796,40 +1351,13 @@ void FShadowGodsSliceArt::BuildBarrow()
 	}
 	Spawn(Mounds, TEXT("Mounds"));
 }
-
-// --- the sky -----------------------------------------------------------------------------------
-
-void FShadowGodsSliceArt::BuildSky()
+void FShadowGodsSliceArt::AddBarrel(FShadowGodsMeshBuilder& Builder, const FVector& Base)
 {
-	// The eclipse: a black disc and its burning corona.
-	FShadowGodsMeshBuilder Eclipse(6000);
-	Eclipse.AddBlob(TEXT("Stone_Rock:Void"), EclipseCenter, FVector(EclipseRadius), 3, 0.f, 1.f);
-	const FVector ToViewer = (-EclipseCenter).GetSafeNormal();
-	const FVector Right = FVector::CrossProduct(ToViewer, FVector::UpVector).GetSafeNormal();
-	const FVector Up = FVector::CrossProduct(Right, ToViewer);
-	for (const TPair<float, float>& Ring : { TPair<float, float>(EclipseRadius * 1.04f, 160.f), TPair<float, float>(EclipseRadius * 1.16f, 60.f) })
+	Builder.AddCylinder(Planks, Base, 27.f, 32.f, 42.f, 14, true, false);
+	Builder.AddCylinder(Planks, Base + FVector(0.f, 0.f, 42.f), 32.f, 27.f, 42.f, 14, false, true);
+	for (float Z : { 10.f, 40.f, 72.f })
 	{
-		TArray<FVector> Points;
-		TArray<float> Radii;
-		for (int32 Step = 0; Step <= 64; ++Step)
-		{
-			const float Angle = 2.f * PI * Step / 64;
-			Points.Add(EclipseCenter + ToViewer * 900.f + (Right * FMath::Cos(Angle) + Up * FMath::Sin(Angle)) * Ring.Key);
-			Radii.Add(Ring.Value * (1.f + 0.35f * FMath::Sin(Angle * 5.f + 1.3f)));
-		}
-		Eclipse.AddTube(TEXT("Glow_Corona"), Points, Radii, 6, false);
+		const float Radius = Z < 42.f ? FMath::Lerp(27.f, 32.f, Z / 42.f) : FMath::Lerp(32.f, 27.f, (Z - 42.f) / 42.f);
+		Builder.AddCylinder(Rust, Base + FVector(0.f, 0.f, Z - 3.f), Radius + 1.2f, Radius + 1.2f, 6.f, 14, false, false);
 	}
-	Spawn(Eclipse, TEXT("Eclipse"), false, false);
-
-	// Mountains ring the Vale beyond the cliffs.
-	FShadowGodsMeshBuilder Mountains(6100);
-	FRandomStream& Random = Mountains.GetRandom();
-	for (int32 Peak = 0; Peak < 22; ++Peak)
-	{
-		const float Angle = 2.f * PI * Peak / 22 + Random.FRandRange(-0.08f, 0.08f);
-		const float Distance = Random.FRandRange(24000.f, 34000.f);
-		const FVector Radii(Random.FRandRange(6000.f, 9500.f), Random.FRandRange(6000.f, 9500.f), Random.FRandRange(3500.f, 9000.f));
-		Mountains.AddBlob(TEXT("Stone_Rock:Void"), FVector(FMath::Cos(Angle) * Distance, FMath::Sin(Angle) * Distance, -Radii.Z * 0.2f), Radii, 4, 0.45f, 2.3f, -0.3f, true);
-	}
-	Spawn(Mountains, TEXT("Mountains"), false, false);
 }

@@ -21,6 +21,7 @@
 #include "Progression/ShadowGodsProgressionSubsystem.h"
 #include "Quests/ShadowGodsQuestSubsystem.h"
 #include "World/ShadowGodsSliceWorldSubsystem.h"
+#include "World/ShadowGodsSliceLayout.h"
 #include "AbilitySystemComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
@@ -446,6 +447,126 @@ bool FShadowGodsQuestChainTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Audience ends the vertical slice"), PlayerState->bCompletedVerticalSlice);
 	TestTrue(TEXT("Every required quest is done"), Quests->HasCompletedRequiredQuests(PlayerState));
 	TestTrue(TEXT("Shadow Mantle granted by the audience"), PlayerState->HasUnlockedTalent(TEXT("Talent_Shared_ShadowMantle")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsTownRouteTest, "ShadowGods.World.FallbackRoutesClearTheTown", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsTownRouteTest::RunTest(const FString& Parameters)
+{
+	// Agents without a navmesh (a network client's bot) walk the slice's fallback routes leg by
+	// leg: through the town wall's gates, along the main streets, round the citadel's crag. No leg
+	// may cut through a house, the wall, the crag, the stair or the square's furniture. Checked on
+	// the level ground in and round the town (out in the hills a sweep at a fixed height would hit
+	// the slopes).
+	using namespace ShadowGodsSliceLayout;
+	FShadowGodsTestWorld TestWorld(true);
+	const UShadowGodsSliceWorldSubsystem* Slice = TestWorld.World->GetSubsystem<UShadowGodsSliceWorldSubsystem>();
+	if (!TestNotNull(TEXT("Slice subsystem"), Slice) || !TestTrue(TEXT("Slice is active"), Slice->IsSliceActive()))
+	{
+		return false;
+	}
+	const FName Places[] = {
+		UShadowGodsSliceWorldSubsystem::POI_PlayerStart, UShadowGodsSliceWorldSubsystem::POI_Millhaven, UShadowGodsSliceWorldSubsystem::POI_Herald,
+		UShadowGodsSliceWorldSubsystem::POI_MillhavenShrine, UShadowGodsSliceWorldSubsystem::POI_Trader, UShadowGodsSliceWorldSubsystem::POI_SunkenField,
+		UShadowGodsSliceWorldSubsystem::POI_Thornhollow, UShadowGodsSliceWorldSubsystem::POI_Duskwatch, UShadowGodsSliceWorldSubsystem::POI_AshgraveEntrance,
+	};
+	TArray<FVector> Starts;
+	for (const FName& Place : Places)
+	{
+		FVector Location;
+		if (TestTrue(FString::Printf(TEXT("%s exists"), *Place.ToString()), Slice->GetPointOfInterest(Place, Location)))
+		{
+			Starts.Add(Location);
+		}
+	}
+	// And from the main streets, where a bot may be after a detour.
+	Starts.Add(FVector(4200.f, 0.f, 100.f));
+	Starts.Add(FVector(0.f, 4200.f, 100.f));
+	Starts.Add(FVector(-4200.f, 0.f, 100.f));
+	Starts.Add(FVector(0.f, -6200.f, 100.f));
+
+	const float Level = CityWallRadius + 1800.f;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ShadowGodsTownRoute), false);
+	const FCollisionObjectQueryParams Statics(ECC_WorldStatic);
+	int32 Legs = 0;
+	for (const FVector& Start : Starts)
+	{
+		for (const FName& Goal : Places)
+		{
+			TArray<FVector> Route;
+			Slice->GetRoute(Start, Goal, Route);
+			FVector Previous = Start;
+			for (const FVector& Point : Route)
+			{
+				if (FVector2D(Previous).Size() < Level && FVector2D(Point).Size() < Level && FVector::Dist2D(Previous, Point) > 1.f)
+				{
+					++Legs;
+					FHitResult Hit;
+					const FVector A(Previous.X, Previous.Y, 120.f);
+					const FVector B(Point.X, Point.Y, 120.f);
+					if (TestWorld.World->SweepSingleByObjectType(Hit, A, B, FQuat::Identity, Statics, FCollisionShape::MakeCapsule(34.f, 70.f), Params) && !Hit.bStartPenetrating)
+					{
+						AddError(FString::Printf(TEXT("Route from %s to %s: leg %s -> %s runs into %s at %s"),
+							*Start.ToCompactString(), *Goal.ToString(), *A.ToCompactString(), *B.ToCompactString(), *GetNameSafe(Hit.GetActor()), *Hit.ImpactPoint.ToCompactString()));
+					}
+				}
+				Previous = Point;
+			}
+		}
+	}
+	TestTrue(TEXT("Some legs were checked"), Legs > 50);
+
+	// The autoplay bot replans every couple of seconds from wherever it has got to: walking each
+	// route that way must arrive, not go back and forth (a detour taken on every replan did).
+	for (const FVector& Start : Starts)
+	{
+		for (const FName& Goal : Places)
+		{
+			FVector GoalLocation;
+			Slice->GetPointOfInterest(Goal, GoalLocation);
+			FVector Position = Start;
+			bool bArrived = false;
+			for (int32 Step = 0; Step < 1200 && !bArrived; ++Step)
+			{
+				TArray<FVector> Route;
+				Slice->GetRoute(Position, Goal, Route);
+				int32 Index = 0;
+				while (Index < Route.Num() - 1 && FVector::Dist2D(Position, Route[Index]) < 120.f)
+				{
+					++Index;
+				}
+				if (Route.Num() == 0)
+				{
+					break;
+				}
+				// Two seconds of walking (and a bit), then replan. The walk itself is swept too.
+				const FVector Before = Position;
+				for (int32 Stride = 0; Stride < 12 && Index < Route.Num(); ++Stride)
+				{
+					const FVector ToNext = (Route[Index] - Position) * FVector(1.f, 1.f, 0.f);
+					if (ToNext.Size() <= 60.f)
+					{
+						Position = FVector(Route[Index].X, Route[Index].Y, Position.Z);
+						++Index;
+					}
+					else
+					{
+						Position += ToNext.GetSafeNormal() * 60.f;
+					}
+				}
+				FHitResult Hit;
+				if (FVector2D(Before).Size() < Level && FVector2D(Position).Size() < Level
+					&& TestWorld.World->SweepSingleByObjectType(Hit, FVector(Before.X, Before.Y, 120.f), FVector(Position.X, Position.Y, 120.f), FQuat::Identity, Statics, FCollisionShape::MakeCapsule(34.f, 70.f), Params)
+					&& !Hit.bStartPenetrating)
+				{
+					AddError(FString::Printf(TEXT("Replanning from %s to %s walks into %s at %s"), *Start.ToCompactString(), *Goal.ToString(), *GetNameSafe(Hit.GetActor()), *Hit.ImpactPoint.ToCompactString()));
+					break;
+				}
+				bArrived = FVector::Dist2D(Position, GoalLocation) < 200.f;
+			}
+			TestTrue(FString::Printf(TEXT("Replanning from %s reaches %s (ended at %s)"), *Start.ToCompactString(), *Goal.ToString(), *Position.ToCompactString()), bArrived);
+		}
+	}
 	return true;
 }
 

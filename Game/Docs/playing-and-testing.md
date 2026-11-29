@@ -101,7 +101,8 @@ available in the editor under Tools > Session Frontend > Automation):
   stagger, death and revive, team hostility.
 - `ShadowGods.Enemies.*`, `ShadowGods.Progression.*`, `ShadowGods.Quests.*`,
   `ShadowGods.World.*` - archetype stats and AI-usable attacks, character creation and talent
-  purchase rules, the XP curve, the main quest chain to the ending, the runtime slice build.
+  purchase rules, the XP curve, the main quest chain to the ending, the runtime slice build and
+  its fallback routes through the town.
 
 ## Multiplayer smoke test (dedicated server + autoplay client)
 

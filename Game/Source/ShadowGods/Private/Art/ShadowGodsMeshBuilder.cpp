@@ -581,7 +581,7 @@ void FShadowGodsMeshBuilder::AddBlade(FName BladeSurface, FName GripSurface, flo
 }
 
 void FShadowGodsMeshBuilder::AddGrid(FName Surface, const FVector2D& Min, const FVector2D& Max, int32 CellsX, int32 CellsY,
-	TFunctionRef<float(const FVector2D&)> Height, TFunctionRef<FColor(const FVector2D&)> Color)
+	TFunctionRef<float(const FVector2D&)> Height, TFunctionRef<FColor(const FVector2D&)> Color, const FBox2D* Hole)
 {
 	CellsX = FMath::Max(1, CellsX);
 	CellsY = FMath::Max(1, CellsY);
@@ -607,6 +607,10 @@ void FShadowGodsMeshBuilder::AddGrid(FName Surface, const FVector2D& Min, const 
 	{
 		for (int32 X = 0; X < CellsX; ++X)
 		{
+			if (Hole && Hole->IsInsideOrOn(FVector2D(Min.X + Step.X * X, Min.Y + Step.Y * Y)) && Hole->IsInsideOrOn(FVector2D(Min.X + Step.X * (X + 1), Min.Y + Step.Y * (Y + 1))))
+			{
+				continue; // a finer grid covers this cell
+			}
 			const int32 A = First + Y * Stride + X;
 			AddTriangle(Target, A, A + 1, A + Stride + 1, Up);
 			AddTriangle(Target, A, A + Stride + 1, A + Stride, Up);
@@ -624,7 +628,7 @@ int32 FShadowGodsMeshBuilder::NumTriangles() const
 	return Count;
 }
 
-void FShadowGodsMeshBuilder::Commit(UProceduralMeshComponent* Mesh, TFunctionRef<UMaterialInterface*(FName)> MaterialFor) const
+void FShadowGodsMeshBuilder::Commit(UProceduralMeshComponent* Mesh, TFunctionRef<UMaterialInterface*(FName)> MaterialFor, bool bCollision) const
 {
 	if (!Mesh)
 	{
@@ -681,7 +685,7 @@ void FShadowGodsMeshBuilder::Commit(UProceduralMeshComponent* Mesh, TFunctionRef
 			Tangents[Vertex] = FProcMeshTangent(Tangent, bFlip);
 		}
 
-		Mesh->CreateMeshSection(SectionIndex, Source.Vertices, Source.Triangles, Source.Normals, Source.UVs, Source.Colors, Tangents, false);
+		Mesh->CreateMeshSection(SectionIndex, Source.Vertices, Source.Triangles, Source.Normals, Source.UVs, Source.Colors, Tangents, bCollision);
 		Mesh->SetMaterial(SectionIndex, MaterialFor(Surface));
 		++SectionIndex;
 	}

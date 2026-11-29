@@ -43,8 +43,9 @@ public:
 	const TMap<FName, FVector>& GetPointsOfInterest() const { return PointsOfInterest; }
 
 	/**
-	 * Waypoints from From to the point of interest Goal that avoid the blockout's walls (and go
-	 * round the citadel) - for agents that steer without a navmesh. Always ends at the goal itself.
+	 * Waypoints from From to the point of interest Goal that avoid the blockout's walls - through the
+	 * town wall's gates, along the main streets and round the citadel's crag - for agents that steer
+	 * without a navmesh. Always ends at the goal itself.
 	 */
 	void GetRoute(const FVector& From, FName Goal, TArray<FVector>& OutRoute) const;
 	void GetRouteToLocation(const FVector& From, const FVector& GoalLocation, TArray<FVector>& OutRoute) const;
@@ -68,30 +69,43 @@ private:
 	bool ShouldBuildForWorld(const UWorld& World) const;
 
 	void BuildGeometry();
+	/** Collision (and, with the blockout look, a visible ground) for the hills - see ShadowGodsSliceLayout::GetGroundHeight. */
+	void BuildTerrainCollision();
+	/** The citadel's crag, terrace, stair, walls and towers. */
+	void BuildCitadel();
+	/** The town wall, the houses along the streets (ShadowGodsSliceTown), the square. */
+	void BuildTown();
+	/** The mill on its hill, the farmsteads and their fields, the gallows. */
+	void BuildOutskirts();
+	/** Open country clear of the level ground, fields and buildings (for copses). */
+	bool IsOpenCountry(const FVector2D& Spot, float Margin) const;
 	void BuildLighting();
 	/** Dresses the blockout with the ShadowGodsArt plugin's look, when available (clients only). */
 	void BuildArt();
 	void SpawnGameplayActors();
 
-	/** Appends ring-road waypoints when the leg From -> To would cut through the citadel. */
-	static void AppendRouteAroundCastle(const FVector& From, const FVector& To, TArray<FVector>& OutRoute);
-
 	AStaticMeshActor* SpawnBlock(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color, bool bCollision = true);
+	/** A block with no collision that only matters for the blockout look (skipped when the art layer dresses the slice). */
+	AStaticMeshActor* SpawnCosmetic(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color);
 	AStaticMeshActor* SpawnBox(const FVector& Center, const FVector& Size, const FLinearColor& Color, float Yaw = 0.f);
+	/** A solid wedge whose top face rises Rise from Foot to Head (raised by Lift: balustrades). */
+	void SpawnRamp(const FVector2D& Foot, const FVector2D& Head, float HalfWidth, float Rise, float Lift, const FLinearColor& Color);
 	void SpawnWallSegment(const FVector& From, const FVector& To, float Height, float Thickness, const FLinearColor& Color, uint8 Kind);
 	UMaterialInstanceDynamic* GetColorMaterial(const FLinearColor& Color);
 
 	FDelegateHandle ActorsInitializedHandle;
 	bool bBuilt = false;
 	bool bSliceActive = false;
+	/** Nothing dresses the blockout here (no art layer, not a dedicated server): spawn its cosmetic blocks. */
+	bool bBlockoutLook = false;
 
 	TMap<FName, FVector> PointsOfInterest;
 
 	/** What the blockout placed, for the art layer. */
 	FShadowGodsSliceArtLayout ArtLayout;
 
-	/** Every blockout block; hidden (collision kept) once the art layer replaces their look. */
-	TArray<TWeakObjectPtr<AStaticMeshActor>> BlockoutActors;
+	/** Every blockout block and hill chunk; hidden (collision kept) once the art layer replaces their look. */
+	TArray<TWeakObjectPtr<AActor>> BlockoutActors;
 
 	UPROPERTY(Transient)
 	TMap<uint32, TObjectPtr<UMaterialInstanceDynamic>> MaterialCache;

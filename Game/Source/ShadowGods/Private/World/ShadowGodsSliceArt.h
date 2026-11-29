@@ -9,14 +9,75 @@ class UMaterialInterface;
 class UShadowGodsArtSubsystem;
 class UWorld;
 
+/** Surface names (see Game/Tools/art/generate_textures.py; ":Tint" picks a named tint). */
+namespace ShadowGodsSliceArtPrivate
+{
+	inline const FName Masonry(TEXT("Stone_Masonry"));
+	inline const FName PaleMasonry(TEXT("Stone_Masonry:Ash"));
+	inline const FName Rock(TEXT("Stone_Rock"));
+	inline const FName Planks(TEXT("Wood_Planks"));
+	inline const FName DarkPlanks(TEXT("Wood_Planks:Dark"));
+	inline const FName Bark(TEXT("Wood_Bark"));
+	inline const FName Slate(TEXT("Roof_Slate"));
+	inline const FName Thatch(TEXT("Roof_Thatch"));
+	inline const FName Plaster(TEXT("Plaster_Daub"));
+	inline const FName Rust(TEXT("Metal_RustIron"));
+	inline const FName Steel(TEXT("Metal_DarkSteel"));
+	inline const FName Bone(TEXT("Bone_Aged"));
+	inline const FName Mud(TEXT("Ground_Mud"));
+	inline const FName Grass(TEXT("Ground_AutumnGrass"));
+	inline const FName Cobble(TEXT("Ground_Cobble"));
+	inline const FName Leaves(TEXT("Foliage_Autumn"));
+	inline const FName Needles(TEXT("Foliage_Dark"));
+	inline const FName Sackcloth(TEXT("Cloth_Rough:Umber"));
+	inline const FName Terrain(TEXT("Terrain"));
+	inline const FName Unlit(TEXT("Stone_Rock:Void"));
+	inline const FName Water(TEXT("Stone_Rock:Water"));
+	inline const FName CandleGlow(TEXT("Glow_Candle"));
+	/** Warm light through big windows, which would blaze at full brightness. */
+	inline const FName DimGlow(TEXT("Glow_Candle:Dim"));
+	inline const FName Gilt(TEXT("Metal_DarkSteel:Gold"));
+
+	float Smooth(float Edge0, float Edge1, float X);
+	uint8 ToByte(float Value);
+}
+
+/** The citadel's gothic vocabulary, shared with the town's chapel and guildhall. */
+namespace ShadowGodsCastleArt
+{
+	inline const FName Stone(TEXT("Stone_Masonry:Dark"));
+	inline const FName Trim(TEXT("Stone_Masonry:Ash"));
+	inline const FName Gold(TEXT("Metal_DarkSteel:Gold"));
+	inline const FName Void(TEXT("Stone_Rock:Void"));
+	inline const FName ColdGlow(TEXT("Glow_Rune"));
+	inline const FName WarmGlow(TEXT("Glow_Candle"));
+
+	/** A pointed arch's outline (X across, Y up, base on Y = 0); RadiusScale 1 is equilateral, lower is blunter. */
+	TArray<FVector2D> PointedArch(float Width, float Height, float RadiusScale = 1.f);
+	/** Half the opening's width at height Z inside the arch above (same parameters as PointedArch). */
+	float ArchHalfWidthAt(float Width, float Height, float Z, float RadiusScale = 1.f);
+	/** An arched slab standing on Base, its face across Along (the current space's up stays up). */
+	void AddArchedPanel(FShadowGodsMeshBuilder& Builder, FName Surface, const FVector& Base, const FVector& Along, float Width, float Height, float Depth, float RadiusScale = 1.f);
+	/** A lancet window on a wall face: a pale surround, the glass (or darkness) proud of it, a mullion and a sill. */
+	void AddLancet(FShadowGodsMeshBuilder& Builder, FName Glass, const FVector& Base, const FVector& Along, const FVector& Out, float Width, float Height, FName Surround = Trim);
+	/** A round window with spokes of tracery, facing Out. */
+	void AddRoseWindow(FShadowGodsMeshBuilder& Builder, FName Glass, const FVector& Center, const FVector& Out, float Radius);
+	/** A needle spire of slate with banding and a gilded finial. */
+	void AddSpire(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Radius, float Height, int32 Sides);
+	/** A slender pinnacle: a shaft, a pale collar, a pointed cap and a knob. */
+	void AddPinnacle(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Size, float Height, FName Surface = Stone);
+}
+
 /**
  * Dresses the Emberfall Vale blockout with generated meshes and the ShadowGodsArt materials:
- * a blended terrain, rock cliffs instead of boundary walls, half-timbered Millhaven round its
- * gothic citadel, the windmill,
- * the battlefield's graves and broken columns, Thornhollow's gnarled trees, the ruined Duskwatch
- * tower and its cult circle, the barrow's masonry, and the eclipse. Purely visual: every mesh has
- * collision disabled and follows the blockout's footprints (FShadowGodsSliceArtLayout), which keep
- * their collision. Client-side only (see UShadowGodsSliceWorldSubsystem::BuildArt).
+ * terrain rolling into the Vale's wooded sides and the mountains beyond (Corvane Keep on the
+ * northern skyline), the walled market town of Millhaven - rows of jettied half-timbered houses,
+ * a guildhall, a tavern and a chapel round streets and a square - its gothic citadel raised on a
+ * crag, farmsteads and the mill outside the walls, the battlefield's graves, Thornhollow's trees,
+ * the ruined Duskwatch tower and its cult circle, the barrow's masonry, the eclipse and the
+ * clouds. Purely visual: every mesh has collision disabled and follows the blockout's footprints
+ * (FShadowGodsSliceArtLayout), which keep their collision. Client-side only (see
+ * UShadowGodsSliceWorldSubsystem::BuildArt).
  */
 class FShadowGodsSliceArt
 {
@@ -27,31 +88,59 @@ public:
 	int32 Build();
 
 private:
-	AActor* Spawn(const FShadowGodsMeshBuilder& Builder, const TCHAR* Label, bool bMovable = false, bool bCastShadow = true);
+	/** Spawns the builder's mesh; Offset moves it, CullDistance > 0 hides it beyond that range. */
+	AActor* Spawn(const FShadowGodsMeshBuilder& Builder, const TCHAR* Label, bool bMovable = false, bool bCastShadow = true, const FVector& Offset = FVector::ZeroVector, float CullDistance = 0.f);
 	UMaterialInterface* MaterialFor(FName Surface);
 	/** A point light; flickering ones are flames, and FireVolume > 0 gives them a crackling loop. */
 	void SpawnLight(const FVector& Location, const FLinearColor& Color, float Intensity, float Radius, bool bFlicker, float FireVolume = 0.f);
 
+	// The land (ShadowGodsSliceArtLand.cpp).
 	void BuildTerrain();
 	void BuildBoundary();
-	void BuildMillhaven();
-	/** Millhaven's citadel: curtain wall, towers and gatehouse, and the gothic keep within. */
+	void BuildSky();
+	/** A cheap dark pine for distant slopes: a trunk and stacked cones. */
+	void AddPine(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Height, float Radius);
+	void AddCorvaneKeep(FShadowGodsMeshBuilder& Builder, const FVector& Base);
+
+	// Millhaven (ShadowGodsSliceArtTown.cpp).
+	void BuildTown();
+	void BuildTownWall();
+	void BuildSquare();
+	void BuildOutskirts();
+	void AddBuilding(FShadowGodsMeshBuilder& Builder, const FShadowGodsSliceArtLayout::FBuilding& Building);
+	void AddTownhouse(FShadowGodsMeshBuilder& Builder, const FShadowGodsSliceArtLayout::FBuilding& House);
+	void AddGuildhall(FShadowGodsMeshBuilder& Builder, const FShadowGodsSliceArtLayout::FBuilding& Hall);
+	void AddChapel(FShadowGodsMeshBuilder& Builder, const FShadowGodsSliceArtLayout::FBuilding& Chapel);
+	void AddFarmBuilding(FShadowGodsMeshBuilder& Builder, const FShadowGodsSliceArtLayout::FBuilding& Farm);
+	/** A window on a wall (in the builder's current space): Out is the wall's outward normal. */
+	void AddWindow(FShadowGodsMeshBuilder& Builder, const FVector& Center, const FVector& Along, const FVector& Out, float HalfWidth, float HalfHeight, bool bLit, FName Frame, bool bShutters);
+	/** An open archway through a wall: piers, a pointed arch of voussoirs, coursed spandrels up to Top. */
+	void AddArchway(FShadowGodsMeshBuilder& Builder, float HalfOpening, float PierHalf, float Depth, float Spring, float Top, FName Surface);
+	void AddLantern(FShadowGodsMeshBuilder& Builder, const FVector& Base, const FVector& ArmDirection, float FireVolume = 0.f);
+	void AddStall(FShadowGodsMeshBuilder& Builder, const FShadowGodsSliceArtLayout::FPlacement& Stall, bool bTrader);
+	void AddCart(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Yaw);
+	void AddClutterPile(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Yaw, int32 Kind);
+
+	// The citadel and the wild (ShadowGodsSliceArt.cpp).
+	/** Millhaven's citadel: the crag and its stair, curtain wall, towers and gatehouse, and the gothic keep within. */
 	void BuildCastle();
-	void BuildTownArch();
+	void BuildCrag();
 	void BuildSunkenField();
 	void BuildThornhollow();
 	void BuildDuskwatch();
 	void BuildBarrow();
-	void BuildSky();
 
-	void AddHouse(FShadowGodsMeshBuilder& Builder, const FShadowGodsSliceArtLayout::FPlacement& House, int32 Index);
-	void AddTree(FShadowGodsMeshBuilder& Builder, const FVector& Base, float TrunkHeight, float CanopyRadius, int32 Seed, bool bDead);
+	void AddTree(FShadowGodsMeshBuilder& Builder, const FVector& Base, float TrunkHeight, float CanopyRadius, int32 Seed, bool bDead, bool bSimple = false);
 	void AddGrave(FShadowGodsMeshBuilder& Builder, const FShadowGodsSliceArtLayout::FPlacement& Grave, int32 Index);
 	void AddBrokenColumn(FShadowGodsMeshBuilder& Builder, const FShadowGodsSliceArtLayout::FPlacement& Pillar);
 	void AddMasonryWall(FShadowGodsMeshBuilder& Builder, const FShadowGodsSliceArtLayout::FWall& Wall, bool bCrenellated, bool bRuined);
 	void AddBarrel(FShadowGodsMeshBuilder& Builder, const FVector& Base);
 	void AddBrazier(FShadowGodsMeshBuilder& Builder, const FVector& Base);
 	void AddBanner(FShadowGodsMeshBuilder& Builder, const FVector& Top, float Yaw, float Height, FName Cloth, bool bSigil);
+	/** A round tower: battered foot, string courses, corbelled crenellated crown, a spire or cap; slits and a lit window face Outward. */
+	void AddRoundTower(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Radius, float Height, float SpireHeight, const FVector& Outward, FName WindowGlow, FName Surface = ShadowGodsCastleArt::Stone, bool bConicalCap = false);
+	/** A square belfry tower: clasping buttresses, paired belfry lancets, corner pinnacles, an octagonal spire. */
+	void AddBelfryTower(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Half, float Height, float SpireHeight, FName Glow, FName Surface = ShadowGodsCastleArt::Stone);
 
 	UWorld& World;
 	UShadowGodsArtSubsystem& Art;

@@ -6,26 +6,38 @@
  * The Emberfall Vale slice's layout, shared by the blockout (collision, navigation, gameplay) and
  * the art layer that dresses it. Coordinates in cm. +X is north, +Y is east; the citadel at the
  * heart of Millhaven, where the roads meet, is the origin. The layout follows
- * Game/Docs/vertical-slice-level-blockout.md, compressed to ~180 m across so the slice plays in
- * minutes: Player Start (west) - Millhaven - Thornhollow Wood (east), Duskwatch Tower to the
- * north, the Sunken Field and Ashgrave Barrow beneath it to the south.
+ * Game/Docs/vertical-slice-level-blockout.md: about 540 m across, the walled market town of
+ * Millhaven in the middle, Player Start on the western road, Thornhollow Wood to the east,
+ * Duskwatch Tower to the north, the Sunken Field and Ashgrave Barrow beneath it to the south.
+ *
+ * The ground is level wherever people walk - the town, the roads, the encounter grounds - and rolls
+ * into low hills between them, rising into the Vale's wooded sides towards the boundary and on into
+ * the mountains beyond it (GetGroundHeight). The blockout gives the hills collision; everything
+ * placed off the level ground sits at GetGroundHeight.
  */
 namespace ShadowGodsSliceLayout
 {
-	inline constexpr float GroundHalfExtent = 9000.f;
-	inline constexpr float BoundaryWallHeight = 600.f;
+	inline constexpr float GroundHalfExtent = 27000.f;
+	/** Tall: the Vale's sides rise towards the boundary, so it must stand well above the ground there. */
+	inline constexpr float BoundaryWallHeight = 6000.f;
 	inline constexpr float BoundaryWallThickness = 200.f;
 
-	// Roads (visual only): half-width and their centre lines.
-	inline constexpr float RoadHalfWidth = 200.f;
-	inline const FVector2D RoadEastStart(0.f, -1700.f);
-	inline const FVector2D RoadEastEnd(0.f, 5100.f);
-	inline const FVector2D RoadNorthEnd(4700.f, 0.f);
-	inline const FVector2D RoadSouthEnd(-5200.f, 0.f);
+	// --- The roads: four out of the town's gates, on the axes ---------------------------------
+	inline constexpr float RoadHalfWidth = 280.f;
+	/** West, the road the player arrives by: it comes over the Vale's side from beyond the boundary. */
+	inline const FVector2D RoadWestEnd(0.f, -GroundHalfExtent);
+	/** East, through Thornhollow Wood to the Alpha's clearing. */
+	inline const FVector2D RoadEastEnd(0.f, 20700.f);
+	/** North, to the foot of Duskwatch's ramp. */
+	inline const FVector2D RoadNorthEnd(16400.f, 0.f);
+	/** South, across the Sunken Field to the barrow's door. */
+	inline const FVector2D RoadSouthEnd(-16700.f, 0.f);
 
-	// Millhaven's citadel: a sealed gothic keep inside a curtain wall at the town's heart, where the
-	// roads meet. Its gate faces the western road the player arrives by; the square lies before it.
-	// The walls and towers are solid (blockout collision); nothing inside is reachable.
+	// --- Millhaven's citadel ------------------------------------------------------------------
+	// A sealed gothic keep inside a curtain wall, raised on a crag faced with masonry at the town's
+	// heart. Its gate faces the western road the player arrives by; a grand stair runs down from the
+	// terrace before the gate to the square. The crag, walls and towers are solid; the terrace and
+	// the stair can be walked, nothing inside the walls can be reached.
 	inline constexpr float CastleHalfSize = 1000.f;      // outer face of the curtain wall
 	inline constexpr float CastleWallThickness = 140.f;
 	inline constexpr float CastleWallHeight = 900.f;
@@ -36,63 +48,203 @@ namespace ShadowGodsSliceLayout
 	inline constexpr float GateTowerRadius = 180.f;
 	inline constexpr float GateTowerHeight = 1250.f;
 	inline constexpr float GateHalfWidth = 150.f;
-	/** Ring of streets around the walls (the bot's fallback route goes round on it). */
-	inline constexpr float CastleRingRadius = 1750.f;
+	/** The crag: its masonry-faced top is a terrace CastleRockHeight above the town. */
+	inline constexpr float CastleRockHalfSize = 1550.f;
+	inline constexpr float CastleRockHeight = 700.f;
+	/** The grand stair, west from the terrace down to the square (about 30 degrees). */
+	inline constexpr float StairHalfWidth = 360.f;
+	inline constexpr float StairRun = 1220.f;
+	inline constexpr float StairFootY = -CastleRockHalfSize - StairRun;
+	/** The street round the crag (Chebyshev distance from the citadel); the town's first houses face it. */
+	inline constexpr float CastleRingRadius = 1950.f;
+	inline constexpr float CastleRingOuter = 2350.f;
 
-	// The town around it.
-	inline constexpr float HouseLength = 560.f;
-	inline constexpr float HouseWidth = 460.f;
-	inline constexpr float HouseWallHeight = 350.f;
-	inline constexpr float HouseUpperStory = 240.f;
-	inline const FVector MillCenter(1600.f, -2300.f, 0.f);
-	inline constexpr float MillRadius = 200.f;
-	inline constexpr float MillHeight = 900.f;
-	inline const FVector StallCenter(700.f, -1580.f, 0.f);
+	// --- The town wall: sixteen sides, round towers on the corners, a gatehouse on each road ----
+	inline constexpr int32 CityWallSides = 16;
+	inline constexpr float CityWallRadius = 7500.f;      // to the corners
+	inline constexpr float CityWallThickness = 280.f;
+	inline constexpr float CityWallHeight = 950.f;
+	inline constexpr float CityTowerRadius = 270.f;
+	inline constexpr float CityTowerHeight = 1300.f;
+	inline constexpr float CityGateHalfWidth = 330.f;
+	inline constexpr float CityGatehouseHalfWidth = 760.f;
+	inline constexpr float CityGateTowerRadius = 330.f;
+	inline constexpr float CityGateTowerHeight = 1600.f;
+	/** Distance from the centre to the middle of each side (where the gates are). */
+	inline const float CityWallApothem = CityWallRadius * FMath::Cos(PI / CityWallSides);
+	/** Houses stay inside this radius, leaving a lane along the wall. */
+	inline constexpr float CityLotRadius = 6780.f;
+	/** The ring street between the inner and outer districts. */
+	inline constexpr float CityRingRadius = 4700.f;
+	inline constexpr float CityRingHalfWidth = 300.f;
+	inline constexpr float CityMainStreetHalfWidth = 380.f;
+
+	/** A corner of the town wall (Index wraps); the sides' midpoints are on the axes every fourth side. */
+	inline FVector2D CityWallCorner(int32 Index)
+	{
+		const float Angle = (Index + 0.5f) * 2.f * PI / CityWallSides;
+		return FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * CityWallRadius;
+	}
+	/** True for the four sides with a gate (their midpoints lie on the roads). */
+	inline bool IsCityGateSide(int32 Side)
+	{
+		return ((Side + 1) % (CityWallSides / 4)) == 0;
+	}
+
+	// --- The square before the citadel's stair --------------------------------------------------
+	inline const FVector2D GateSquareX(-CastleRingOuter, CastleRingOuter);
+	inline const FVector2D GateSquareY(-5100.f, -CastleRingOuter);
+	inline const FVector StallCenter(1750.f, -3350.f, 0.f);
 	inline const FVector StallSize(160.f, 260.f, 100.f);
-	inline const FVector WellCenter(1350.f, 650.f, 0.f);
+	inline const FVector FountainCenter(1400.f, -4250.f, 0.f);
+	inline constexpr float FountainRadius = 330.f;
+	inline const FVector WellCenter(5150.f, 1150.f, 0.f);
 	inline constexpr float WellRadius = 80.f;
 	inline constexpr float WellHeight = 100.f;
 	inline const FVector ShrinePillarOffset(-120.f, -120.f, 0.f);
-	/** The square before the citadel's gate (X range, Y range). */
-	inline const FVector2D GateSquareX(-1350.f, 1350.f);
-	inline const FVector2D GateSquareY(-2100.f, -CastleHalfSize);
-	inline constexpr float TownRadius = 3300.f;
-	/** The Sunken Field begins south of this line, so the town stops short of it. */
-	inline constexpr float TownSouthEdgeX = -1900.f;
-	/** The arch over the western road where the town begins. */
-	inline constexpr float TownArchY = -3250.f;
-	inline constexpr float TownArchHalfSpan = 420.f;
 
-	// The Sunken Field and Thornhollow Wood.
-	inline const FVector2D SunkenFieldCenter(-3200.f, 0.f);
+	// --- Houses ---------------------------------------------------------------------------------
+	inline constexpr float HouseWallHeight = 350.f;      // ground storey, plinth included
+	inline constexpr float HouseUpperStory = 260.f;
+	inline constexpr float HouseJetty = 32.f;            // each upper storey overhangs the one below
+
+	// --- Outside the walls: the mill on its hill, farmsteads --------------------------------------
+	inline const FVector MillCenter(10200.f, -9000.f, 0.f);
+	inline constexpr float MillRadius = 200.f;
+	inline constexpr float MillHeight = 900.f;
+	inline constexpr float MillHillHeight = 650.f;
+	inline constexpr float MillHillRadius = 3000.f;
+
+	// --- The Sunken Field and Thornhollow Wood ---------------------------------------------------
+	inline const FVector2D SunkenFieldCenter(-12500.f, 0.f);
+	inline const FVector2D SunkenFieldRadii(2500.f, 3200.f);
 	inline constexpr float TreeTrunkRadius = 30.f;
+	inline constexpr float ForestStartY = 12000.f;
+	inline constexpr float ForestHalfWidth = 7500.f;
 
-	// Duskwatch: a raised platform reached by a ramp from the south.
+	// --- Duskwatch: a raised platform reached by a ramp from the south ---------------------------
 	inline constexpr float TowerPlatformHeight = 400.f;
-	inline const FVector TowerPlatformCenter(6000.f, 0.f, 0.f);
+	inline const FVector TowerPlatformCenter(18000.f, 0.f, 0.f);
 	inline constexpr float TowerPlatformHalfSize = 600.f;
-	inline constexpr float RampStartX = 4700.f;
+	inline const float RampStartX = TowerPlatformCenter.X - TowerPlatformHalfSize - 700.f;
 	inline constexpr float RampHalfWidth = 200.f;
 	inline const FVector TowerOffset(300.f, 300.f, 0.f);
 	inline constexpr float TowerRadius = 200.f;
 	inline constexpr float TowerHeight = 1200.f;
 	inline constexpr float ParapetHeight = 90.f;
 
-	// Ashgrave Barrow: a walled, roofless burial complex. North wall (with the entrance) at
-	// BarrowNorthX, an inner wall with a doorway at BarrowInnerX, the burial hall beyond it.
-	inline constexpr float BarrowNorthX = -5200.f;
-	inline constexpr float BarrowInnerX = -6400.f;
-	inline constexpr float BarrowSouthX = -8000.f;
+	// --- Ashgrave Barrow -------------------------------------------------------------------------
+	// A walled, roofless burial complex. North wall (with the entrance) at BarrowNorthX, an inner
+	// wall with a doorway at BarrowInnerX, the burial hall beyond it; a side chamber off the
+	// antechamber between BarrowSideChamberX.
+	inline constexpr float BarrowNorthX = -17000.f;
+	inline constexpr float BarrowInnerX = BarrowNorthX - 1200.f;
+	inline constexpr float BarrowSouthX = BarrowNorthX - 2800.f;
 	inline constexpr float BarrowHalfWidth = 1400.f;
 	inline constexpr float BarrowSideWallY = 500.f;
+	inline const FVector2D BarrowSideChamberX(BarrowNorthX - 400.f, BarrowNorthX - 850.f);
 	inline constexpr float DoorHalfWidth = 260.f;
 	inline constexpr float BarrowWallHeight = 450.f;
-	inline const FVector SarcophagusCenter(-7700.f, 0.f, 0.f);
+	inline const FVector SarcophagusCenter(BarrowNorthX - 2500.f, 0.f, 0.f);
 	inline const FVector SarcophagusSize(220.f, 120.f, 100.f);
 
-	// The eclipse hangs high in the northern sky.
-	inline const FVector EclipseCenter(60000.f, -15000.f, 30000.f);
-	inline constexpr float EclipseRadius = 2750.f;
+	// --- The sky ---------------------------------------------------------------------------------
+	// The eclipse hangs high in the northern sky; Corvane Keep stands on the northern mountains.
+	inline const FVector EclipseCenter(150000.f, -42000.f, 82000.f);
+	inline constexpr float EclipseRadius = 6800.f;
+	inline const FVector CorvaneKeepCenter(150000.f, 30000.f, 0.f);
+
+	// --- Ground ----------------------------------------------------------------------------------
+
+	inline float DistanceToSegment(const FVector2D& Point, const FVector2D& A, const FVector2D& B)
+	{
+		const FVector2D AB = B - A;
+		const double T = FMath::Clamp(FVector2D::DotProduct(Point - A, AB) / FMath::Max(AB.SizeSquared(), 1.0), 0.0, 1.0);
+		return static_cast<float>(FVector2D::Distance(Point, A + AB * T));
+	}
+
+	/** A rounded-square distance from the centre: the Vale's sides follow the boundary's shape. */
+	inline float RimDistance(const FVector2D& Point)
+	{
+		const double X = FMath::Abs(Point.X) / GroundHalfExtent;
+		const double Y = FMath::Abs(Point.Y) / GroundHalfExtent;
+		return static_cast<float>(FMath::Pow(X * X * X * X + Y * Y * Y * Y, 0.25) * GroundHalfExtent);
+	}
+
+	/** 1 where the ground is kept level (the town, the roads, the encounter grounds), 0 in open country. */
+	inline float GetLevelGround(const FVector2D& Point)
+	{
+		float Level = 0.f;
+		auto Keep = [&Level](float Distance, float Inner, float Outer)
+		{
+			Level = FMath::Max(Level, 1.f - FMath::SmoothStep(Inner, Outer, Distance));
+		};
+		Keep(static_cast<float>(Point.Size()), 9800.f, 12400.f);
+		// The roads: west-east and south-north, through the town.
+		Keep(DistanceToSegment(Point, RoadWestEnd, RoadEastEnd), RoadHalfWidth + 700.f, RoadHalfWidth + 4200.f);
+		Keep(DistanceToSegment(Point, RoadSouthEnd, RoadNorthEnd), RoadHalfWidth + 700.f, RoadHalfWidth + 4200.f);
+		// The encounter grounds.
+		const FVector2D Field = (Point - SunkenFieldCenter) / SunkenFieldRadii;
+		Keep(static_cast<float>(Field.Size()) * 1000.f, 1250.f, 2100.f);
+		const FVector2D BarrowMiddle((BarrowNorthX + BarrowSouthX) * 0.5f, 0.f);
+		const FVector2D BarrowHalf((BarrowNorthX - BarrowSouthX) * 0.5f, BarrowHalfWidth);
+		const FVector2D Outside = (Point - BarrowMiddle).GetAbs() - BarrowHalf;
+		Keep(static_cast<float>(FVector2D(FMath::Max(Outside.X, 0.0), FMath::Max(Outside.Y, 0.0)).Size()), 1300.f, 5000.f);
+		Keep(static_cast<float>(FVector2D::Distance(Point, FVector2D(TowerPlatformCenter.X, TowerPlatformCenter.Y))), 2300.f, 6000.f);
+		Keep(static_cast<float>(FVector2D::Distance(Point, FVector2D(RoadEastEnd))), 1700.f, 5000.f);
+		return Level;
+	}
+
+	/** The mill's hill, outside the town wall. */
+	inline float GetMillHill(const FVector2D& Point)
+	{
+		const float Distance = static_cast<float>(FVector2D::Distance(Point, FVector2D(MillCenter.X, MillCenter.Y)));
+		return MillHillHeight * (1.f - FMath::SmoothStep(400.f, MillHillRadius, Distance));
+	}
+
+	/**
+	 * The ground's height (cm) at Point: 0 on the level ground; low rolling hills in open country,
+	 * the Vale's sides rising towards the boundary, and beyond it foothills and mountains (the
+	 * horizon, never walked). Deterministic, so every machine builds the same collision.
+	 */
+	inline float GetGroundHeight(const FVector2D& Point)
+	{
+		const float Open = 1.f - GetLevelGround(Point);
+		if (Open <= 0.f)
+		{
+			return 0.f;
+		}
+		const float Broad = FMath::PerlinNoise2D(Point / 9500.f + FVector2D(3.1f, 7.7f)) * 0.5f + 0.5f;
+		const float Fine = FMath::PerlinNoise2D(Point / 3700.f + FVector2D(11.3f, 1.9f)) * 0.5f + 0.5f;
+		float Height = Broad * 1050.f + Fine * 280.f + GetMillHill(Point);
+
+		// The Vale's sides: rising towards the boundary, then on into the foothills and the mountains
+		// beyond it. The western road comes in over a saddle, and a valley opens northwards to
+		// Corvane Keep, so the sides dip round both.
+		const float Rim = RimDistance(Point);
+		const float West = (1.f - FMath::SmoothStep(1500.f, 11000.f, FMath::Abs(static_cast<float>(Point.X)))) * FMath::SmoothStep(8000.f, 20000.f, static_cast<float>(-Point.Y));
+		const float North = (1.f - FMath::SmoothStep(4000.f, 30000.f, FMath::Abs(static_cast<float>(Point.Y) - 6000.f))) * FMath::SmoothStep(20000.f, 40000.f, static_cast<float>(Point.X));
+		const float Saddle = 1.f - FMath::Max(0.8f * West, 0.55f * North);
+		Height += FMath::SmoothStep(GroundHalfExtent * 0.6f, GroundHalfExtent, Rim) * 1300.f * Saddle;
+		if (Rim > GroundHalfExtent)
+		{
+			const float Beyond = Rim - GroundHalfExtent;
+			const float Rolling = FMath::PerlinNoise2D(Point / 21000.f + FVector2D(5.3f, 2.2f)) * 0.5f + 0.5f;
+			const float Ridges = 1.f - FMath::Abs(FMath::PerlinNoise2D(Point / 34000.f + FVector2D(8.1f, 4.4f)));
+			const float Detail = 1.f - FMath::Abs(FMath::PerlinNoise2D(Point / 9000.f + FVector2D(2.7f, 6.6f)));
+			const float Swell = FMath::PerlinNoise2D(Point / 61000.f + FVector2D(1.7f, 9.4f)) * 0.5f + 0.5f;
+			const float Foothills = Beyond * 0.12f + FMath::SmoothStep(0.f, 50000.f, Beyond) * (Rolling * 7000.f + Broad * 2500.f);
+			const float Mountains = FMath::SmoothStep(45000.f, 150000.f, Beyond) * (Swell * 0.7f + 0.3f) * (Ridges * Ridges * Ridges * 42000.f + Detail * Ridges * 9000.f + 5000.f);
+			Height += Foothills * FMath::Max(Saddle, 0.35f) + Mountains;
+		}
+		return Height * Open;
+	}
+
+	/** Like GetGroundHeight, at a 3D location's XY. */
+	inline float GetGroundHeight(const FVector& Location)
+	{
+		return GetGroundHeight(FVector2D(Location.X, Location.Y));
+	}
 
 	/** The slice's regions, for ambience and footstep surfaces. */
 	enum class EArea : uint8
@@ -106,7 +258,7 @@ namespace ShadowGodsSliceLayout
 
 	inline EArea GetAreaAt(const FVector& Location)
 	{
-		if (Location.X < BarrowNorthX && FMath::Abs(Location.Y) < BarrowHalfWidth)
+		if (Location.X < BarrowNorthX && Location.X > BarrowSouthX - 200.f && FMath::Abs(Location.Y) < BarrowHalfWidth)
 		{
 			return EArea::Barrow;
 		}
@@ -114,33 +266,33 @@ namespace ShadowGodsSliceLayout
 		{
 			return EArea::Tower;
 		}
-		if (Location.Y > 3700.f && FMath::Abs(Location.X) < 2800.f)
+		if (Location.Y > ForestStartY - 300.f && FMath::Abs(Location.X) < ForestHalfWidth)
 		{
 			return EArea::Forest;
 		}
-		if (FVector2D(Location.X, Location.Y).Size() < TownRadius && Location.X > TownSouthEdgeX)
+		if (FVector2D(Location.X, Location.Y).Size() < CityWallRadius + 300.f)
 		{
 			return EArea::Village;
 		}
 		return EArea::Open;
 	}
 
-	/** The square before the citadel's gate. */
+	/** The square before the citadel's stair. */
 	inline bool IsInGateSquare(const FVector& Location)
 	{
 		return Location.X > GateSquareX.X && Location.X < GateSquareX.Y && Location.Y > GateSquareY.X && Location.Y < GateSquareY.Y;
 	}
 
-	/** Stone underfoot: the barrow, the tower, and Millhaven's streets, square and the ring round the citadel. */
+	/** Stone underfoot: the barrow, the tower, the citadel's crag and stair, and Millhaven's paved streets inside the wall. */
 	inline bool IsStoneUnderfoot(const FVector& Location)
 	{
 		const EArea Area = GetAreaAt(Location);
-		if (Area == EArea::Barrow || Area == EArea::Tower)
+		const bool bOnCrag = Location.Z > 300.f && FMath::Max(FMath::Abs(Location.X), FMath::Abs(Location.Y)) < CastleRingOuter + 600.f;
+		if (Area == EArea::Barrow || Area == EArea::Tower || bOnCrag)
 		{
 			return true;
 		}
-		const bool bRing = FMath::Max(FMath::Abs(Location.X), FMath::Abs(Location.Y)) < CastleRingRadius - 100.f;
-		return Area == EArea::Village && (FMath::Abs(Location.X) < RoadHalfWidth + 60.f || FMath::Abs(Location.Y) < RoadHalfWidth + 60.f || bRing || IsInGateSquare(Location));
+		return FVector2D(Location.X, Location.Y).Size() < CityWallApothem + 200.f;
 	}
 
 	// Blockout colours. Albedo kept well below 0.5: the low sun plus auto-exposure blew brighter
@@ -186,9 +338,46 @@ struct FShadowGodsSliceArtLayout
 		float Size = 0.f;
 	};
 
+	enum class EBuildingStyle : uint8
+	{
+		/** Half-timbered over a masonry plinth, jettied upper storeys. */
+		Timber,
+		/** Timber above a stone ground floor with a shopfront. */
+		Shop,
+		/** Coursed stone with a stepped gable to the street. */
+		Stone,
+		/** A low thatched farmhouse. */
+		Farm,
+		/** A plank barn. */
+		Barn,
+		/** The square's guildhall: a stone arcade, a hall above, a bell turret. */
+		Guildhall,
+		/** The tavern by the square: three timber storeys, a hanging sign. */
+		Tavern,
+		/** The chapel: a stone nave and bell tower. */
+		Chapel
+	};
+
+	struct FBuilding
+	{
+		/** Footprint centre on the ground. */
+		FVector Location = FVector::ZeroVector;
+		/** Local X runs along the street (Width), local +Y faces the street (the front, Depth deep). */
+		float Yaw = 0.f;
+		float Width = 0.f;
+		float Depth = 0.f;
+		int32 Storeys = 1;
+		EBuildingStyle Style = EBuildingStyle::Timber;
+		/** The roof's ridge runs along the street (eaves to the front) rather than front to back. */
+		bool bRidgeAlongStreet = true;
+		int32 Seed = 0;
+
+		/** Height of the walls (to the eaves). */
+		float GetWallHeight() const;
+	};
+
 	TArray<FWall> Walls;
-	/** Footprint centre on the ground, yaw, wall height (one or two storeys). */
-	TArray<FPlacement> Houses;
+	TArray<FBuilding> Buildings;
 	/** Slab centre on the ground, yaw. */
 	TArray<FPlacement> Graves;
 	/** Column base on the ground, tilt, height. */
@@ -197,4 +386,34 @@ struct FShadowGodsSliceArtLayout
 	TArray<FPlacement> Trees;
 	/** Mound centre (below ground) and radius. */
 	TArray<FPlacement> Mounds;
+	/** Fields outside the walls: centre, yaw, half-length (Height) and half-width (Size). */
+	TArray<FPlacement> Fields;
+	/** Market stalls in the square: centre, yaw (the counter faces local -Y); Size picks the awning. */
+	TArray<FPlacement> Stalls;
+	/** Lamp posts: base, yaw of the arm (over the street). */
+	TArray<FPlacement> Lamps;
+	/** Barrels, crates and sacks against house fronts: base, yaw of the house front. */
+	TArray<FPlacement> Clutter;
+	/** Trees in the town's yards: base, trunk height, canopy radius. */
+	TArray<FPlacement> TownTrees;
+	/** Farmsteads' haystacks, carts and fences: base, yaw; Size is the kind (see the art). */
+	TArray<FPlacement> FarmProps;
 };
+
+inline float FShadowGodsSliceArtLayout::FBuilding::GetWallHeight() const
+{
+	using namespace ShadowGodsSliceLayout;
+	switch (Style)
+	{
+	case EBuildingStyle::Farm:
+		return 300.f;
+	case EBuildingStyle::Barn:
+		return 420.f;
+	case EBuildingStyle::Guildhall:
+		return 1050.f;
+	case EBuildingStyle::Chapel:
+		return 1000.f;
+	default:
+		return HouseWallHeight + (Storeys - 1) * HouseUpperStory;
+	}
+}
