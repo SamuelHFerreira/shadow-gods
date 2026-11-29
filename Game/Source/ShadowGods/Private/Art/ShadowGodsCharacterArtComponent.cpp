@@ -767,6 +767,49 @@ void UShadowGodsCharacterArtComponent::HandleHitFeedback(AShadowGodsCharacterBas
 	}
 }
 
+void UShadowGodsCharacterArtComponent::StartRagdoll(const FVector& Velocity)
+{
+	bRagdoll = true;
+	if (!TargetMesh || !TargetMesh->GetPhysicsAsset())
+	{
+		return; // no physics bodies: the held end of the death clip has to do
+	}
+	// Simulating detaches the mesh from the capsule; remember where it hangs for a revival.
+	RagdollParent = TargetMesh->GetAttachParent();
+	RagdollSocket = TargetMesh->GetAttachSocketName();
+	RagdollRest = TargetMesh->GetRelativeTransform();
+	RagdollProfile = TargetMesh->GetCollisionProfileName();
+
+	// The engine's ragdoll profile ignores pawns; the camera mustn't snag on corpses either.
+	TargetMesh->SetCollisionProfileName(TEXT("Ragdoll"));
+	TargetMesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	TargetMesh->SetAllBodiesSimulatePhysics(true);
+	TargetMesh->SetSimulatePhysics(true);
+	TargetMesh->bBlendPhysics = true;
+	TargetMesh->WakeAllRigidBodies();
+	TargetMesh->SetAllPhysicsLinearVelocity(Velocity.GetClampedToMaxSize(450.f));
+	bRagdollSimulating = true;
+}
+
+void UShadowGodsCharacterArtComponent::StopRagdoll()
+{
+	if (bRagdollSimulating && TargetMesh)
+	{
+		TargetMesh->SetSimulatePhysics(false);
+		TargetMesh->SetAllBodiesSimulatePhysics(false);
+		TargetMesh->bBlendPhysics = false;
+		TargetMesh->SetCollisionProfileName(RagdollProfile);
+		TargetMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (USceneComponent* Parent = RagdollParent.Get())
+		{
+			TargetMesh->AttachToComponent(Parent, FAttachmentTransformRules::KeepRelativeTransform, RagdollSocket);
+		}
+		TargetMesh->SetRelativeTransform(RagdollRest);
+	}
+	bRagdoll = false;
+	bRagdollSimulating = false;
+}
+
 void UShadowGodsCharacterArtComponent::SetBodyTint(const FLinearColor& Tint)
 {
 	if (BodyMaterials.Num() > 0 && BodyMaterials[0])
@@ -912,19 +955,42 @@ void UShadowGodsCharacterArtComponent::TickComponent(float DeltaTime, ELevelTick
 				TargetMesh->GlobalAnimRateScale = 1.f;
 			}
 			static const TCHAR* const Deaths[] = { TEXT("Death/MM_Death_Front_01"), TEXT("Death/MM_Death_Front_02"), TEXT("Death/MM_Death_Back_01"), TEXT("Death/MM_Death_Left_01"), TEXT("Death/MM_Death_Right_01") };
-			if (UAnimMontage* Montage = PlayAnimation(Art->GetAnimation(Deaths[GetTypeHash(Owner->GetName()) % UE_ARRAY_COUNT(Deaths)]), 1.f, 0.f, 0.08f))
+			UAnimSequenceBase* Clip = Art->GetAnimation(Deaths[GetTypeHash(Owner->GetName()) % UE_ARRAY_COUNT(Deaths)]);
+			UAnimMontage* Montage = PlayAnimation(Clip, 1.f, 0.f, 0.08f);
+			// Hold the last frame (in case there's no ragdoll). The playing instance copied the
+			// montage's auto blend-out flag when it started, so it has to be cleared on the instance.
+			if (FAnimMontageInstance* Playing = (Montage && Instance) ? Instance->GetActiveInstanceForMontage(Montage) : nullptr)
 			{
-				Montage->bEnableAutoBlendOut = false;
+				Playing->bEnableAutoBlendOut = false;
 			}
+			// The mannequin's death clips are short reactions: the body pitches over but the hips
+			// stay at standing height (the template hands over to physics). A ragdoll takes over
+			// halfway through and finishes the fall, carrying on the clip's motion.
+			RagdollAt = Now + (Clip ? Clip->GetPlayLength() * 0.5f : 0.f);
+			LastPelvis = TargetMesh ? TargetMesh->GetSocketLocation(TEXT("pelvis")) : FVector::ZeroVector;
 		}
-		else if (Instance)
+		else
 		{
-			Instance->StopAllMontages(0.25f);
+			StopRagdoll();
+			if (Instance)
+			{
+				Instance->StopAllMontages(0.25f);
+			}
 		}
 		bWasDead = bDead;
 	}
 	if (bDead)
 	{
+		if (!bRagdoll && TargetMesh)
+		{
+			const FVector Pelvis = TargetMesh->GetSocketLocation(TEXT("pelvis"));
+			const FVector Velocity = DeltaTime > 0.f ? (Pelvis - LastPelvis) / DeltaTime : FVector::ZeroVector;
+			LastPelvis = Pelvis;
+			if (Now >= RagdollAt)
+			{
+				StartRagdoll(Velocity);
+			}
+		}
 		UpdateGlow(Now);
 		return;
 	}

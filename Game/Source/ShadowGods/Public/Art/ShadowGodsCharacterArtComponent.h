@@ -22,7 +22,8 @@ class USkeletalMeshComponent;
  *    front of the fist) and lights the shield blue; blocked hits throw sparks
  *    (AShadowGodsImpactFlash); hits flash, staggers glow yellow;
  *  - sprinting speeds up the run cycle to match the ground speed;
- *  - dodges play the mannequin's dash; death plays and holds a death animation.
+ *  - dodges play the mannequin's dash; death plays a death reaction, then a ragdoll finishes
+ *    the fall (the mesh is put back on the capsule if the character is revived).
  * Purely cosmetic: never created on dedicated servers, and the placeholder shapes return when the
  * art plugin is missing.
  */
@@ -62,6 +63,8 @@ private:
 	void UpdateGuard(float DeltaTime, bool bBlocking);
 	void UpdateGlow(double Now);
 	void HandleHitFeedback(AShadowGodsCharacterBase* Victim, EShadowGodsHitFeedback Kind, FVector From, AActor* Attacker);
+	void StartRagdoll(const FVector& Velocity);
+	void StopRagdoll();
 
 	TWeakObjectPtr<AShadowGodsCharacterBase> Character;
 
@@ -109,6 +112,15 @@ private:
 	bool bWasWindingUp = false;
 	bool bWasDodging = false;
 	bool bWasDead = false;
+	/** Death: when the ragdoll takes over from the death clip, and the pelvis's last position (for its speed). */
+	double RagdollAt = 0.0;
+	FVector LastPelvis = FVector::ZeroVector;
+	bool bRagdoll = false;
+	bool bRagdollSimulating = false;
+	TWeakObjectPtr<USceneComponent> RagdollParent;
+	FName RagdollSocket;
+	FTransform RagdollRest;
+	FName RagdollProfile;
 	float LastHealth = -1.f;
 	double HitFlashUntil = 0.0;
 };

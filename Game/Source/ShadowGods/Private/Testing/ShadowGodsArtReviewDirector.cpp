@@ -51,6 +51,11 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 		{ TEXT("guard_sparks"), L + FVector(-300.f, -380.f, 140.f), L + FVector(0.f, -380.f, 120.f), 62.f },
 		{ TEXT("gizmo_hand"), L + FVector(-75.f, -680.f, 120.f), L + FVector(0.f, -625.f, 95.f), 55.f },
 		{ TEXT("gizmo_side"), L + FVector(-20.f, -760.f, 120.f), L + FVector(0.f, -600.f, 110.f), 60.f },
+		// The enemies die (see Tick): mid-fall, then long after the clip ends - they must stay down.
+		{ TEXT("death_fall"), L + FVector(-480.f, 420.f, 190.f), L + FVector(0.f, 420.f, 70.f), 66.f },
+		{ TEXT("death_down"), L + FVector(-480.f, 420.f, 190.f), L + FVector(0.f, 420.f, 40.f), 66.f },
+		// ...and revived (as a player is at the shrine): back on their feet, on their capsules.
+		{ TEXT("death_revived"), L + FVector(-480.f, 420.f, 190.f), L + FVector(0.f, 420.f, 90.f), 66.f },
 		{ TEXT("village"), FVector(-1700.f, -1900.f, 650.f), FVector(300.f, 300.f, 120.f), 70.f },
 		{ TEXT("village_square"), FVector(560.f, -650.f, 230.f), FVector(-50.f, 650.f, 140.f), 70.f },
 		{ TEXT("house"), FVector(420.f, -760.f, 210.f), FVector(1300.f, -1250.f, 300.f), 65.f },
@@ -124,6 +129,7 @@ void AShadowGodsArtReviewDirector::SpawnLineup()
 		{
 			Enemy->AutoPossessAI = EAutoPossessAI::Disabled;
 			Enemy->FinishSpawning(Spawn);
+			LineupEnemies.Add(Enemy);
 		}
 		Y += 190.f;
 	}
@@ -179,6 +185,46 @@ void AShadowGodsArtReviewDirector::Tick(float DeltaSeconds)
 	if (bWaitingForCapture)
 	{
 		const FShot& Shot = Shots[ShotIndex];
+		if (Shot.Name == TEXT("death_revived"))
+		{
+			if (ReviveTime < 0.0)
+			{
+				ReviveTime = Now;
+				for (const TWeakObjectPtr<AShadowGodsCharacterBase>& Enemy : LineupEnemies)
+				{
+					if (UAbilitySystemComponent* ASC = Enemy.IsValid() ? Enemy->GetAbilitySystemComponent() : nullptr)
+					{
+						ASC->SetLooseGameplayTagCount(ShadowGodsGameplayTags::State_Dead, 0);
+					}
+				}
+			}
+			if (Now - ReviveTime < 1.5)
+			{
+				NextActionTime = ReviveTime + 1.5;
+				return;
+			}
+		}
+		else if (Shot.Name.StartsWith(TEXT("death")))
+		{
+			if (DeathTime < 0.0)
+			{
+				// Kill the enemy lineup the way a fatal hit does (the replicated tag drives the art).
+				DeathTime = Now;
+				for (const TWeakObjectPtr<AShadowGodsCharacterBase>& Enemy : LineupEnemies)
+				{
+					if (UAbilitySystemComponent* ASC = Enemy.IsValid() ? Enemy->GetAbilitySystemComponent() : nullptr)
+					{
+						ASC->SetLooseGameplayTagCount(ShadowGodsGameplayTags::State_Dead, 1);
+					}
+				}
+			}
+			const double Wait = Shot.Name == TEXT("death_fall") ? 0.45 : 6.0;
+			if (Now - DeathTime < Wait)
+			{
+				NextActionTime = DeathTime + Wait;
+				return;
+			}
+		}
 		if (Shot.Name == TEXT("guard_sparks") && !bSparksFired)
 		{
 			bSparksFired = true;

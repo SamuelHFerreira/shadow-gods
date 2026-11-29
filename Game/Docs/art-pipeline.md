@@ -120,7 +120,9 @@ Art is skipped on dedicated servers and in `-nullrhi` runs.
     guard break), and a perfect block makes the shield flare;
   - sprinting plays the run cycle faster, so the feet keep up;
   - dodges dash;
-  - death plays and holds;
+  - death plays the mannequin's short death reaction, then a ragdoll (`PA_Mannequin`) takes over
+    halfway through and finishes the fall with the clip's momentum; a revived character gets its
+    mesh back on the capsule;
   - a hit flashes the body, and a stagger glows yellow.
 
 ## Audio
@@ -197,5 +199,6 @@ UnrealEditor.exe <path>\ShadowGods.uproject -game -windowed -ResX=1280 -ResY=720
 ```
 
 `-SGArtReview=<text>` keeps only the shots whose name contains the text, for example `lineup`,
-`guard` (the heroes with their guard up, and one of each block outcome's sparks) or `barrow`.
+`guard` (the heroes with their guard up, and one of each block outcome's sparks), `death` (the
+enemy lineup killed: mid-fall, lying still six seconds later, then revived) or `barrow`.
 Add `-ArtGizmos` to draw bone axes on the characters, for tuning where gear attaches.
