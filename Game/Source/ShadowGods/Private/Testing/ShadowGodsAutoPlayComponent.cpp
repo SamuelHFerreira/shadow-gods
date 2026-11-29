@@ -966,15 +966,28 @@ void UShadowGodsAutoPlayComponent::TickCombat(double Now, float DeltaTime, AShad
 		return;
 	}
 
+	bool bCornered = false;
 	if (bRanged && Distance < 450.f)
 	{
-		SteerTowards(Character, MyLocation - ToEnemy * 300.f);
-		return;
+		// Back off to casting range - straight away, else slanting along the wall behind, else
+		// sideways. Cornered, stand and cast like a person would, rather than pressing into the
+		// stones while being hit (seen against the Barrow Warden in the antechamber's corner).
+		const FVector Side = FVector::CrossProduct(ToEnemy, FVector::UpVector);
+		const FVector Escapes[] = { -ToEnemy, (Side - ToEnemy).GetSafeNormal(), (-Side - ToEnemy).GetSafeNormal(), Side, -Side };
+		for (const FVector& Escape : Escapes)
+		{
+			if (HasClearPath(Character, MyLocation, MyLocation + Escape * 250.f))
+			{
+				SteerTowards(Character, MyLocation + Escape * 300.f);
+				return;
+			}
+		}
+		bCornered = true;
 	}
 
 	// A caster with a tree or wall in the way repositions instead of wasting bolts: a quick
 	// sidestep first, then (if the wall is still there) walk around it along the navmesh.
-	if (bRanged && !HasClearPath(Character, MyLocation, EnemyLocation))
+	if (bRanged && !bCornered && !HasClearPath(Character, MyLocation, EnemyLocation))
 	{
 		if (BlockedLineSince < 0.0)
 		{
@@ -994,7 +1007,7 @@ void UShadowGodsAutoPlayComponent::TickCombat(double Now, float DeltaTime, AShad
 	}
 	BlockedLineSince = -1.0;
 
-	if (Distance > DesiredDistance + 40.f)
+	if (Distance > DesiredDistance + 40.f && !bCornered)
 	{
 		if (Distance > 500.f || !HasClearPath(Character, MyLocation, EnemyLocation))
 		{
