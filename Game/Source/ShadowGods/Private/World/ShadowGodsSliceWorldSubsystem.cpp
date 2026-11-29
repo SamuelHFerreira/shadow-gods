@@ -61,10 +61,11 @@ void UShadowGodsSliceWorldSubsystem::Initialize(FSubsystemCollectionBase& Collec
 
 	using namespace ShadowGodsSliceLayout;
 	PointsOfInterest.Add(POI_PlayerStart, FVector(0.f, -3600.f, 100.f));
-	PointsOfInterest.Add(POI_Millhaven, FVector(0.f, 0.f, 100.f));
-	PointsOfInterest.Add(POI_MillhavenShrine, FVector(-350.f, -450.f, 100.f));
-	PointsOfInterest.Add(POI_Herald, FVector(350.f, 0.f, 100.f));
-	PointsOfInterest.Add(POI_Trader, FVector(0.f, 550.f, 100.f));
+	// Millhaven's square lies before the citadel's gate, on the western road.
+	PointsOfInterest.Add(POI_Millhaven, FVector(0.f, -1600.f, 100.f));
+	PointsOfInterest.Add(POI_MillhavenShrine, FVector(-820.f, -1560.f, 100.f));
+	PointsOfInterest.Add(POI_Herald, FVector(-300.f, -1480.f, 100.f));
+	PointsOfInterest.Add(POI_Trader, StallCenter + FVector(0.f, -150.f, 100.f));
 	PointsOfInterest.Add(POI_SunkenField, FVector(-3200.f, 0.f, 100.f));
 	PointsOfInterest.Add(POI_Thornhollow, FVector(0.f, 5000.f, 100.f));
 	PointsOfInterest.Add(POI_ThornhollowClearing, FVector(0.f, 6900.f, 100.f));
@@ -218,6 +219,80 @@ void UShadowGodsSliceWorldSubsystem::GetRouteToLocation(const FVector& From, con
 	}
 
 	OutRoute.Add(GoalLocation);
+
+	// The citadel stands where the roads cross: legs that would cut through it go round on the
+	// ring of streets instead.
+	TArray<FVector> Direct = MoveTemp(OutRoute);
+	OutRoute.Reset();
+	FVector Previous = From;
+	for (const FVector& Point : Direct)
+	{
+		AppendRouteAroundCastle(Previous, Point, OutRoute);
+		OutRoute.Add(Point);
+		Previous = Point;
+	}
+}
+
+void UShadowGodsSliceWorldSubsystem::AppendRouteAroundCastle(const FVector& From, const FVector& To, TArray<FVector>& OutRoute)
+{
+	using namespace ShadowGodsSliceLayout;
+
+	// Liang-Barsky: does the leg pass through the walls' square (with the corner towers and a margin)?
+	const double Half = CastleHalfSize + CastleTowerRadius + 110.f;
+	const FVector2D Start(From.X, From.Y);
+	const FVector2D Delta = FVector2D(To.X, To.Y) - Start;
+	const double P[4] = { -Delta.X, Delta.X, -Delta.Y, Delta.Y };
+	const double Q[4] = { Start.X + Half, Half - Start.X, Start.Y + Half, Half - Start.Y };
+	double Enter = 0.0;
+	double Leave = 1.0;
+	for (int32 Edge = 0; Edge < 4; ++Edge)
+	{
+		if (FMath::IsNearlyZero(P[Edge]))
+		{
+			if (Q[Edge] < 0.0)
+			{
+				return; // parallel to this edge and outside it
+			}
+			continue;
+		}
+		const double T = Q[Edge] / P[Edge];
+		if (P[Edge] < 0.0)
+		{
+			Enter = FMath::Max(Enter, T);
+		}
+		else
+		{
+			Leave = FMath::Min(Leave, T);
+		}
+		if (Enter > Leave)
+		{
+			return;
+		}
+	}
+
+	// Round the shorter way, through the ring's eight points (on the roads and past the corner towers).
+	auto Octant = [](const FVector& Location)
+	{
+		const int32 Index = FMath::RoundToInt(FMath::Atan2(Location.Y, Location.X) / (PI * 0.25f));
+		return ((Index % 8) + 8) % 8;
+	};
+	auto RingPoint = [](int32 Index)
+	{
+		const float Angle = Index * PI * 0.25f;
+		const float Radius = (Index % 2 == 0) ? CastleRingRadius : (CastleRingRadius - 100.f) * UE_SQRT_2;
+		return FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, 100.f);
+	};
+	const int32 First = Octant(From);
+	int32 Steps = (Octant(To) - First + 8) % 8;
+	if (Steps > 4)
+	{
+		Steps -= 8;
+	}
+	const int32 Direction = Steps >= 0 ? 1 : -1;
+	for (int32 Step = 0; Step <= FMath::Abs(Steps); ++Step)
+	{
+		OutRoute.Add(RingPoint(((First + Step * Direction) % 8 + 8) % 8));
+	}
 }
 
 void UShadowGodsSliceWorldSubsystem::EnsureBuilt()
@@ -387,28 +462,70 @@ void UShadowGodsSliceWorldSubsystem::BuildGeometry()
 	SpawnBlock(CubeMesh, FVector(2350.f, 0.f, 1.f), FRotator::ZeroRotator, FVector(47.f, 4.f, 0.02f), PathColor, false);
 	SpawnBlock(CubeMesh, FVector(-2600.f, 0.f, 1.f), FRotator::ZeroRotator, FVector(52.f, 4.f, 0.02f), PathColor, false);
 
-	// --- Millhaven: houses around the square, a mill, the shrine ----------------------------
-	struct FHouse { FVector Center; float Yaw; };
+	// --- Millhaven's citadel: curtain wall and towers (solid), the keep above them -----------
+	{
+		const float Outer = CastleHalfSize + CastleBatter;
+		SpawnBox(FVector(0.f, 0.f, CastleWallHeight * 0.5f), FVector(Outer * 2.f, Outer * 2.f, CastleWallHeight), DarkStoneColor);
+		const float CornerRadius = CastleTowerRadius + CastleBatter;
+		for (int32 SX = -1; SX <= 1; SX += 2)
+		{
+			for (int32 SY = -1; SY <= 1; SY += 2)
+			{
+				SpawnBlock(CylinderMesh, FVector(SX * CastleHalfSize, SY * CastleHalfSize, CastleTowerHeight * 0.5f), FRotator::ZeroRotator,
+					FVector(CornerRadius / 50.f, CornerRadius / 50.f, CastleTowerHeight / 100.f), DarkStoneColor);
+			}
+			SpawnBlock(CylinderMesh, FVector(SX * GateTowerOffset, -CastleHalfSize, GateTowerHeight * 0.5f), FRotator::ZeroRotator,
+				FVector((GateTowerRadius + 25.f) / 50.f, (GateTowerRadius + 25.f) / 50.f, GateTowerHeight / 100.f), DarkStoneColor);
+		}
+		// The keep and its spire, out of reach above the walls (no collision).
+		SpawnBlock(CubeMesh, FVector(0.f, 0.f, 1300.f), FRotator::ZeroRotator, FVector(8.f, 13.f, 26.f), DarkStoneColor, false);
+		SpawnBlock(ConeMesh, FVector(0.f, 100.f, 2600.f + 1500.f), FRotator::ZeroRotator, FVector(5.f, 5.f, 30.f), RoofColor, false);
+	}
+
+	// --- Millhaven: streets of houses round the citadel, a mill, the arch on the western road --
+	// (centre, yaw, storeys). Each street's first houses, facing the square and the ring, have two.
+	struct FHouse { FVector Center; float Yaw; int32 Storeys; };
 	const FHouse Houses[] = {
-		{ FVector(1250.f, 1150.f, 0.f), 15.f },
-		{ FVector(1300.f, -1250.f, 0.f), -10.f },
-		{ FVector(-1250.f, 1250.f, 0.f), -20.f },
-		{ FVector(-1300.f, -1200.f, 0.f), 8.f },
-		{ FVector(750.f, 1950.f, 0.f), 90.f },
-		{ FVector(-700.f, -1950.f, 0.f), 85.f },
+		// The western street, from the arch to the square.
+		{ FVector(680.f, -2330.f, 0.f), 90.f, 2 },
+		{ FVector(-680.f, -2330.f, 0.f), 90.f, 2 },
+		{ FVector(680.f, -2930.f, 0.f), 92.f, 1 },
+		{ FVector(-680.f, -2930.f, 0.f), 87.f, 1 },
+		// The eastern street, towards Thornhollow.
+		{ FVector(680.f, 2330.f, 0.f), 90.f, 2 },
+		{ FVector(-680.f, 2330.f, 0.f), 90.f, 2 },
+		{ FVector(700.f, 2930.f, 0.f), 94.f, 1 },
+		{ FVector(-690.f, 2930.f, 0.f), 88.f, 1 },
+		// The northern street, towards Duskwatch.
+		{ FVector(2330.f, 680.f, 0.f), 0.f, 2 },
+		{ FVector(2330.f, -680.f, 0.f), 0.f, 2 },
+		{ FVector(2930.f, 690.f, 0.f), 3.f, 1 },
+		{ FVector(2930.f, -680.f, 0.f), -2.f, 1 },
+		// Corners: by the north-east ring, beyond the mill, and above the Sunken Field.
+		{ FVector(2050.f, 2050.f, 0.f), 45.f, 1 },
+		{ FVector(2400.f, -1750.f, 0.f), 0.f, 1 },
+		{ FVector(-1500.f, 2150.f, 0.f), 90.f, 1 },
 	};
 	for (const FHouse& House : Houses)
 	{
-		SpawnBox(House.Center + FVector(0.f, 0.f, 175.f), FVector(HouseLength, HouseWidth, HouseWallHeight), WallColor, House.Yaw);
-		ArtLayout.Houses.Add({ House.Center, FRotator(0.f, House.Yaw, 0.f) });
-		SpawnBlock(ConeMesh, House.Center + FVector(0.f, 0.f, 350.f + 110.f), FRotator(0.f, House.Yaw + 45.f, 0.f), FVector(5.f, 5.f, 2.2f), RoofColor, false);
+		const float WallHeight = HouseWallHeight + (House.Storeys - 1) * HouseUpperStory;
+		SpawnBox(House.Center + FVector(0.f, 0.f, WallHeight * 0.5f), FVector(HouseLength, HouseWidth, WallHeight), WallColor, House.Yaw);
+		ArtLayout.Houses.Add({ House.Center, FRotator(0.f, House.Yaw, 0.f), WallHeight });
+		SpawnBlock(ConeMesh, House.Center + FVector(0.f, 0.f, WallHeight + 110.f), FRotator(0.f, House.Yaw + 45.f, 0.f), FVector(5.f, 5.f, 2.2f), RoofColor, false);
 	}
-	SpawnBlock(CylinderMesh, FVector(1600.f, -2300.f, 450.f), FRotator::ZeroRotator, FVector(4.f, 4.f, 9.f), WallColor);
-	SpawnBox(FVector(1600.f, -2300.f, 800.f), FVector(60.f, 900.f, 60.f), TrunkColor, 30.f);
+	SpawnBlock(CylinderMesh, FVector(MillCenter.X, MillCenter.Y, 450.f), FRotator::ZeroRotator, FVector(4.f, 4.f, 9.f), WallColor);
+	SpawnBox(FVector(MillCenter.X, MillCenter.Y, 800.f), FVector(60.f, 900.f, 60.f), TrunkColor, 30.f);
 
-	// Market stall for the trader, a well in the square.
-	SpawnBox(FVector(0.f, 700.f, 50.f), FVector(160.f, 260.f, 100.f), TrunkColor);
-	SpawnBlock(CylinderMesh, FVector(-250.f, 250.f, 50.f), FRotator::ZeroRotator, FVector(1.6f, 1.6f, 1.f), StoneColor);
+	// The arch over the western road: two solid piers, the span overhead.
+	for (int32 Side = -1; Side <= 1; Side += 2)
+	{
+		SpawnBox(FVector(Side * TownArchHalfSpan, TownArchY, 330.f), FVector(110.f, 110.f, 660.f), StoneColor);
+	}
+	SpawnBlock(CubeMesh, FVector(0.f, TownArchY, 640.f), FRotator::ZeroRotator, FVector(TownArchHalfSpan * 2.f / 100.f, 1.f, 0.8f), StoneColor, false);
+
+	// Market stall for the trader in the square, a well on the northern ring.
+	SpawnBox(StallCenter + FVector(0.f, 0.f, 50.f), FVector(StallSize.X, StallSize.Y, StallSize.Z), TrunkColor);
+	SpawnBlock(CylinderMesh, WellCenter + FVector(0.f, 0.f, 50.f), FRotator::ZeroRotator, FVector(1.6f, 1.6f, 1.f), StoneColor);
 
 	// Shrine: a pale pillar with a glow.
 	const FVector Shrine = PointsOfInterest.FindChecked(POI_MillhavenShrine);
@@ -651,7 +768,7 @@ void UShadowGodsSliceWorldSubsystem::SpawnGameplayActors()
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
-	// Player start at the western edge of Millhaven, facing the village.
+	// Player start on the western road, facing the town and its citadel.
 	World->SpawnActor<APlayerStart>(PointsOfInterest.FindChecked(POI_PlayerStart), FRotator(0.f, 90.f, 0.f), Params);
 
 	auto SpawnNpc = [World](const FVector& Location, float Yaw, TFunctionRef<void(AShadowGodsNPCActor&)> Configure)
@@ -665,7 +782,7 @@ void UShadowGodsSliceWorldSubsystem::SpawnGameplayActors()
 		}
 	};
 
-	SpawnNpc(PointsOfInterest.FindChecked(POI_Herald), 180.f, [](AShadowGodsNPCActor& Npc)
+	SpawnNpc(PointsOfInterest.FindChecked(POI_Herald), 270.f, [](AShadowGodsNPCActor& Npc)
 	{
 		Npc.DisplayName = TEXT("Eric's Herald");
 		Npc.NpcControlPlaneId = TEXT("npc_eric_herald");

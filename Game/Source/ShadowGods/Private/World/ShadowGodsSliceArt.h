@@ -11,7 +11,8 @@ class UWorld;
 
 /**
  * Dresses the Emberfall Vale blockout with generated meshes and the ShadowGodsArt materials:
- * a blended terrain, rock cliffs instead of boundary walls, half-timbered Millhaven, the windmill,
+ * a blended terrain, rock cliffs instead of boundary walls, half-timbered Millhaven round its
+ * gothic citadel, the windmill,
  * the battlefield's graves and broken columns, Thornhollow's gnarled trees, the ruined Duskwatch
  * tower and its cult circle, the barrow's masonry, and the eclipse. Purely visual: every mesh has
  * collision disabled and follows the blockout's footprints (FShadowGodsSliceArtLayout), which keep
@@ -34,6 +35,9 @@ private:
 	void BuildTerrain();
 	void BuildBoundary();
 	void BuildMillhaven();
+	/** Millhaven's citadel: curtain wall, towers and gatehouse, and the gothic keep within. */
+	void BuildCastle();
+	void BuildTownArch();
 	void BuildSunkenField();
 	void BuildThornhollow();
 	void BuildDuskwatch();

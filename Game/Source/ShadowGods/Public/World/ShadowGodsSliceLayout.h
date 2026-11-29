@@ -4,10 +4,11 @@
 
 /**
  * The Emberfall Vale slice's layout, shared by the blockout (collision, navigation, gameplay) and
- * the art layer that dresses it. Coordinates in cm. +X is north, +Y is east; Millhaven's square is
- * the origin. The layout follows Game/Docs/vertical-slice-level-blockout.md, compressed to ~180 m
- * across so the slice plays in minutes: Player Start (south) - Millhaven - Thornhollow Wood (east),
- * Duskwatch Tower to the north, the Sunken Field and Ashgrave Barrow beneath it to the west.
+ * the art layer that dresses it. Coordinates in cm. +X is north, +Y is east; the citadel at the
+ * heart of Millhaven, where the roads meet, is the origin. The layout follows
+ * Game/Docs/vertical-slice-level-blockout.md, compressed to ~180 m across so the slice plays in
+ * minutes: Player Start (west) - Millhaven - Thornhollow Wood (east), Duskwatch Tower to the
+ * north, the Sunken Field and Ashgrave Barrow beneath it to the south.
  */
 namespace ShadowGodsSliceLayout
 {
@@ -22,19 +23,45 @@ namespace ShadowGodsSliceLayout
 	inline const FVector2D RoadNorthEnd(4700.f, 0.f);
 	inline const FVector2D RoadSouthEnd(-5200.f, 0.f);
 
-	// Millhaven.
+	// Millhaven's citadel: a sealed gothic keep inside a curtain wall at the town's heart, where the
+	// roads meet. Its gate faces the western road the player arrives by; the square lies before it.
+	// The walls and towers are solid (blockout collision); nothing inside is reachable.
+	inline constexpr float CastleHalfSize = 1000.f;      // outer face of the curtain wall
+	inline constexpr float CastleWallThickness = 140.f;
+	inline constexpr float CastleWallHeight = 900.f;
+	inline constexpr float CastleBatter = 45.f;          // the sloped skirt at the walls' foot
+	inline constexpr float CastleTowerRadius = 240.f;    // corner towers, centred on the corners
+	inline constexpr float CastleTowerHeight = 1400.f;
+	inline constexpr float GateTowerOffset = 330.f;      // the gatehouse's two towers, either side of the gate
+	inline constexpr float GateTowerRadius = 180.f;
+	inline constexpr float GateTowerHeight = 1250.f;
+	inline constexpr float GateHalfWidth = 150.f;
+	/** Ring of streets around the walls (the bot's fallback route goes round on it). */
+	inline constexpr float CastleRingRadius = 1750.f;
+
+	// The town around it.
 	inline constexpr float HouseLength = 560.f;
 	inline constexpr float HouseWidth = 460.f;
 	inline constexpr float HouseWallHeight = 350.f;
+	inline constexpr float HouseUpperStory = 240.f;
 	inline const FVector MillCenter(1600.f, -2300.f, 0.f);
 	inline constexpr float MillRadius = 200.f;
 	inline constexpr float MillHeight = 900.f;
-	inline const FVector StallCenter(0.f, 700.f, 0.f);
+	inline const FVector StallCenter(700.f, -1580.f, 0.f);
 	inline const FVector StallSize(160.f, 260.f, 100.f);
-	inline const FVector WellCenter(-250.f, 250.f, 0.f);
+	inline const FVector WellCenter(1350.f, 650.f, 0.f);
 	inline constexpr float WellRadius = 80.f;
 	inline constexpr float WellHeight = 100.f;
 	inline const FVector ShrinePillarOffset(-120.f, -120.f, 0.f);
+	/** The square before the citadel's gate (X range, Y range). */
+	inline const FVector2D GateSquareX(-1350.f, 1350.f);
+	inline const FVector2D GateSquareY(-2100.f, -CastleHalfSize);
+	inline constexpr float TownRadius = 3300.f;
+	/** The Sunken Field begins south of this line, so the town stops short of it. */
+	inline constexpr float TownSouthEdgeX = -1900.f;
+	/** The arch over the western road where the town begins. */
+	inline constexpr float TownArchY = -3250.f;
+	inline constexpr float TownArchHalfSpan = 420.f;
 
 	// The Sunken Field and Thornhollow Wood.
 	inline const FVector2D SunkenFieldCenter(-3200.f, 0.f);
@@ -91,14 +118,20 @@ namespace ShadowGodsSliceLayout
 		{
 			return EArea::Forest;
 		}
-		if (FVector2D(Location.X, Location.Y).Size() < 2300.f)
+		if (FVector2D(Location.X, Location.Y).Size() < TownRadius && Location.X > TownSouthEdgeX)
 		{
 			return EArea::Village;
 		}
 		return EArea::Open;
 	}
 
-	/** Stone underfoot: the barrow, the tower, and Millhaven's square and roads. */
+	/** The square before the citadel's gate. */
+	inline bool IsInGateSquare(const FVector& Location)
+	{
+		return Location.X > GateSquareX.X && Location.X < GateSquareX.Y && Location.Y > GateSquareY.X && Location.Y < GateSquareY.Y;
+	}
+
+	/** Stone underfoot: the barrow, the tower, and Millhaven's streets, square and the ring round the citadel. */
 	inline bool IsStoneUnderfoot(const FVector& Location)
 	{
 		const EArea Area = GetAreaAt(Location);
@@ -106,7 +139,8 @@ namespace ShadowGodsSliceLayout
 		{
 			return true;
 		}
-		return Area == EArea::Village && (FMath::Abs(Location.X) < RoadHalfWidth + 60.f || FMath::Abs(Location.Y) < RoadHalfWidth + 60.f || FVector2D(Location.X, Location.Y).Size() < 900.f);
+		const bool bRing = FMath::Max(FMath::Abs(Location.X), FMath::Abs(Location.Y)) < CastleRingRadius - 100.f;
+		return Area == EArea::Village && (FMath::Abs(Location.X) < RoadHalfWidth + 60.f || FMath::Abs(Location.Y) < RoadHalfWidth + 60.f || bRing || IsInGateSquare(Location));
 	}
 
 	// Blockout colours. Albedo kept well below 0.5: the low sun plus auto-exposure blew brighter
@@ -153,7 +187,7 @@ struct FShadowGodsSliceArtLayout
 	};
 
 	TArray<FWall> Walls;
-	/** Footprint centre on the ground, yaw. */
+	/** Footprint centre on the ground, yaw, wall height (one or two storeys). */
 	TArray<FPlacement> Houses;
 	/** Slab centre on the ground, yaw. */
 	TArray<FPlacement> Graves;

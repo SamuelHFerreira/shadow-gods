@@ -43,8 +43,8 @@ public:
 	const TMap<FName, FVector>& GetPointsOfInterest() const { return PointsOfInterest; }
 
 	/**
-	 * Waypoints from From to the point of interest Goal that avoid the blockout's walls - for
-	 * agents that steer without a navmesh. Always ends at the goal itself.
+	 * Waypoints from From to the point of interest Goal that avoid the blockout's walls (and go
+	 * round the citadel) - for agents that steer without a navmesh. Always ends at the goal itself.
 	 */
 	void GetRoute(const FVector& From, FName Goal, TArray<FVector>& OutRoute) const;
 	void GetRouteToLocation(const FVector& From, const FVector& GoalLocation, TArray<FVector>& OutRoute) const;
@@ -72,6 +72,9 @@ private:
 	/** Dresses the blockout with the ShadowGodsArt plugin's look, when available (clients only). */
 	void BuildArt();
 	void SpawnGameplayActors();
+
+	/** Appends ring-road waypoints when the leg From -> To would cut through the citadel. */
+	static void AppendRouteAroundCastle(const FVector& From, const FVector& To, TArray<FVector>& OutRoute);
 
 	AStaticMeshActor* SpawnBlock(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color, bool bCollision = true);
 	AStaticMeshActor* SpawnBox(const FVector& Center, const FVector& Size, const FLinearColor& Color, float Yaw = 0.f);

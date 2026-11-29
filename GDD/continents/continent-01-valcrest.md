@@ -33,13 +33,17 @@ NPCs have about the king without anyone saying so outright yet.
 
 ### Millhaven
 
-The Vale's only real settlement: a mill, a handful of farmsteads, and a market
-square that doubles as `Shop_Vale_General`'s storefront (see
-`items-and-economy.md` for its stock). Millhaven is deliberately small and
-undefended — a reminder that Valcrest Reach's real military strength is
-concentrated at Corvane Keep, and that the Vale survives day to day on the
-goodwill of a king who is running out of time. `npc_eric_herald` is posted in
-Millhaven's square, and is the game's primary early-game story gateway.
+The Vale's only real settlement: a market town grown up around an old citadel —
+a gothic keep inside a curtain wall, dark stone and slate needle spires, its gate
+shut and its portcullis down, the king's crimson banners hanging from its walls.
+Streets of half-timbered houses run round it, with a mill on the edge of town,
+and the square before the gate doubles as `Shop_Vale_General`'s storefront (see
+`items-and-economy.md` for its stock). The citadel is a landmark, not a
+garrison: nobody in town remembers it opened, and Valcrest Reach's real
+military strength is still concentrated at Corvane Keep, so the Vale survives
+day to day on the goodwill of a king who is running out of time.
+`npc_eric_herald` is posted in the square before the citadel's gate, and is the
+game's primary early-game story gateway.
 
 ### The Sunken Field
 

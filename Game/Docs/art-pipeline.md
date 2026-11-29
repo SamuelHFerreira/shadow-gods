@@ -87,8 +87,15 @@ Art is skipped on dedicated servers and in `-nullrhi` runs.
 - **Level** (`FShadowGodsSliceArt`, built at load from the blockout's recorded layout):
   - a blended terrain;
   - rock cliffs and distant mountains;
-  - Millhaven's half-timbered houses (some windows lit), a windmill with turning sails, the
-    trader's stall, the well, the shrine and lantern posts;
+  - Millhaven's citadel at the town's heart: a crenellated curtain wall on a battered skirt with
+    machicolations, four round corner towers and a gatehouse (portcullis down, braziers, the king's
+    banners), all under slate needle spires with gilded finials; inside, a gothic keep - a nave with
+    aisles and flying buttresses, a polygonal apse, twin belfry towers and a rose window on the
+    west front, and a lantern tower carrying the tallest spire (about 64 m). Its lancets glow a
+    cold violet;
+  - the town around it: one- and two-storey half-timbered houses (limewash in three shades, some
+    windows lit) along four streets, an arch over the western road, a windmill with turning sails,
+    the trader's stall, the well, the shrine, market clutter and lantern posts;
   - the Sunken Field's headstones, ringed crosses, soldiers' graves, broken columns, rusted blades
     and tattered standards;
   - Thornhollow's gnarled autumn trees and undergrowth;
@@ -200,5 +207,5 @@ UnrealEditor.exe <path>\ShadowGods.uproject -game -windowed -ResX=1280 -ResY=720
 
 `-SGArtReview=<text>` keeps only the shots whose name contains the text, for example `lineup`,
 `guard` (the heroes with their guard up, and one of each block outcome's sparks), `death` (the
-enemy lineup killed: mid-fall, lying still six seconds later, then revived) or `barrow`.
+enemy lineup killed: mid-fall, lying still six seconds later, then revived), `castle` or `barrow`.
 Add `-ArtGizmos` to draw bone axes on the characters, for tuning where gear attaches.
