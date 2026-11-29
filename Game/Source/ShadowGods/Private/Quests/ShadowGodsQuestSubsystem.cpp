@@ -94,6 +94,7 @@ void UShadowGodsQuestSubsystem::InitializeForPlayer(AShadowGodsPlayerState* Play
 
 void UShadowGodsQuestSubsystem::RefreshActivation(AShadowGodsPlayerState* PlayerState)
 {
+	TArray<FName> AlreadyDone;
 	for (FShadowGodsQuestProgress& Entry : PlayerState->QuestLog)
 	{
 		if (Entry.State != EShadowGodsQuestState::Locked)
@@ -125,7 +126,25 @@ void UShadowGodsQuestSubsystem::RefreshActivation(AShadowGodsPlayerState* Player
 			ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::Quest,
 				Quest->bOptional ? TEXT("New side quest") : TEXT("New quest"),
 				FString::Printf(TEXT("%s - %s"), *Quest->DisplayName.ToString(), *Quest->ObjectiveText.ToString()));
+
+			// Foes this player already put down count (they won't be back).
+			if (Quest->ObjectiveType == EShadowGodsQuestObjectiveType::KillEncounter || Quest->ObjectiveType == EShadowGodsQuestObjectiveType::KillEnemyType)
+			{
+				for (const FName& Credit : PlayerState->KillCredits)
+				{
+					Entry.Progress += Credit == Quest->ObjectiveTargetID ? 1 : 0;
+				}
+				Entry.Progress = FMath::Min(Entry.Progress, Quest->ObjectiveCount);
+				if (Entry.Progress >= Quest->ObjectiveCount)
+				{
+					AlreadyDone.Add(Entry.QuestID);
+				}
+			}
 		}
+	}
+	for (const FName& QuestID : AlreadyDone)
+	{
+		CompleteQuest(PlayerState, QuestID);
 	}
 }
 
@@ -215,6 +234,10 @@ void UShadowGodsQuestSubsystem::CompleteQuest(AShadowGodsPlayerState* PlayerStat
 		{
 			Progression->AddExperience(PlayerState, Quest->RewardExperience);
 		}
+		if (!Quest->RewardClassID.IsNone() && Pawn)
+		{
+			Progression->PromoteClass(PlayerState, Pawn, Quest->RewardClassID);
+		}
 	}
 
 	if (Quest->bEndsVerticalSlice && !PlayerState->bCompletedVerticalSlice)
@@ -260,6 +283,11 @@ void UShadowGodsQuestSubsystem::NotifyEnemyKilled(AShadowGodsEnemyCharacterBase*
 		{
 			++PlayerState->EnemiesKilled;
 		}
+		if (!Enemy->EncounterID.IsNone())
+		{
+			PlayerState->KillCredits.Add(Enemy->EncounterID);
+		}
+		PlayerState->KillCredits.Add(Enemy->EnemyID);
 
 		// Copy: completing a quest can activate others and reallocate the log.
 		const TArray<FShadowGodsQuestProgress> Snapshot = PlayerState->QuestLog;

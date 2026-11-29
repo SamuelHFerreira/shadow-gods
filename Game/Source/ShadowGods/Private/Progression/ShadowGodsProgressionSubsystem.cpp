@@ -73,6 +73,12 @@ void UShadowGodsProgressionSubsystem::InitializeCharacter(AShadowGodsPlayerState
 		UE_LOG(LogShadowGods, Warning, TEXT("InitializeCharacter: unknown RaceID '%s' or ClassID '%s'"), *RaceID.ToString(), *ClassID.ToString());
 		return;
 	}
+	if (!Class->PromotedFromClassID.IsNone())
+	{
+		// A promoted class (Captain) is earned through its quest chain, never picked at creation.
+		UE_LOG(LogShadowGods, Warning, TEXT("InitializeCharacter: '%s' is a promotion of '%s', not a starting class"), *ClassID.ToString(), *Class->PromotedFromClassID.ToString());
+		return;
+	}
 
 	PlayerState->RaceID = RaceID;
 	PlayerState->ClassID = ClassID;
@@ -298,6 +304,64 @@ void UShadowGodsProgressionSubsystem::ApplyLevelUpBonus(AShadowGodsCharacterBase
 	AddBase(UShadowGodsCoreAttributeSet::GetMaxStaminaAttribute(), 4.f);
 	AddBase(UShadowGodsCoreAttributeSet::GetAttackPowerAttribute(), 1.f);
 	Pawn->RestoreVitals();
+}
+
+bool UShadowGodsProgressionSubsystem::PromoteClass(AShadowGodsPlayerState* PlayerState, AShadowGodsCharacterBase* Pawn, FName NewClassID)
+{
+	const FST_ClassDefinition* NewClass = FindClass(NewClassID);
+	UAbilitySystemComponent* ASC = Pawn ? Pawn->GetAbilitySystemComponent() : nullptr;
+	if (!PlayerState || !ASC || !NewClass || !PlayerState->HasAuthority() || NewClass->PromotedFromClassID.IsNone() || NewClass->PromotedFromClassID != PlayerState->ClassID)
+	{
+		return false;
+	}
+
+	PlayerState->ClassID = NewClassID;
+	if (NewClass->StartingAttributesEffect)
+	{
+		const FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(NewClass->StartingAttributesEffect, 1, ASC->MakeEffectContext());
+		if (SpecHandle.IsValid())
+		{
+			ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+		}
+	}
+	for (const FName& TalentID : NewClass->StartingTalentIDs)
+	{
+		if (!PlayerState->HasUnlockedTalent(TalentID))
+		{
+			GrantTalent(PlayerState, Pawn, TalentID);
+		}
+	}
+	if (UShadowGodsInventoryComponent* Inventory = PlayerState->InventoryComponent)
+	{
+		for (const FName& ItemID : NewClass->StartingItemIDs)
+		{
+			Inventory->AddItem(ItemID, 1);
+		}
+	}
+	if (AShadowGodsPlayerCharacter* PlayerPawn = Cast<AShadowGodsPlayerCharacter>(Pawn))
+	{
+		PlayerPawn->RefreshEquipment();
+	}
+	Pawn->RestoreVitals();
+	ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::Reward, TEXT("Promoted"), FString::Printf(TEXT("You are now a %s"), *NewClass->DisplayName.ToString()));
+	UE_LOG(LogShadowGods, Display, TEXT("Player '%s' promoted to %s."), *PlayerState->GetPlayerName(), *NewClassID.ToString());
+	return true;
+}
+
+TArray<FName> UShadowGodsProgressionSubsystem::GetStartingClassIDs() const
+{
+	TArray<FName> Classes;
+	if (ClassTable)
+	{
+		for (const TPair<FName, uint8*>& Row : ClassTable->GetRowMap())
+		{
+			if (reinterpret_cast<const FST_ClassDefinition*>(Row.Value)->PromotedFromClassID.IsNone())
+			{
+				Classes.Add(Row.Key);
+			}
+		}
+	}
+	return Classes;
 }
 
 TArray<FName> UShadowGodsProgressionSubsystem::GetAllTalentIDs() const

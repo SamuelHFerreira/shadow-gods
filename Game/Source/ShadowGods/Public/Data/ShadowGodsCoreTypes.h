@@ -121,6 +121,16 @@ struct SHADOWGODS_API FST_ClassDefinition : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class")
 	TArray<FName> StartingItemIDs;
+
+	/**
+	 * Set for a class reached by promotion rather than chosen at character creation (Class_Captain
+	 * is promoted from Class_Sailor by a quest's RewardClassID). On promotion the player keeps their
+	 * level, talents and kit; StartingAttributesEffect is then applied on top (so for a promoted
+	 * class it should add to the stats, not override them), StartingTalentIDs are granted and
+	 * StartingItemIDs added to the inventory.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class")
+	FName PromotedFromClassID;
 };
 
 /**

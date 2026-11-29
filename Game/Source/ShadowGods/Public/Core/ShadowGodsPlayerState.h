@@ -80,6 +80,13 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Progression")
 	FName RespawnPointID;
 
+	/**
+	 * Server-only: the EncounterID and EnemyID of every kill this player was credited with. Enemies
+	 * don't come back, so a kill quest that activates after its foes are already dead starts with
+	 * these counted (see UShadowGodsQuestSubsystem::RefreshActivation).
+	 */
+	TArray<FName> KillCredits;
+
 	const FShadowGodsQuestProgress* FindQuestProgress(FName QuestID) const;
 	FShadowGodsQuestProgress* FindQuestProgressMutable(FName QuestID);
 

@@ -90,6 +90,10 @@ struct SHADOWGODS_API FST_QuestDefinition : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Quest|Reward")
 	FName RewardTalentID;
 
+	/** Promotes the player to this class on completion, when their class is its PromotedFromClassID (Sailor -> Captain). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Quest|Reward")
+	FName RewardClassID;
+
 	/** Gameplay tag set in AShadowGodsGameState::WorldStateTags on completion, e.g. Event_ForbiddenTomeFound. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Quest|Reward")
 	FName CompletionWorldEventID;

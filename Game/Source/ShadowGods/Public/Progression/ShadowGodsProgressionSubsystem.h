@@ -42,6 +42,16 @@ public:
 	/** Server-only. Grants a talent without spending points (quest rewards). Still requires its unlock condition. */
 	bool GrantTalentFree(AShadowGodsPlayerState* PlayerState, AShadowGodsCharacterBase* Pawn, FName TalentID);
 
+	/**
+	 * Server-only. Promotes the player to NewClassID if it is promoted from their current class
+	 * (FST_ClassDefinition::PromotedFromClassID): keeps level, talents and kit, applies the new
+	 * class's attribute bonus, grants its starting talents and items. Returns whether it happened.
+	 */
+	bool PromoteClass(AShadowGodsPlayerState* PlayerState, AShadowGodsCharacterBase* Pawn, FName NewClassID);
+
+	/** Classes offered at character creation (those not reached by promotion), in table order. */
+	TArray<FName> GetStartingClassIDs() const;
+
 	/** Server-only. Adds experience (scaled by difficulty) and applies any level-ups: +1 talent point and stats per level. */
 	void AddExperience(AShadowGodsPlayerState* PlayerState, int32 Amount);
 
