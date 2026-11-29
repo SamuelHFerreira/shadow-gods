@@ -59,6 +59,8 @@ witnesses, not just XP accounting. This is also why `Talent_Shared_ShadowMantle`
 | `Class_Cleric` | Cleric | Fully playable |
 | `Class_Sorcerer` | Sorcerer | Full data rows + 1 stub ability |
 | `Class_Rogue` | Rogue | Full data rows; Twin Fang (basic attack) and Shadow Step implemented |
+| `Class_Sailor` | Sailor | Fully playable; promoted to Captain through Galeport's Sailors' Guild |
+| `Class_Captain` | Captain | Promotion only (`PromotedFromClassID` = `Class_Sailor`), never picked at creation |
 
 For Sorcerer and Rogue, every talent row below exists in the DataTable with tier,
 prerequisite, and gating fully defined — but only the tier-1 talent is wired to a
@@ -158,6 +160,39 @@ tier-1 dash/stealth ability is wired up.
 No talent in this tree is gated by an `UnlockConditionID` this phase — Rogue's
 progression is meant to read as a purely skill-based combat class, saving quest
 gating for the other three trees and the shared `Tree_ShadowPath`.
+
+---
+
+## `Class_Sailor` — `Tree_Sailor`
+
+A deckhand of the sky-harbours: a cutlass for close work, an alchemical pistol for range. The
+Sailor sits between the Rogue and the Warrior: 140 health, defense 2 (4 with the cutlass and
+sailor's jacket), and a weapon guard (the pistol is no shield). Starting kit: cutlass,
+flintlock pistol, sailor's jacket and a healing potion.
+
+| TalentID | Tier | Prerequisite | Gated by | Effect |
+|---|---|---|---|---|
+| `Talent_Sai_CutlassSlash` | 1 | — | — | Quick cutlass cut (the basic attack) |
+| `Talent_Sai_PistolShot` | 1 | — | — | Aether-primed pistol shot: quick to fire, slow to reload |
+| `Talent_Sai_BoardingHook` | 2 | PistolShot | — | Hurl a grapnel and haul in to the foe, breaking poise |
+| `Talent_Sai_SeaLegs` | 2 | — | — | Passive: faster on your feet, more stamina and poise |
+| `Talent_Sai_PowderFlask` | 3 | BoardingHook | `UC_SailorsTrial_Complete` | A thrown alchemical flask that bursts where it lands |
+
+## `Class_Captain` — `Tree_Captain` (a promotion)
+
+A Sailor becomes a Captain by completing the Sailors' Guild's chain in Galeport: sign on,
+learn the docks, pass the Guild's trial, read the winds from the beacon, bring down Captain
+Sorrel Vex, and receive the commission (`Quest_Sai_Commission`, `RewardClassID` =
+`Class_Captain`). The promotion keeps everything the Sailor earned and adds on top of it
+(`GE_Promotion_Captain`: +25 health, +10 stamina, +15 poise, +2 attack, +1 defense). It
+grants the Captain's starting talents and the greatcoat, keeps the Sailor's tree, and opens
+the Captain's own tree. The figure is redressed as a Captain on the spot.
+
+| TalentID | Tier | Prerequisite | Gated by | Effect |
+|---|---|---|---|---|
+| `Talent_Cap_Broadside` | 3 | — | (granted on promotion) | A point-blank volley into everything ahead |
+| `Talent_Cap_CaptainsPresence` | 4 | Broadside | — | Passive: more health and defense (also `Quest_Cap_FirstCommand`'s reward) |
+| `Talent_Cap_CommodoresFortune` | 5 | CaptainsPresence | `UC_GaleportDefended` | Passive: more attack and stamina, for the captain who saved Galeport |
 
 ---
 

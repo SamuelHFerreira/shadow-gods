@@ -154,6 +154,100 @@ namespace ShadowGodsSliceLayout
 	inline constexpr float EclipseRadius = 6800.f;
 	inline const FVector CorvaneKeepCenter(150000.f, 30000.f, 0.f);
 
+	// --- Greyspire and Galeport --------------------------------------------------------------------
+	/** The mountain in the Vale's north-west corner; the sky-harbour Galeport stands on its summit. */
+	inline const FVector2D GreyspireCenter(17500.f, -16500.f);
+	/** The summit plateau's level above the Vale floor and its mean radius (the edge wanders a little). */
+	inline constexpr float GaleportHeight = 9500.f;
+	inline constexpr float GaleportPlateauRadius = 7000.f;
+	/** Where the cliffs have eased into the Vale floor. */
+	inline constexpr float GreyspireFootRadius = 12000.f;
+	/** Galeport faces the Vale: its local +X points this way (world yaw, degrees). */
+	inline constexpr float GaleportFrontYaw = 135.f;
+	/** The summit crag behind the city (Galeport's local frame) - the spire that names the mountain. */
+	inline const FVector2D GreyspireCragLocal(-7900.f, 0.f);
+	inline constexpr float GreyspireCragRadius = 2100.f;
+	inline constexpr float GreyspireCragHeight = 6500.f;
+	/** The walkable summit ends at a balustrade this far inside the cliff edge (the rim beyond is rock). */
+	inline constexpr float GaleportRimInset = 350.f;
+	/** The ferry's mooring mast in the Vale, north-west of Millhaven's north gate. */
+	inline const FVector2D FerryMastCenter(9300.f, -2900.f);
+
+	/** World XY to Galeport's frame: X toward the Vale (south-east), Y to its right. */
+	inline FVector2D GaleportLocal(const FVector2D& World)
+	{
+		return (World - GreyspireCenter).GetRotated(-GaleportFrontYaw);
+	}
+
+	/** The plateau's cliff-edge radius at a local angle (degrees from the front, positive to the right). */
+	inline float GaleportEdgeRadius(float AngleDegrees)
+	{
+		const float T = FMath::DegreesToRadians(AngleDegrees);
+		float Radius = GaleportPlateauRadius * (1.f + 0.022f * FMath::Sin(3.f * T + 1.1f) + 0.013f * FMath::Sin(7.f * T + 2.3f));
+		// The bastion under the lighthouse bulges out over the drop.
+		const float FromBastion = static_cast<float>(FMath::Abs(FRotator::NormalizeAxis(AngleDegrees + 40.f)));
+		Radius += 420.f * FMath::Square(FMath::Max(0.f, 1.f - FromBastion / 9.f));
+		return Radius;
+	}
+
+	/**
+	 * Where Greyspire's cliffs have eased into the Vale at a local angle: wandering a little, and
+	 * pulled in on the side facing the Vale, so the mill and the farms below keep their ground.
+	 */
+	inline float GreyspireFootAt(float AngleDegrees)
+	{
+		const float A = FMath::DegreesToRadians(AngleDegrees);
+		const float FrontPull = 0.25f * FMath::Square(FMath::Max(FMath::Cos(A), 0.f));
+		return GreyspireFootRadius * (1.f + 0.07f * FMath::Sin(2.f * A + 0.4f) + 0.05f * FMath::Sin(5.f * A + 1.7f)) * (1.f - FrontPull);
+	}
+
+	/**
+	 * Greyspire's height at Point: the level summit, sheer cliffs below its edge - ribbed with
+	 * buttresses and gullies - easing into scree and foothills, and the crag rising behind the
+	 * city. 0 off the mountain.
+	 */
+	inline float GetGreyspireHeight(const FVector2D& Point)
+	{
+		const FVector2D Local = GaleportLocal(Point);
+		const float Distance = static_cast<float>(Local.Size());
+		if (Distance > GreyspireFootRadius * 1.15f)
+		{
+			return 0.f;
+		}
+		const float Angle = FMath::RadiansToDegrees(FMath::Atan2(static_cast<float>(Local.Y), static_cast<float>(Local.X)));
+		const float A = FMath::DegreesToRadians(Angle);
+		const float Edge = GaleportEdgeRadius(Angle);
+		float Height = GaleportHeight;
+		if (Distance > Edge)
+		{
+			const float Foot = GreyspireFootAt(Angle);
+			const float T = FMath::Clamp((Distance - Edge) / FMath::Max(Foot - Edge, 1.f), 0.f, 1.f);
+			const float Ribs = FMath::PerlinNoise2D(FVector2D(A * 7.f, T * 2.2f) + FVector2D(4.1f, 0.7f));
+			const float Lumps = FMath::PerlinNoise2D(Point / 2600.f + FVector2D(9.2f, 3.3f));
+			const float Middle = 4.f * T * (1.f - T);
+			Height = GaleportHeight * FMath::Pow(1.f - T, 2.2f) + Middle * (Ribs * 1300.f + Lumps * 700.f);
+			Height = FMath::Max(Height, 0.f);
+		}
+		// The crag: a spire whose foot sinks with the cliffs behind the city.
+		const float FromCrag = static_cast<float>(FVector2D::Distance(Local, GreyspireCragLocal));
+		if (FromCrag < GreyspireCragRadius)
+		{
+			const float Craggy = 0.85f + 0.3f * (FMath::PerlinNoise2D(Local / 650.f + FVector2D(2.2f, 5.1f)) * 0.5f + 0.5f);
+			const float Surface = GaleportHeight + GreyspireCragHeight * FMath::Pow(1.f - FMath::SmoothStep(0.f, GreyspireCragRadius, FromCrag), 1.4f) * Craggy
+				- GaleportHeight * FMath::SmoothStep(GreyspireCragRadius * 0.35f, GreyspireCragRadius, FromCrag);
+			if (Distance > Edge)
+			{
+				Height = FMath::Max(Height, Surface);
+			}
+			else
+			{
+				// On the summit only near the back edge: the shrine's ground stays level.
+				Height += FMath::Max(0.f, Surface - GaleportHeight) * FMath::SmoothStep(Edge - 1000.f, Edge - GaleportRimInset, Distance);
+			}
+		}
+		return Height;
+	}
+
 	// --- Ground ----------------------------------------------------------------------------------
 
 	inline float DistanceToSegment(const FVector2D& Point, const FVector2D& A, const FVector2D& B)
@@ -203,11 +297,11 @@ namespace ShadowGodsSliceLayout
 	}
 
 	/**
-	 * The ground's height (cm) at Point: 0 on the level ground; low rolling hills in open country,
+	 * The Vale's ground height (cm) at Point: 0 on the level ground; low rolling hills in open country,
 	 * the Vale's sides rising towards the boundary, and beyond it foothills and mountains (the
 	 * horizon, never walked). Deterministic, so every machine builds the same collision.
 	 */
-	inline float GetGroundHeight(const FVector2D& Point)
+	inline float GetValeGroundHeight(const FVector2D& Point)
 	{
 		const float Open = 1.f - GetLevelGround(Point);
 		if (Open <= 0.f)
@@ -240,6 +334,12 @@ namespace ShadowGodsSliceLayout
 		return Height * Open;
 	}
 
+	/** The ground's height: the Vale's (see GetValeGroundHeight), or Greyspire's where the mountain stands higher. */
+	inline float GetGroundHeight(const FVector2D& Point)
+	{
+		return FMath::Max(GetValeGroundHeight(Point), GetGreyspireHeight(Point));
+	}
+
 	/** Like GetGroundHeight, at a 3D location's XY. */
 	inline float GetGroundHeight(const FVector& Location)
 	{
@@ -256,8 +356,19 @@ namespace ShadowGodsSliceLayout
 		Tower
 	};
 
+	/** On Galeport's summit, its piers and balconies (the city's ambience and stone underfoot). */
+	inline bool IsOnGaleportSummit(const FVector& Location)
+	{
+		return Location.Z > GaleportHeight - 1500.f
+			&& GaleportLocal(FVector2D(Location.X, Location.Y)).Size() < GaleportPlateauRadius + 3600.f;
+	}
+
 	inline EArea GetAreaAt(const FVector& Location)
 	{
+		if (IsOnGaleportSummit(Location))
+		{
+			return EArea::Village;
+		}
 		if (Location.X < BarrowNorthX && Location.X > BarrowSouthX - 200.f && FMath::Abs(Location.Y) < BarrowHalfWidth)
 		{
 			return EArea::Barrow;
@@ -288,7 +399,7 @@ namespace ShadowGodsSliceLayout
 	{
 		const EArea Area = GetAreaAt(Location);
 		const bool bOnCrag = Location.Z > 300.f && FMath::Max(FMath::Abs(Location.X), FMath::Abs(Location.Y)) < CastleRingOuter + 600.f;
-		if (Area == EArea::Barrow || Area == EArea::Tower || bOnCrag)
+		if (Area == EArea::Barrow || Area == EArea::Tower || bOnCrag || IsOnGaleportSummit(Location))
 		{
 			return true;
 		}
@@ -355,7 +466,27 @@ struct FShadowGodsSliceArtLayout
 		/** The tavern by the square: three timber storeys, a hanging sign. */
 		Tavern,
 		/** The chapel: a stone nave and bell tower. */
-		Chapel
+		Chapel,
+		/** Galeport: a tall harbour house of pale stone and plaster under a copper roof, round windows. */
+		Harbor,
+		/** Galeport's Wind Hall (the mayor's): a colonnaded hall under a copper dome and a wind tower. */
+		WindHall,
+		/** The Sailors' Guild: a stone hall with a lantern tower and signal masts. */
+		Admiralty,
+		/** The Gilded Gull: a harbour tavern of three storeys with a gallery. */
+		GullTavern,
+		/** The Customs House: an arcade of stone under a clock gable. */
+		CustomsHouse,
+		/** The Chandlery: a ship-chandler's shop, awnings and stacked stores. */
+		Chandlery,
+		/** The cartographer's house under a copper observatory dome. */
+		Observatory,
+		/** The Aether Works: a refinery hall, copper stills and stacks, glowing feed pipes. */
+		AetherWorks,
+		/** A small harbour office or cottage. */
+		Office,
+		/** A long timber warehouse with a loading hoist. */
+		Warehouse
 	};
 
 	struct FBuilding
@@ -413,6 +544,18 @@ inline float FShadowGodsSliceArtLayout::FBuilding::GetWallHeight() const
 		return 1050.f;
 	case EBuildingStyle::Chapel:
 		return 1000.f;
+	case EBuildingStyle::WindHall:
+		return 1250.f;
+	case EBuildingStyle::Admiralty:
+		return 1100.f;
+	case EBuildingStyle::CustomsHouse:
+		return 950.f;
+	case EBuildingStyle::Observatory:
+		return 820.f;
+	case EBuildingStyle::AetherWorks:
+		return 1050.f;
+	case EBuildingStyle::Warehouse:
+		return 760.f;
 	default:
 		return HouseWallHeight + (Storeys - 1) * HouseUpperStory;
 	}

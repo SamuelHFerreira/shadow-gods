@@ -23,4 +23,12 @@ Talent_Rog_ShadowStep,Talent_Rog_ShadowStep,Shadow Step,Short dash with brief st
 Talent_Rog_TwinFang,Talent_Rog_TwinFang,Twin Fang,Quick paired dagger strikes.,Tree_Rogue,1,1,,/Script/ShadowGods.GA_Rog_TwinFang,,,LightAttack
 Talent_Rog_Backstab,Talent_Rog_Backstab,Backstab,Strikes from behind the target deal 75% more damage.,Tree_Rogue,2,2,(Talent_Rog_ShadowStep),,,,None
 Talent_Rog_PoisonBlade,Talent_Rog_PoisonBlade,Poison Blade,"Melee hits poison the target: 3 damage per second for 4 seconds, up to three at once.",Tree_Rogue,3,3,(Talent_Rog_Backstab),,,,None
+Talent_Sai_CutlassSlash,Talent_Sai_CutlassSlash,Cutlass Slash,A quick cut with the cutlass.,Tree_Sailor,1,1,,/Script/ShadowGods.GA_Sai_CutlassSlash,,,LightAttack
+Talent_Sai_PistolShot,Talent_Sai_PistolShot,Alchemical Pistol,"A shot from the aether-primed pistol: quick to fire, slow to reload.",Tree_Sailor,1,1,,/Script/ShadowGods.GA_Sai_PistolShot,,,Ability1
+Talent_Sai_BoardingHook,Talent_Sai_BoardingHook,Boarding Hook,"Hurl a grappling hook and haul yourself into the foe, rocking their guard.",Tree_Sailor,2,2,(Talent_Sai_PistolShot),/Script/ShadowGods.GA_Sai_BoardingHook,,,Ability2
+Talent_Sai_SeaLegs,Talent_Sai_SeaLegs,Sea Legs,"Years on swaying decks: faster on your feet, more stamina and poise.",Tree_Sailor,2,2,,,/Script/ShadowGods.GE_Talent_SeaLegs,,None
+Talent_Sai_PowderFlask,Talent_Sai_PowderFlask,Powder Flask,"An alchemical flask that bursts where it lands, hurting everything near it.",Tree_Sailor,3,3,(Talent_Sai_BoardingHook),/Script/ShadowGods.GA_Sai_PowderFlask,,UC_SailorsTrial_Complete,Ability3
+Talent_Cap_Broadside,Talent_Cap_Broadside,Broadside,A Captain's point-blank volley into everything ahead.,Tree_Captain,3,3,,/Script/ShadowGods.GA_Cap_Broadside,,,Ability4
+Talent_Cap_CaptainsPresence,Talent_Cap_CaptainsPresence,Captain's Presence,A crew stands firmer behind you: more health and defense.,Tree_Captain,4,3,(Talent_Cap_Broadside),,/Script/ShadowGods.GE_Talent_CaptainsPresence,,None
+Talent_Cap_CommodoresFortune,Talent_Cap_CommodoresFortune,Commodore's Fortune,The luck of a captain who saved Galeport: more attack power and stamina.,Tree_Captain,5,4,(Talent_Cap_CaptainsPresence),,/Script/ShadowGods.GE_Talent_CommodoresFortune,UC_GaleportDefended,None
 Talent_Shared_ShadowMantle,Talent_Shared_ShadowMantle,Shadow Mantle,Marks you as a candidate to succeed the Shadow God; light passive resistance to darkness damage.,Tree_ShadowPath,1,0,,,/Script/ShadowGods.GE_Talent_ShadowMantle,UC_EricAudience_Complete,None

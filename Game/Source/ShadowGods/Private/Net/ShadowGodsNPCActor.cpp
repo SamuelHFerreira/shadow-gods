@@ -9,6 +9,7 @@
 #include "Core/ShadowGodsPlayerState.h"
 #include "Items/ShadowGodsVendorComponent.h"
 #include "Quests/ShadowGodsQuestSubsystem.h"
+#include "World/ShadowGodsSliceWorldSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
@@ -71,6 +72,7 @@ void AShadowGodsNPCActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	DOREPLIFETIME(AShadowGodsNPCActor, NpcRole);
 	DOREPLIFETIME(AShadowGodsNPCActor, DisplayName);
 	DOREPLIFETIME(AShadowGodsNPCActor, bAwaitingDialogue);
+	DOREPLIFETIME(AShadowGodsNPCActor, ArtLook);
 }
 
 void AShadowGodsNPCActor::BeginPlay()
@@ -89,10 +91,10 @@ void AShadowGodsNPCActor::BeginPlay()
 		const UShadowGodsArtSubsystem* Art = UShadowGodsArtSubsystem::Get(this);
 		if (Art && Art->IsAvailable())
 		{
-			bool bHidePlaceholder = NpcRole == EShadowGodsNpcRole::Shrine;
+			bool bHidePlaceholder = NpcRole == EShadowGodsNpcRole::Shrine || NpcRole == EShadowGodsNpcRole::Fixture;
 			if (!bHidePlaceholder)
 			{
-				const FName Look = NpcRole == EShadowGodsNpcRole::Vendor ? FName(TEXT("Npc_Trader")) : FName(TEXT("Npc_Herald"));
+				const FName Look = !ArtLook.IsNone() ? ArtLook : (NpcRole == EShadowGodsNpcRole::Vendor ? FName(TEXT("Npc_Trader")) : FName(TEXT("Npc_Herald")));
 				bHidePlaceholder = UShadowGodsCharacterArtComponent::AddToFigure(this, Collision, Collision->GetUnscaledCapsuleHalfHeight(), Look) != nullptr;
 			}
 			if (bHidePlaceholder)
@@ -132,6 +134,10 @@ FText AShadowGodsNPCActor::GetInteractPrompt_Implementation() const
 		return FText::FromString(FString::Printf(TEXT("Rest at %s"), *DisplayName));
 	case EShadowGodsNpcRole::Vendor:
 		return FText::FromString(FString::Printf(TEXT("Trade with %s"), *DisplayName));
+	case EShadowGodsNpcRole::Ferry:
+		return FText::FromString(FString::Printf(TEXT("Take the ferry (%s)"), *DisplayName));
+	case EShadowGodsNpcRole::Fixture:
+		return FText::FromString(FString::Printf(TEXT("Use %s"), *DisplayName));
 	case EShadowGodsNpcRole::Storyteller:
 	default:
 		return FText::FromString(FString::Printf(TEXT("Talk to %s"), *DisplayName));
@@ -174,7 +180,30 @@ void AShadowGodsNPCActor::OnInteract_Implementation(APawn* Interactor)
 		}
 		break;
 
+	case EShadowGodsNpcRole::Ferry:
+	{
+		// The airship ride: the screen goes dark, and comes back up at the other mooring.
+		const UShadowGodsSliceWorldSubsystem* Slice = World->GetSubsystem<UShadowGodsSliceWorldSubsystem>();
+		FVector Destination;
+		if (Slice && Slice->GetPointOfInterest(FerryDestinationID, Destination))
+		{
+			const FRotator Facing(0.f, FerryArrivalYaw, 0.f);
+			if (APlayerController* Controller = Cast<APlayerController>(Interactor->GetController()))
+			{
+				Controller->ClientSetCameraFade(true, FColor::Black, FVector2D(1.f, 0.f), 1.6f, false, false);
+				Controller->ClientSetRotation(Facing);
+			}
+			Interactor->TeleportTo(Destination + FVector(0.f, 0.f, 20.f), Facing, false, true);
+			if (!FerryVoyageLine.IsEmpty())
+			{
+				ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::System, TEXT("Ferry"), FerryVoyageLine);
+			}
+		}
+		break;
+	}
+
 	case EShadowGodsNpcRole::Storyteller:
+	case EShadowGodsNpcRole::Fixture:
 	default:
 		break;
 	}

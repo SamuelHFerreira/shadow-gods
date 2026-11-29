@@ -1,12 +1,14 @@
 #include "World/ShadowGodsSliceWorldSubsystem.h"
 #include "World/ShadowGodsSliceArt.h"
 #include "World/ShadowGodsSliceTown.h"
+#include "World/ShadowGodsGaleportLayout.h"
 #include "Art/ShadowGodsArtSubsystem.h"
 #include "Art/ShadowGodsMeshBuilder.h"
 #include "AI/Enemies/ShadowGodsEnemy_Undead.h"
 #include "AI/Enemies/ShadowGodsEnemy_Beastkin.h"
 #include "AI/Enemies/ShadowGodsEnemy_CultistCaster.h"
 #include "AI/Enemies/ShadowGodsEnemy_BarrowWarden.h"
+#include "AI/Enemies/ShadowGodsEnemy_Galeport.h"
 #include "Net/ShadowGodsNPCActor.h"
 #include "Items/ShadowGodsVendorComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -51,6 +53,26 @@ const FName UShadowGodsSliceWorldSubsystem::POI_Duskwatch(TEXT("POI_Duskwatch"))
 const FName UShadowGodsSliceWorldSubsystem::POI_DuskwatchTop(TEXT("POI_DuskwatchTop"));
 const FName UShadowGodsSliceWorldSubsystem::POI_AshgraveEntrance(TEXT("POI_AshgraveEntrance"));
 const FName UShadowGodsSliceWorldSubsystem::POI_AshgraveHall(TEXT("POI_AshgraveHall"));
+const FName UShadowGodsSliceWorldSubsystem::POI_FerryVale(TEXT("POI_FerryVale"));
+const FName UShadowGodsSliceWorldSubsystem::POI_GaleportFerry(TEXT("POI_GaleportFerry"));
+
+namespace ShadowGodsFerry
+{
+	/** From the mooring mast toward Millhaven: the ferry master's stand and the landing lie this way. */
+	FVector2D TowardTown()
+	{
+		return (-ShadowGodsSliceLayout::FerryMastCenter).GetSafeNormal();
+	}
+	FVector2D MasterSpot()
+	{
+		return ShadowGodsSliceLayout::FerryMastCenter + TowardTown() * 650.f;
+	}
+	FVector2D LandingSpot()
+	{
+		const FVector2D Toward = TowardTown();
+		return ShadowGodsSliceLayout::FerryMastCenter + Toward * 850.f + FVector2D(-Toward.Y, Toward.X) * 260.f;
+	}
+}
 
 namespace ShadowGodsSliceRoutes
 {
@@ -324,6 +346,13 @@ void UShadowGodsSliceWorldSubsystem::Initialize(FSubsystemCollectionBase& Collec
 	PointsOfInterest.Add(POI_DuskwatchTop, TowerPlatformCenter + FVector(0.f, 0.f, TowerPlatformHeight + 100.f));
 	PointsOfInterest.Add(POI_AshgraveEntrance, FVector(BarrowNorthX + 400.f, 0.f, 100.f));
 	PointsOfInterest.Add(POI_AshgraveHall, FVector(BarrowNorthX - 2000.f, 0.f, 100.f));
+	// The ferry's landing in the Vale; Galeport's points of interest come from its plan.
+	const FVector2D Landing = ShadowGodsFerry::LandingSpot();
+	PointsOfInterest.Add(POI_FerryVale, FVector(Landing, GetGroundHeight(Landing) + 100.f));
+	for (const TPair<FName, FVector>& Place : ShadowGodsGaleport::GetPlan().Places)
+	{
+		PointsOfInterest.Add(Place.Key, Place.Value);
+	}
 
 	ActorsInitializedHandle = FWorldDelegates::OnWorldInitializedActors.AddUObject(this, &UShadowGodsSliceWorldSubsystem::HandleActorsInitialized);
 
@@ -412,6 +441,37 @@ void UShadowGodsSliceWorldSubsystem::GetRouteToLocation(const FVector& From, con
 {
 	using namespace ShadowGodsSliceLayout;
 	OutRoute.Reset();
+
+	// Galeport, up on Greyspire, has its own streets; the ferry joins it to the Vale. A route between
+	// the two runs to the ferry master's landing, then on from the other landing (the agent takes
+	// the ferry there).
+	const bool bFromSummit = ShadowGodsGaleport::IsOnGaleport(From);
+	const bool bGoalSummit = ShadowGodsGaleport::IsOnGaleport(GoalLocation);
+	if (bFromSummit || bGoalSummit)
+	{
+		const FVector ValeLanding = PointsOfInterest.FindRef(POI_FerryVale);
+		const FVector SummitLanding = PointsOfInterest.FindRef(POI_GaleportFerry);
+		TArray<FVector> Rest;
+		if (bFromSummit && bGoalSummit)
+		{
+			ShadowGodsGaleport::GetRoute(From, GoalLocation, OutRoute);
+		}
+		else if (bFromSummit)
+		{
+			ShadowGodsGaleport::GetRoute(From, SummitLanding, OutRoute);
+			OutRoute.Add(ValeLanding);
+			GetRouteToLocation(ValeLanding, GoalLocation, Rest);
+			OutRoute.Append(Rest);
+		}
+		else
+		{
+			GetRouteToLocation(From, ValeLanding, OutRoute);
+			OutRoute.Add(SummitLanding);
+			ShadowGodsGaleport::GetRoute(SummitLanding, GoalLocation, Rest);
+			OutRoute.Append(Rest);
+		}
+		return;
+	}
 
 	auto InsideBarrow = [](const FVector& Location)
 	{
@@ -599,7 +659,8 @@ void UShadowGodsSliceWorldSubsystem::EnsureBuilt()
 	if (UShadowGodsNavigationSystem* Navigation = Cast<UShadowGodsNavigationSystem>(FNavigationSystem::GetCurrent<UNavigationSystemV1>(World)))
 	{
 		const float Extent = ShadowGodsSliceLayout::GroundHalfExtent;
-		Navigation->RegisterRuntimeBounds(FBox(FVector(-Extent, -Extent, -200.f), FVector(Extent, Extent, 4500.f)));
+		// Up to Greyspire's summit (Galeport) and its crag.
+		Navigation->RegisterRuntimeBounds(FBox(FVector(-Extent, -Extent, -200.f), FVector(Extent, Extent, ShadowGodsSliceLayout::GaleportHeight + 3000.f)));
 	}
 	else if (World->GetNetMode() != NM_Client)
 	{
@@ -720,7 +781,7 @@ void UShadowGodsSliceWorldSubsystem::SpawnWallSegment(const FVector& From, const
 	SpawnBox(Center, FVector(Length, Thickness, Height), Color, Delta.Rotation().Yaw);
 }
 
-void UShadowGodsSliceWorldSubsystem::SpawnRamp(const FVector2D& Foot, const FVector2D& Head, float HalfWidth, float Rise, float Lift, const FLinearColor& Color)
+void UShadowGodsSliceWorldSubsystem::SpawnRamp(const FVector2D& Foot, const FVector2D& Head, float HalfWidth, float Rise, float Lift, const FLinearColor& Color, float BaseZ)
 {
 	// A solid wedge, not a thin slab: with a slab, characters could walk underneath its upper end
 	// and get wedged (found by autoplay). The box is thick enough that its underside sits below the
@@ -731,7 +792,7 @@ void UShadowGodsSliceWorldSubsystem::SpawnRamp(const FVector2D& Foot, const FVec
 	const float Length = FMath::Sqrt(Run * Run + Rise * Rise);
 	const float Pitch = FMath::Atan2(Rise, Run);
 	const float Thickness = 600.f;
-	const FVector SurfaceCenter(FVector2D((Foot + Head) * 0.5f), Rise * 0.5f);
+	const FVector SurfaceCenter(FVector2D((Foot + Head) * 0.5f), BaseZ + Rise * 0.5f);
 	const FVector SurfaceNormal(-FMath::Sin(Pitch) * Along.X, -FMath::Sin(Pitch) * Along.Y, FMath::Cos(Pitch));
 	SpawnBlock(CubeMesh, SurfaceCenter + SurfaceNormal * (Lift - Thickness * 0.5f), FRotator(FMath::RadiansToDegrees(Pitch), FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X)), 0.f),
 		FVector(Length / 100.f + 0.4f, HalfWidth * 2.f / 100.f, Thickness / 100.f), Color);
@@ -816,6 +877,7 @@ void UShadowGodsSliceWorldSubsystem::BuildGeometry()
 	BuildCitadel();
 	BuildTown();
 	BuildOutskirts();
+	BuildGaleport();
 
 	// --- The Sunken Field: graves and broken pillars ----------------------------------------
 	FRandomStream FieldRandom(1201);
@@ -934,6 +996,11 @@ bool UShadowGodsSliceWorldSubsystem::IsOpenCountry(const FVector2D& Spot, float 
 {
 	using namespace ShadowGodsSliceLayout;
 	if (GetLevelGround(Spot) > 0.05f || RimDistance(Spot) > GroundHalfExtent - 400.f || FVector2D::Distance(Spot, FVector2D(MillCenter.X, MillCenter.Y)) < 1400.f + Margin)
+	{
+		return false;
+	}
+	// Not on Greyspire's slopes (its own dressing covers them), nor round the ferry's mast.
+	if (GetGreyspireHeight(Spot) > GetValeGroundHeight(Spot) + 120.f || FVector2D::Distance(Spot, FerryMastCenter) < 1500.f + Margin)
 	{
 		return false;
 	}
@@ -1176,6 +1243,98 @@ void UShadowGodsSliceWorldSubsystem::BuildOutskirts()
 	ArtLayout.FarmProps.Add({ FVector(-700.f, -15800.f, 0.f), FRotator(0.f, 90.f, 0.f), 0.f, 4.f });
 	SpawnBox(FVector(1150.f, -9300.f, 180.f), FVector(60.f, 60.f, 360.f), TrunkColor, 15.f);
 	SpawnBox(FVector(-700.f, -15800.f, 120.f), FVector(120.f, 120.f, 240.f), StoneColor);
+}
+
+void UShadowGodsSliceWorldSubsystem::BuildGaleport()
+{
+	using namespace ShadowGodsSliceLayout;
+	using namespace ShadowGodsGaleport;
+	const FPlan& Plan = GetPlan();
+	const float Floor = GaleportHeight;
+	const float RailHeight = 360.f;
+
+	// --- The rim: a balustrade (and an unclimbable wall above it) round the summit's edge, -------
+	// open where a deck leaves; where the crag rises behind the shrine, as high as the rock.
+	constexpr int32 RimSides = 150;
+	for (int32 Side = 0; Side < RimSides; ++Side)
+	{
+		const float A0 = -180.f + 360.f * Side / RimSides;
+		const float A1 = -180.f + 360.f * (Side + 1) / RimSides;
+		const FVector2D P0 = Polar(A0, GaleportEdgeRadius(A0) - GaleportRimInset);
+		const FVector2D P1 = Polar(A1, GaleportEdgeRadius(A1) - GaleportRimInset);
+		const FVector2D Middle = (P0 + P1) * 0.5f;
+		if (IsRimOpening(Middle, 30.f))
+		{
+			continue;
+		}
+		float Ground = Floor;
+		for (const FVector2D& Sample : { P0, Middle, P1 })
+		{
+			Ground = FMath::Max(Ground, GetGroundHeight(ToWorld2D(Sample)));
+		}
+		const float Top = Ground + RailHeight;
+		const FVector2D A = ToWorld2D(P0), B = ToWorld2D(P1);
+		const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(B.Y - A.Y, B.X - A.X));
+		SpawnBox(FVector((A + B) * 0.5f, (Floor - 100.f + Top) * 0.5f), FVector(FVector2D::Distance(A, B) + 12.f, 60.f, Top - Floor + 100.f), StoneColor, Yaw);
+	}
+
+	// --- Decks out over the drop: the slab, rails both sides and across the end, and short wing -------
+	// walls along the rim either side of the root so no gap opens between the rail and the rim.
+	for (const FDeck& Deck : Plan.Decks)
+	{
+		const float Yaw = ToWorldYaw(Deck.Angle);
+		const FVector2D Middle = Deck.At(Deck.Length() * 0.5f, 0.f);
+		SpawnBox(ToWorld(Middle, -60.f), FVector(Deck.Length(), Deck.HalfWidth * 2.f, 120.f), StoneColor, Yaw);
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			SpawnBox(ToWorld(Deck.At(Deck.Length() * 0.5f + 60.f, Side * (Deck.HalfWidth + 12.f)), RailHeight * 0.5f - 40.f), FVector(Deck.Length() - 120.f, 24.f, RailHeight + 80.f), StoneColor, Yaw);
+			SpawnBox(ToWorld(Deck.At(120.f, Side * (Deck.HalfWidth + 230.f)), RailHeight * 0.5f - 40.f), FVector(70.f, 440.f, RailHeight + 80.f), StoneColor, Yaw);
+		}
+		SpawnBox(ToWorld(Deck.At(Deck.Length() - 12.f, 0.f), RailHeight * 0.5f - 40.f), FVector(24.f, Deck.HalfWidth * 2.f + 48.f, RailHeight + 80.f), StoneColor, Yaw);
+	}
+
+	// --- Buildings: the landmarks, then the houses ---------------------------------------------------
+	for (const FShadowGodsSliceArtLayout::FBuilding& Building : Plan.Buildings)
+	{
+		const float WallHeight = Building.GetWallHeight();
+		SpawnBox(Building.Location + FVector(0.f, 0.f, WallHeight * 0.5f - 100.f), FVector(Building.Width, Building.Depth, WallHeight + 200.f), WallColor, Building.Yaw);
+		SpawnCosmetic(ConeMesh, Building.Location + FVector(0.f, 0.f, WallHeight + 110.f), FRotator(0.f, Building.Yaw + 45.f, 0.f),
+			FVector(Building.Width / 110.f, Building.Depth / 110.f, 2.2f), RoofColor);
+	}
+
+	// --- Round landmarks: the Wind Monument, the lighthouse, the shrine's rotunda, the copper stills ---
+	for (const FRound& Round : Plan.Rounds)
+	{
+		SpawnBlock(CylinderMesh, ToWorld(Round.Center, Round.Height * 0.5f - 50.f), FRotator::ZeroRotator, FVector(Round.Radius / 50.f, Round.Radius / 50.f, (Round.Height + 100.f) / 100.f), StoneColor);
+	}
+
+	// --- The Gilded Gull's yard: a walled ring open to the street --------------------------------------
+	if (const FYard* Yard = Plan.FindYard(TEXT("TavernYard")))
+	{
+		// The gate faces the city's centre, 40 degrees wide.
+		const float Gate = AngleOf(-Yard->Center);
+		constexpr int32 Segments = 16;
+		for (int32 Segment = 0; Segment < Segments; ++Segment)
+		{
+			const float A0 = Gate + 20.f + 320.f * Segment / Segments;
+			const float A1 = Gate + 20.f + 320.f * (Segment + 1) / Segments;
+			const FVector2D P0 = ToWorld2D(Yard->Center + Polar(A0, Yard->Radius + 40.f));
+			const FVector2D P1 = ToWorld2D(Yard->Center + Polar(A1, Yard->Radius + 40.f));
+			const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(P1.Y - P0.Y, P1.X - P0.X));
+			SpawnBox(FVector((P0 + P1) * 0.5f, Floor + 110.f), FVector(FVector2D::Distance(P0, P1) + 10.f, 50.f, 260.f), StoneColor, Yaw);
+		}
+	}
+
+	// --- The crag stair and its ledge -----------------------------------------------------------------
+	SpawnRamp(ToWorld2D(Plan.StairFoot), ToWorld2D(Plan.StairHead), Plan.StairHalfWidth, LedgeHeight, 0.f, StoneColor, Floor);
+	const float StairYaw = ToWorldYaw(AngleOf(Plan.StairHead - Plan.StairFoot));
+	SpawnBox(ToWorld(Plan.LedgeCenter, (LedgeHeight - 400.f) * 0.5f), FVector(Plan.LedgeHalfSize * 2.f, Plan.LedgeHalfSize * 2.f, LedgeHeight + 400.f), StoneColor, StairYaw);
+
+	// --- The ferry's mooring mast in the Vale ------------------------------------------------------
+	const float MastGround = GetGroundHeight(FerryMastCenter);
+	SpawnBlock(CylinderMesh, FVector(FerryMastCenter, MastGround + 1450.f), FRotator::ZeroRotator, FVector(5.f, 5.f, 30.f), DarkStoneColor);
+
+	UE_LOG(LogShadowGods, Log, TEXT("Slice builder: Galeport built (%d buildings, %d decks)."), Plan.Buildings.Num(), Plan.Decks.Num());
 }
 
 void UShadowGodsSliceWorldSubsystem::BuildLighting()
@@ -1462,6 +1621,197 @@ void UShadowGodsSliceWorldSubsystem::SpawnGameplayActors()
 		if (Enemy)
 		{
 			Enemy->EncounterID = Spawn.Encounter;
+			Enemy->FinishSpawning(Transform);
+		}
+	}
+
+	SpawnGaleportActors();
+}
+
+void UShadowGodsSliceWorldSubsystem::SpawnGaleportActors()
+{
+	using namespace ShadowGodsSliceLayout;
+	using namespace ShadowGodsGaleport;
+	UWorld* World = GetWorld();
+	const FPlan& Plan = GetPlan();
+
+	struct FPerson
+	{
+		const TCHAR* QuestNpcID;
+		const TCHAR* DisplayName;
+		EShadowGodsNpcRole Role;
+		const TCHAR* Look;
+		const TCHAR* ControlPlaneId;
+		TArray<FString> Lines;
+	};
+	auto Spawn = [World](const FTransform& Spot, const FPerson& Person, TFunctionRef<void(AShadowGodsNPCActor&)> Extra)
+	{
+		AShadowGodsNPCActor* Npc = World->SpawnActorDeferred<AShadowGodsNPCActor>(AShadowGodsNPCActor::StaticClass(), Spot, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+		if (!Npc)
+		{
+			return;
+		}
+		Npc->DisplayName = Person.DisplayName;
+		Npc->QuestNpcID = Person.QuestNpcID;
+		Npc->NpcRole = Person.Role;
+		Npc->ArtLook = Person.Look ? FName(Person.Look) : NAME_None;
+		Npc->NpcControlPlaneId = Person.ControlPlaneId ? Person.ControlPlaneId : TEXT("");
+		Npc->FallbackLines = Person.Lines;
+		Npc->BodyColor = FLinearColor(0.16f, 0.22f, 0.42f);
+		Extra(*Npc);
+		Npc->FinishSpawning(Spot);
+	};
+	auto NoExtra = [](AShadowGodsNPCActor&) {};
+
+	// --- The ferry: Hob at the mooring mast in the Vale, Wren at the end of the Grand Pier -------------
+	{
+		const FVector2D Master = ShadowGodsFerry::MasterSpot();
+		const float TownYaw = FMath::RadiansToDegrees(FMath::Atan2(ShadowGodsFerry::TowardTown().Y, ShadowGodsFerry::TowardTown().X));
+		const FTransform Stand(FRotator(0.f, TownYaw, 0.f), FVector(Master, GetGroundHeight(Master) + 100.f));
+		Spawn(Stand, { TEXT("npc_ferry_vale"), TEXT("Ferrymaster Hob"), EShadowGodsNpcRole::Ferry, TEXT("Npc_Ferryman"), nullptr, {
+			TEXT("Galeport? Up the Greyspire, on the next updraft. Mind the gap between hull and mast."),
+			TEXT("Forty years I've flown this ferry. The mountain hasn't moved, but the pirates have."),
+		} }, [](AShadowGodsNPCActor& Npc)
+		{
+			Npc.FerryDestinationID = POI_GaleportFerry;
+			Npc.FerryArrivalYaw = ToWorldYaw(180.f);
+			Npc.FerryVoyageLine = TEXT("The ferry rides the Greyspire's updraft, the Vale shrinking below, and docks at Galeport's Grand Pier.");
+		});
+		Spawn(Plan.NpcSpots.FindChecked(TEXT("npc_ferry_galeport")), { TEXT("npc_ferry_galeport"), TEXT("Ferrymistress Wren"), EShadowGodsNpcRole::Ferry, TEXT("Npc_Ferrywoman"), nullptr, {
+			TEXT("Down to the Vale? Hold the rail - the drop off the pier end is the fast way, and the last."),
+			TEXT("My brother Hob keeps the mast below. Tell him his cells are leaking again."),
+		} }, [TownYaw](AShadowGodsNPCActor& Npc)
+		{
+			Npc.FerryDestinationID = POI_FerryVale;
+			Npc.FerryArrivalYaw = TownYaw;
+			Npc.FerryVoyageLine = TEXT("The ferry drops away from the pier, spirals down past the cliffs and moors at the mast below Millhaven.");
+		});
+	}
+
+	// --- Galeport's people -----------------------------------------------------------------------------
+	const FPerson People[] = {
+		{ TEXT("npc_galeport_mayor"), TEXT("Mayor Ottilie Vane"), EShadowGodsNpcRole::Storyteller, TEXT("Npc_Mayor"), TEXT("npc_galeport_mayor"), {
+			TEXT("Galeport floats on aether and trade. Lately the pirates want both."),
+			TEXT("The Wind Hall's doors are open to anyone who'll fight for this city."),
+		} },
+		{ TEXT("npc_galeport_harbormaster"), TEXT("Harbormaster Brannoc Thale"), EShadowGodsNpcRole::Storyteller, TEXT("Npc_Harbormaster"), TEXT("npc_galeport_harbormaster"), {
+			TEXT("Four piers, a dozen hulls a day, and every one of them wants the Grand Pier."),
+			TEXT("Watch the gantries. A dropped cask from up here goes through a roof in the Vale."),
+		} },
+		{ TEXT("npc_galeport_commodore"), TEXT("Commodore Isra Calloway"), EShadowGodsNpcRole::Storyteller, TEXT("Npc_Commodore"), TEXT("npc_galeport_commodore"), {
+			TEXT("The Sailors' Guild takes anyone. The Guild keeps few."),
+			TEXT("A captain's coat is earned on a pier with a pirate in front of you, not in a hall."),
+		} },
+		{ TEXT("npc_galeport_alchemist"), TEXT("Master Alchemist Fen Aurel"), EShadowGodsNpcRole::Storyteller, TEXT("Npc_Alchemist"), TEXT("npc_galeport_alchemist"), {
+			TEXT("Aether is patient until it isn't. Keep your sparks away from my stills."),
+			TEXT("Every hull in this harbour floats on cells I brewed. Remember that when you sneer at the smell."),
+		} },
+		{ TEXT("npc_galeport_shipwright"), TEXT("Shipwright Dorrit Kael"), EShadowGodsNpcRole::Storyteller, TEXT("Npc_Shipwright"), nullptr, {
+			TEXT("She'll be the finest hull on the Greyspire - if I ever get ironwood for her keel."),
+			TEXT("Mind the cradle. She's not finished, and neither are my fingers."),
+		} },
+		{ TEXT("npc_galeport_chandler"), TEXT("Chandler Lisbet Mott"), EShadowGodsNpcRole::Vendor, TEXT("Npc_Chandler"), TEXT("npc_galeport_chandler"), {
+			TEXT("Rope, powder, cutlasses, cells - if it flies, I sell for it."),
+			TEXT("Pistols are for pirates and Sailors. You look like one or the other."),
+		} },
+		{ TEXT("npc_galeport_lamplighter"), TEXT("Old Pell"), EShadowGodsNpcRole::Storyteller, TEXT("Npc_Lamplighter"), nullptr, {
+			TEXT("Forty years I kept the beacon lit. My knees kept it for thirty."),
+			TEXT("When the lens burns blue, the whole Vale knows Galeport's awake."),
+		} },
+		{ TEXT("npc_galeport_cartographer"), TEXT("Cartographer Siv Arden"), EShadowGodsNpcRole::Storyteller, TEXT("Npc_Cartographer"), nullptr, {
+			TEXT("The wind round the Greyspire changes every hour. My charts change with it."),
+			TEXT("From the overlooks you can see three kingdoms on a clear day, and pirates on a bad one."),
+		} },
+		{ TEXT("npc_galeport_innkeeper"), TEXT("Marla Gant"), EShadowGodsNpcRole::Storyteller, TEXT("Npc_Innkeeper"), nullptr, {
+			TEXT("Welcome to the Gilded Gull. Ale's from the Vale, the stories are from everywhere."),
+			TEXT("Fights in the yard, not in my common room."),
+		} },
+		{ TEXT("npc_galeport_tollwarden"), TEXT("Tollwarden Asher Crane"), EShadowGodsNpcRole::Storyteller, TEXT("Npc_Tollwarden"), nullptr, {
+			TEXT("Every cask through Galeport wears my stamp, or it wears a hole in someone's purse."),
+			TEXT("Honest trade pays its toll. The other kind pays more, later."),
+		} },
+		{ TEXT("npc_galeport_beacon"), TEXT("Beacon lens valve"), EShadowGodsNpcRole::Fixture, nullptr, nullptr, {
+			TEXT("A brass valve wheel on the aether feed to the beacon's lens."),
+		} },
+	};
+	for (const FPerson& Person : People)
+	{
+		Spawn(Plan.NpcSpots.FindChecked(Person.QuestNpcID), Person, [&Person](AShadowGodsNPCActor& Npc)
+		{
+			if (Person.Role == EShadowGodsNpcRole::Vendor)
+			{
+				Npc.GetVendor()->ShopID = TEXT("Shop_Galeport_Chandlery");
+			}
+		});
+	}
+	{
+		FPerson Shrine{ TEXT("npc_galeport_shrine"), TEXT("Wind Shrine"), EShadowGodsNpcRole::Shrine, nullptr, nullptr, {
+			TEXT("The wind turns about the shrine and settles. Your wounds close."),
+		} };
+		Spawn(Plan.NpcSpots.FindChecked(Shrine.QuestNpcID), Shrine, [](AShadowGodsNPCActor& Npc)
+		{
+			Npc.RespawnPointID = TEXT("POI_GaleportShrine");
+			Npc.BodyColor = ShrineColor;
+		});
+	}
+
+	// --- Galeport's enemies -------------------------------------------------------------------------
+	struct FFoe
+	{
+		UClass* Class;
+		FVector2D Local;
+		float LocalYaw;
+		FName Encounter;
+	};
+	TArray<FFoe> Foes;
+	auto OnDeck = [&Plan, &Foes](FName DeckName, UClass* Class, float Along, float Lateral, FName Encounter)
+	{
+		if (const FDeck* Deck = Plan.FindDeck(DeckName))
+		{
+			Foes.Add({ Class, Deck->At(Along, Lateral), Deck->Angle + 180.f, Encounter });
+		}
+	};
+	auto InYard = [&Plan, &Foes](FName YardName, UClass* Class, float Angle, float Distance, FName Encounter)
+	{
+		if (const FYard* Yard = Plan.FindYard(YardName))
+		{
+			const FVector2D Spot = Yard->Center + Polar(AngleOf(Yard->Center) + Angle, Distance);
+			Foes.Add({ Class, Spot, AngleOf(-Spot), Encounter });
+		}
+	};
+	const FName EastRaid(TEXT("Encounter_EastPierRaid"));
+	const FName WestRaid(TEXT("Encounter_WestPierRaid"));
+	const FName Wraiths(TEXT("Encounter_AetherWraiths"));
+	const FName Smugglers(TEXT("Encounter_Smugglers"));
+	const FName Trial(TEXT("Encounter_GuildTrial"));
+	const FName Flagship(TEXT("Encounter_PirateLord"));
+	OnDeck(TEXT("EastPier"), AShadowGodsEnemy_SkyPirate::StaticClass(), 1300.f, -140.f, EastRaid);
+	OnDeck(TEXT("EastPier"), AShadowGodsEnemy_SkyPirate::StaticClass(), 1650.f, 150.f, EastRaid);
+	OnDeck(TEXT("EastPier"), AShadowGodsEnemy_PirateGunner::StaticClass(), 2050.f, 0.f, EastRaid);
+	OnDeck(TEXT("WestPier"), AShadowGodsEnemy_SkyPirate::StaticClass(), 1250.f, 140.f, WestRaid);
+	OnDeck(TEXT("WestPier"), AShadowGodsEnemy_PirateGunner::StaticClass(), 1750.f, -150.f, WestRaid);
+	OnDeck(TEXT("WestPier"), AShadowGodsEnemy_SkyPirate::StaticClass(), 2050.f, 120.f, WestRaid);
+	OnDeck(TEXT("SouthPier"), AShadowGodsEnemy_SkyPirate::StaticClass(), 1250.f, -150.f, Flagship);
+	OnDeck(TEXT("SouthPier"), AShadowGodsEnemy_SkyPirate::StaticClass(), 1350.f, 150.f, Flagship);
+	OnDeck(TEXT("SouthPier"), AShadowGodsEnemy_PirateLord::StaticClass(), 1950.f, 0.f, Flagship);
+	OnDeck(TEXT("Slipway"), AShadowGodsEnemy_SkyPirate::StaticClass(), 1100.f, -380.f, Trial);
+	OnDeck(TEXT("Slipway"), AShadowGodsEnemy_Smuggler::StaticClass(), 1500.f, 380.f, Trial);
+	OnDeck(TEXT("Slipway"), AShadowGodsEnemy_SkyPirate::StaticClass(), 1950.f, 0.f, Trial);
+	InYard(TEXT("VatYard"), AShadowGodsEnemy_AetherWraith::StaticClass(), 0.f, 350.f, Wraiths);
+	InYard(TEXT("VatYard"), AShadowGodsEnemy_AetherWraith::StaticClass(), 80.f, 380.f, Wraiths);
+	InYard(TEXT("VatYard"), AShadowGodsEnemy_AetherWraith::StaticClass(), -80.f, 380.f, Wraiths);
+	InYard(TEXT("Warehouses"), AShadowGodsEnemy_Smuggler::StaticClass(), 0.f, 250.f, Smugglers);
+	InYard(TEXT("Warehouses"), AShadowGodsEnemy_Smuggler::StaticClass(), 90.f, 260.f, Smugglers);
+	InYard(TEXT("Warehouses"), AShadowGodsEnemy_Smuggler::StaticClass(), -90.f, 260.f, Smugglers);
+	InYard(TEXT("TavernYard"), AShadowGodsEnemy_Duelist::StaticClass(), 0.f, 120.f, NAME_None);
+
+	for (const FFoe& Foe : Foes)
+	{
+		const FTransform Transform(FRotator(0.f, ToWorldYaw(Foe.LocalYaw), 0.f), ToWorld(Foe.Local, 110.f));
+		AShadowGodsEnemyCharacterBase* Enemy = World->SpawnActorDeferred<AShadowGodsEnemyCharacterBase>(Foe.Class, Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+		if (Enemy)
+		{
+			Enemy->EncounterID = Foe.Encounter;
 			Enemy->FinishSpawning(Transform);
 		}
 	}

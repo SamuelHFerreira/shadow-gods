@@ -28,6 +28,26 @@ namespace ShadowGodsSliceArtLand
 	{
 		const float Broad = FMath::PerlinNoise2D(P * 0.0011f);
 		const float Fine = FMath::PerlinNoise2D(P * 0.0047f + FVector2D(31.7f, 7.1f));
+
+		// Greyspire: Galeport's summit paved, bare rock down the cliffs and the crag, scree and
+		// forest floor on the gentler skirts.
+		const float Greyspire = GetGreyspireHeight(P);
+		if (Greyspire > GetValeGroundHeight(P) + 5.f)
+		{
+			const FVector2D Local = GaleportLocal(P);
+			const float Edge = GaleportEdgeRadius(FMath::RadiansToDegrees(FMath::Atan2(static_cast<float>(Local.Y), static_cast<float>(Local.X))));
+			if (Local.Size() < Edge - GaleportRimInset + 40.f && Greyspire < GaleportHeight + 30.f)
+			{
+				return FColor(ToByte(0.25f * Smooth(0.2f, 0.7f, Fine + Broad * 0.5f)), 255, 0, 0);
+			}
+			const float Step = 250.f;
+			const float SlopeX = GetGroundHeight(P + FVector2D(Step, 0.f)) - GetGroundHeight(P - FVector2D(Step, 0.f));
+			const float SlopeY = GetGroundHeight(P + FVector2D(0.f, Step)) - GetGroundHeight(P - FVector2D(0.f, Step));
+			const float Slope = FMath::Sqrt(SlopeX * SlopeX + SlopeY * SlopeY) / (2.f * Step);
+			const float Bare = FMath::Max(Smooth(0.35f, 0.9f, Slope + Fine * 0.15f), Smooth(GaleportHeight * 0.55f, GaleportHeight * 0.8f, Greyspire));
+			const float Floor = (1.f - Bare) * Smooth(-0.2f, 0.4f, Broad + Fine * 0.3f);
+			return FColor(ToByte((1.f - Bare) * 0.25f), 0, ToByte(Bare), ToByte(Floor * 0.8f));
+		}
 		const float Radius = static_cast<float>(P.Size());
 		const float Height = GetGroundHeight(P);
 		const float Rim = RimDistance(P);
@@ -116,7 +136,11 @@ void FShadowGodsSliceArt::BuildTerrain()
 		for (float Y0 = -E; Y0 < E - 1.f; Y0 += Chunk)
 		{
 			const bool bTown = FMath::Max(FMath::Abs(X0 + Chunk * 0.5f), FMath::Abs(Y0 + Chunk * 0.5f)) < 9000.f;
-			const int32 Cells = bTown ? 60 : 30;
+			// Greyspire's cliffs and the rim of its summit need finer cells than rolling fields.
+			const float FromGreyspire = static_cast<float>(FVector2D::Distance(FVector2D(X0, Y0) + FVector2D(Chunk * 0.5f), GreyspireCenter));
+			const bool bRim = FMath::Abs(FromGreyspire - GaleportPlateauRadius) < Chunk * 0.75f + 600.f;
+			const bool bMountain = FromGreyspire < GreyspireFootRadius + Chunk * 0.75f;
+			const int32 Cells = bRim ? 90 : (bTown || bMountain ? 60 : 30);
 			FShadowGodsMeshBuilder Builder(11);
 			Builder.AddGrid(Terrain, FVector2D(X0, Y0), FVector2D(X0 + Chunk, Y0 + Chunk), Cells, Cells, [](const FVector2D& Point) { return GetGroundHeight(Point); }, Weights);
 			Spawn(Builder, TEXT("Terrain"), false, !bTown);

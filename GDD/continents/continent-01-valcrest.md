@@ -30,6 +30,7 @@ NPCs have about the king without anyone saying so outright yet.
 | **Thornhollow Wood** | Enemy encounter area | Dense woodland bordering the Vale; territory of `Enemy_Beastkin_Alpha` and the `Quest_BeastHunt` questline |
 | **Duskwatch Tower** | Enemy encounter area | A half-collapsed old signal tower repurposed as a ritual site; `Enemy_Cultist_Warlock` reads the coming eclipse here |
 | **Ashgrave Barrow** | Dungeon | Burial mounds beneath the Sunken Field; the vertical slice's one full dungeon |
+| **Galeport** | Sky-harbour city | On the Greyspire's summit in the Vale's north-west; reached by the ferry from the mooring mast outside Millhaven's north gate; the Sailors' Guild, a mayor and twelve side storylines |
 
 ### Millhaven
 
@@ -86,6 +87,44 @@ environmental-storytelling space — fragments of Antiga Alexandria heraldry
 (`cosmology.md`; the emblem worn by soldiers who fought under Eric's banner) are
 scattered through the barrow's deeper chambers, seeding the player's curiosity
 about Eric's war before they ever reach him directly.
+
+### Galeport and the Greyspire
+
+The Greyspire is a grey limestone mountain whose sheer cliffs rise 95 m above the Vale's
+north-west corner, crowned by a crag. On its flat summit stands Galeport, a sky-harbour where
+airships held aloft by alchemical aether moor at four piers cantilevered over the drop. It is
+the Vale's one link with the rest of the kingdom's trade, and it is under siege. Captain Sorrel
+Vex and the sky-pirates of the Black Gannet raid its piers, fed aether by smugglers inside the
+city. The crown has sent no warships. The city is pale stone and whitewash under verdigris
+copper roofs, lit by teal aether lamps. Its square holds the Wind Monument; the Wind Hall,
+Sailors' Guild, Gilded Gull, Customs House, chandlery and an observatory face it. Beyond the
+ring street lie the Aether Works, the shipyard, the warehouses, the lighthouse and the Wind
+Shrine under the crag. Plan and build: `Game/Docs/galeport.md`.
+
+**People.**
+- Ferry: Ferrymaster Hob (Vale) and Ferrymistress Wren (Galeport).
+- Mayor Ottilie Vane, Harbormaster Brannoc Thale, Commodore Isra Calloway (Sailors' Guild),
+  Master Alchemist Fen Aurel.
+- Shipwright Dorrit Kael, Chandler Lisbet Mott (`Shop_Galeport_Chandlery`), the lamplighter
+  Old Pell, the cartographer Siv Arden, the innkeeper Marla Gant, Tollwarden Asher Crane.
+
+**Side storylines** (all optional, opening after `Quest_GaleportPassage` and the mayor's
+welcome):
+1. Boarders on the East Pier.
+2. The Dark Beacon (relighting the lens sets `Event_GaleportBeaconLit`).
+3. Spoiled Aether (the vat yard's wraiths).
+4. Greyspire Moss (the crag ledge).
+5. Ironwood for the Keel (to Millhaven's trader and back).
+6. Letters to the Vale (to the Herald).
+7. The Smugglers' Den.
+8. The Cartographer's Survey (both overlooks).
+9. The Gilded Gull's Champion (a duel with Iron Mags).
+10. Raiders on the West Pier.
+11. The Pirate Lord (Captain Vex on the South Pier; `Event_GaleportDefended`).
+12. Prayer to the Four Winds.
+
+**The Sailor's road.** A Sailor signs on with the Guild and, through its chain, becomes a
+Captain (see `classes-and-talents.md`). A Captain's first command waits at the shipyard.
 
 ## `npc_eric_herald` and the Eric/curse/eclipse plot
 

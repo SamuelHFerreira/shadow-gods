@@ -3,6 +3,7 @@
 #include "AI/Enemies/ShadowGodsEnemy_Beastkin.h"
 #include "AI/Enemies/ShadowGodsEnemy_CultistCaster.h"
 #include "AI/Enemies/ShadowGodsEnemy_Undead.h"
+#include "AI/Enemies/ShadowGodsEnemy_Galeport.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Characters/ShadowGodsPlayerCharacter.h"
@@ -17,6 +18,7 @@
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
 #include "World/ShadowGodsSliceLayout.h"
+#include "World/ShadowGodsGaleportLayout.h"
 #include "ShadowGods.h"
 #if WITH_EDITOR
 #include "ShaderCompiler.h"
@@ -26,6 +28,11 @@ namespace ShadowGodsArtReview
 {
 	// On the western road outside the town, clear of everything.
 	const FVector LineupOrigin(0.f, -9900.f, 0.f);
+	// On Galeport's square, between the monument and the Gilded Gull (local X 900, Y 500).
+	FVector GaleportLineupOrigin()
+	{
+		return ShadowGodsGaleport::ToWorld(FVector2D(900.f, 500.f));
+	}
 }
 
 AShadowGodsArtReviewDirector::AShadowGodsArtReviewDirector()
@@ -100,6 +107,46 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 		{ TEXT("overview"), FVector(-15000.f, -23000.f, 15000.f), FVector(-1500.f, 2500.f, 0.f), 75.f },
 	};
 
+	// Galeport and Greyspire.
+	{
+		using namespace ShadowGodsGaleport;
+		const FPlan& Plan = GetPlan();
+		const FDeck& Grand = *Plan.FindDeck(TEXT("GrandPier"));
+		const FDeck& East = *Plan.FindDeck(TEXT("EastPier"));
+		const FDeck& Slip = *Plan.FindDeck(TEXT("Slipway"));
+		const FVector G = GaleportLineupOrigin();
+		const FVector GL = G + FVector(0.f, 0.f, 100.f);
+		const FVector Across = FVector(Polar(90.f, 1.f).GetRotated(GaleportFrontYaw), 0.f);
+		const FVector Front = FVector(Polar(0.f, 1.f).GetRotated(GaleportFrontYaw), 0.f);
+		Shots.Append({
+			{ TEXT("galeport_from_road"), FVector(0.f, -11500.f, 260.f), ToWorld(FVector2D::ZeroVector, 1200.f), 60.f },
+			{ TEXT("galeport_from_town"), FVector(-3200.f, 2600.f, 2600.f), ToWorld(FVector2D::ZeroVector, 300.f), 45.f },
+			{ TEXT("galeport_cliffs"), FVector(10500.f, -6500.f, 400.f), ToWorld(Polar(10.f, 6000.f), -2500.f), 70.f },
+			{ TEXT("galeport_approach"), ToWorld(Polar(-8.f, 14500.f), 2600.f), ToWorld(FVector2D::ZeroVector, 600.f), 62.f },
+			{ TEXT("galeport_aerial"), ToWorld(Polar(25.f, 10500.f), 8500.f), ToWorld(Polar(180.f, 800.f), 0.f), 62.f },
+			{ TEXT("galeport_map"), ToWorld(FVector2D::ZeroVector, 32000.f), ToWorld(FVector2D(1.f, 0.f), 0.f), 34.f },
+			{ TEXT("galeport_pier"), ToWorld(Grand.At(Grand.Length() - 500.f, 120.f), 190.f), ToWorld(Polar(0.f, 2500.f), 700.f), 72.f },
+			{ TEXT("galeport_ferry"), ToWorld(Polar(9.f, 6300.f), 320.f), ToWorld(Grand.At(Grand.Length() - 1300.f, -900.f), 650.f), 62.f },
+			{ TEXT("galeport_landing"), ToWorld(Polar(0.f, 4300.f), 260.f), ToWorld(Polar(0.f, 7200.f), 300.f), 74.f },
+			{ TEXT("galeport_square"), ToWorld(Polar(0.f, 1650.f), 260.f), ToWorld(Polar(-150.f, 2950.f), 800.f), 74.f },
+			{ TEXT("galeport_windhall"), ToWorld(Polar(-150.f, 800.f), 200.f), ToWorld(Polar(-150.f, 3000.f), 1100.f), 72.f },
+			{ TEXT("galeport_admiralty"), ToWorld(Polar(150.f, 800.f), 200.f), ToWorld(Polar(150.f, 3000.f), 1000.f), 72.f },
+			{ TEXT("galeport_tavern"), ToWorld(Polar(15.f, 1700.f), 220.f), ToWorld(Polar(30.f, 2950.f), 550.f), 72.f },
+			{ TEXT("galeport_ring"), ToWorld(Polar(-25.f, RingRadius), 230.f), ToWorld(Polar(15.f, RingRadius), 350.f), 72.f },
+			{ TEXT("galeport_works"), ToWorld(Polar(-118.f, 3900.f), 300.f), ToWorld(Polar(-98.f, 5250.f), 900.f), 72.f },
+			{ TEXT("galeport_harbor"), ToWorld(Polar(-28.f, 6300.f), 1800.f), ToWorld(Polar(30.f, 8500.f), 0.f), 72.f },
+			{ TEXT("galeport_eastpier"), ToWorld(East.At(400.f, -150.f), 220.f), ToWorld(East.At(East.Length() - 300.f, 400.f), 600.f), 74.f },
+			{ TEXT("galeport_shipyard"), ToWorld(Polar(60.f, 4900.f), 420.f), ToWorld(Slip.At(Slip.Length() * 0.6f, 0.f), 350.f), 72.f },
+			{ TEXT("galeport_shrine"), ToWorld(Polar(180.f, 3700.f), 220.f), ToWorld(Polar(180.f, 5600.f), 1200.f), 72.f },
+			{ TEXT("galeport_lighthouse"), ToWorld(Polar(-40.f, 4300.f), 200.f), ToWorld(Polar(-40.f, 6450.f), 1700.f), 72.f },
+			{ TEXT("galeport_overlook"), ToWorld(Plan.FindDeck(TEXT("OverlookNorth"))->At(150.f, 0.f), 180.f), ToWorld(Polar(-150.f, 30000.f), -7000.f), 72.f },
+			{ TEXT("galeport_ferrymast"), FVector(12500.f, -400.f, 500.f), FVector(FerryMastCenter, 1700.f), 70.f },
+			{ TEXT("galeport_lineup"), GL - Front * 1300.f + Across * 230.f + FVector(0.f, 0.f, 140.f), GL + Across * 230.f, 66.f },
+			{ TEXT("galeport_lineup_heroes"), GL - Front * 450.f - Across * 305.f + FVector(0.f, 0.f, 50.f), GL - Across * 305.f, 55.f },
+			{ TEXT("galeport_lineup_foes"), GL - Front * 650.f + Across * 425.f + FVector(0.f, 0.f, 60.f), GL + Across * 425.f, 62.f },
+		});
+	}
+
 	FString Filter;
 	if (FParse::Value(FCommandLine::Get(), TEXT("SGArtReview="), Filter) && !Filter.IsEmpty())
 	{
@@ -141,6 +188,43 @@ void AShadowGodsArtReviewDirector::SpawnLineup()
 			LineupHeroes.Add(Character);
 		}
 		Y += 150.f;
+	}
+
+	// Galeport's: the Sailor and the Captain he becomes, and the city's enemies, on its square.
+	{
+		const FVector G = GaleportLineupOrigin();
+		const FVector Front = FVector(ShadowGodsGaleport::Polar(0.f, 1.f).GetRotated(ShadowGodsSliceLayout::GaleportFrontYaw), 0.f);
+		const FVector Across = FVector(ShadowGodsGaleport::Polar(90.f, 1.f).GetRotated(ShadowGodsSliceLayout::GaleportFrontYaw), 0.f);
+		const float FacingYaw = (-Front).Rotation().Yaw;
+		const FHero Sailors[] = { { TEXT("Class_Sailor"), TEXT("Race_Human") }, { TEXT("Class_Captain"), TEXT("Race_Human") } };
+		float Offset = -380.f;
+		for (const FHero& Hero : Sailors)
+		{
+			const FTransform Spawn(FRotator(0.f, FacingYaw, 0.f), G + Across * Offset + FVector(0.f, 0.f, 100.f));
+			if (AShadowGodsPlayerCharacter* Character = World->SpawnActorDeferred<AShadowGodsPlayerCharacter>(AShadowGodsPlayerCharacter::StaticClass(), Spawn, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+			{
+				Character->ArtArchetypeOverride = Hero.Class;
+				Character->ArtRaceOverride = Hero.Race;
+				Character->AutoPossessPlayer = EAutoReceiveInput::Disabled;
+				Character->FinishSpawning(Spawn);
+			}
+			Offset += 150.f;
+		}
+		const TSubclassOf<AShadowGodsCharacterBase> Foes[] = {
+			AShadowGodsEnemy_SkyPirate::StaticClass(), AShadowGodsEnemy_PirateGunner::StaticClass(), AShadowGodsEnemy_Smuggler::StaticClass(),
+			AShadowGodsEnemy_AetherWraith::StaticClass(), AShadowGodsEnemy_Duelist::StaticClass(), AShadowGodsEnemy_PirateLord::StaticClass(),
+		};
+		Offset = 0.f;
+		for (const TSubclassOf<AShadowGodsCharacterBase>& FoeClass : Foes)
+		{
+			const FTransform Spawn(FRotator(0.f, FacingYaw, 0.f), G + Across * Offset + FVector(0.f, 0.f, 130.f));
+			if (AShadowGodsCharacterBase* Foe = World->SpawnActorDeferred<AShadowGodsCharacterBase>(FoeClass, Spawn, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+			{
+				Foe->AutoPossessAI = EAutoPossessAI::Disabled;
+				Foe->FinishSpawning(Spawn);
+			}
+			Offset += 170.f;
+		}
 	}
 
 	const TSubclassOf<AShadowGodsCharacterBase> Enemies[] = {

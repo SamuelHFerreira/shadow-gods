@@ -27,6 +27,12 @@ Beastkin Alpha in Thornhollow Wood, destroy the Barrow Warden in Ashgrave Barrow
 the Herald. The audience ends the slice (completion screen with time, deaths and level).
 Duskwatch Tower is an optional side quest; Clerics also get the Trial of Faith.
 
+**Galeport:** after the Herald, the ferry master at the mooring mast outside Millhaven's north
+gate takes you up the Greyspire to Galeport, the sky-harbour. It has twelve side storylines (its
+mayor, the harbour, the pirates of the Black Gannet), and the ferry brings you back down. Pick the
+**Sailor** (cutlass and alchemical pistol) to follow the Sailors' Guild's chain there and be
+promoted to **Captain**. See `galeport.md`.
+
 **Reading enemies:** a raised, glowing weapon and a red "!" over the head mean an attack is
 winding up - dodge, block, or step out of reach before it lands. A yellow body means staggered
 (free hits). Dying returns you to the shrine with full health and potions; the enemies that were
@@ -101,8 +107,9 @@ available in the editor under Tools > Session Frontend > Automation):
   stagger, death and revive, team hostility.
 - `ShadowGods.Enemies.*`, `ShadowGods.Progression.*`, `ShadowGods.Quests.*`,
   `ShadowGods.World.*` - archetype stats and AI-usable attacks, character creation and talent
-  purchase rules, the XP curve, the main quest chain to the ending, the runtime slice build and
-  its fallback routes through the town.
+  purchase rules, the XP curve, the main quest chain to the ending, the Sailor's promotion to
+  Captain (and kills counting for quests opened later), the runtime slice build (Galeport's
+  people and encounters too) and its fallback routes through Millhaven and Galeport.
 
 ## Multiplayer smoke test (dedicated server + autoplay client)
 
@@ -148,6 +155,10 @@ race and enemy, flies a camera through the slice's locations, saves screenshots 
 ```text
 UnrealEditor.exe <path>\ShadowGods.uproject -game -windowed -ResX=1280 -ResY=720 -skipmenu -SGArtReview
 ```
+
+`-SGArtReview=<filter>` keeps only the shots whose names contain the filter: `galeport` (the
+summit city, its piers, landmarks, the cliffs from the Vale, the ferry mast, and the Sailor,
+Captain and Galeport enemies on its square), `town`, `castle`, `horizon`, `death`...
 
 ## Sound
 

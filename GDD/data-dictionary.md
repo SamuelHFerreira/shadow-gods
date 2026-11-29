@@ -21,6 +21,8 @@ Note on language: this game's source lore material (in `.sources/`) is written i
 | `Class_Cleric` | Cleric | Fully playable |
 | `Class_Sorcerer` | Sorcerer | Full data rows + 1 stub ability |
 | `Class_Rogue` | Rogue | Full data rows + 1 stub ability |
+| `Class_Sailor` | Sailor | Fully playable (`Tree_Sailor`) |
+| `Class_Captain` | Captain | Promotion of `Class_Sailor` (`PromotedFromClassID`); never a starting class (`Tree_Sailor`, `Tree_Captain`) |
 
 (Blacksmith/artificer crafting and other advanced classes are documented in `classes-and-talents.md` as future expansion, with no data row this phase.)
 
@@ -80,6 +82,8 @@ Tier mirrors the original talent system's levels 01–05. Talents with no `Unloc
 | `UC_ArcaneCircleTier3_Reached` | LevelReached | — (RequiredLevel=10) | Reach character level 10 |
 | `UC_ForbiddenTome_Found` | WorldEventComplete | `Event_ForbiddenTomeFound` | Find the forbidden-magic tome in the world |
 | `UC_EricAudience_Complete` | QuestComplete | `Quest_EricAudience` | Gain an audience with King Eric and learn of his curse |
+| `UC_SailorsTrial_Complete` | QuestComplete | `Quest_Sai_Trial` | Pass the Sailors' Guild's trial |
+| `UC_GaleportDefended` | QuestComplete | `Quest_GP_Defended` | Defend Galeport against Captain Vex |
 
 ## Starting items (`ItemID`) and shop (`Shop_Vale_General`)
 | ItemID | Type | Restricted to | Price |
@@ -98,6 +102,13 @@ Tier mirrors the original talent system's levels 01–05. Talents with no `Unloc
 | `Item_ClothArmor` | Armor | `Class_Sorcerer`,`Class_Rogue` | 25 |
 | `Item_HealingPotion` | Consumable | — | 10 |
 | `Item_StaminaTonic` | Consumable | — | 8 |
+| `Item_Cutlass` | Weapon | `Class_Sailor`,`Class_Captain` | 50 |
+| `Item_FlintlockPistol` | Weapon (offhand) | `Class_Sailor`,`Class_Captain` | 45 |
+| `Item_SailorsJacket` | Armor | `Class_Sailor`,`Class_Captain` | 35 |
+| `Item_CaptainsGreatcoat` | Armor | `Class_Captain` | (promotion) |
+| `Item_AetherCharm` | Armor (accessory) | — | 60 (`Shop_Galeport_Chandlery`) |
+
+Galeport's chandlery (`Shop_Galeport_Chandlery`) sells potions, tonics, the Sailor's kit, aether charms, leather armour and short swords.
 
 ## Continents (`ContinentID`) — the world of Tera
 | ContinentID | Name | Status | Summary |
@@ -115,6 +126,7 @@ Tier mirrors the original talent system's levels 01–05. Talents with no `Unloc
 | `Enemy_Beastkin_Alpha` | Elite with phase transition (~50% HP) | Valcrest | In-fiction origin of the player's `Talent_War_BeastformShift` |
 | `Enemy_Cultist_Warlock` | Ranged caster | Valcrest | Practitioner of forbidden magic (source: "Magias proibidas") |
 | `Enemy_Barrow_Warden` | Boss: armoured Wight captain | Valcrest (Ashgrave Barrow) | The dead captain at the bottom of Ashgrave Barrow, still wearing Antiga Alexandria's sigil |
+| `Enemy_SkyPirate`, `Enemy_PirateGunner`, `Enemy_Smuggler`, `Enemy_AetherWraith`, `Enemy_Duelist`, `Enemy_PirateLord` | See `bestiary.md`, "Galeport's foes" | Valcrest (Galeport) | Captain Vex's raiders, their smugglers, the spoiled aether, the tavern's champion |
 
 ## Quests (`QuestID`, `Content/Data/DT_Quests.csv`)
 Every QuestID is also a registered gameplay tag (`Config/DefaultGameplayTags.ini`), so
@@ -129,9 +141,22 @@ Every QuestID is also a registered gameplay tag (`Config/DefaultGameplayTags.ini
 | `Quest_DuskwatchTower` | Kill the 2 cultists of `Encounter_Duskwatch` | HeraldSummons | Side quest; sets `Event_ForbiddenTomeFound` |
 | `Quest_FaithTrial` | Pray at `npc_millhaven_shrine` | SunkenField | Side quest, Cleric only; opens `UC_FaithTrial_Complete` |
 | `Quest_EricAudience` | Talk to `npc_eric_herald` | BeastHunt, AshgraveBarrow | Ends the vertical slice; grants `Talent_Shared_ShadowMantle`, sets `World.Eric.Cursed` |
+| `Quest_GaleportPassage`, `Quest_GaleportWelcome` | Take the ferry (`npc_ferry_vale`); meet the mayor | HeraldSummons | Open Galeport's side storylines |
+| `Quest_GP_*` (24 quests) | Galeport's twelve side storylines | GaleportWelcome | See `continents/continent-01-valcrest.md`; `Quest_GP_BeaconLens` sets `Event_GaleportBeaconLit`, `Quest_GP_Defended` sets `Event_GaleportDefended` |
+| `Quest_Sai_SignOn` … `Quest_Sai_Commission` | The Sailors' Guild's chain | GaleportPassage | `Class_Sailor` only; the commission's `RewardClassID` promotes to `Class_Captain` |
+| `Quest_Cap_FirstCommand` | Talk to `npc_galeport_shipwright` | Sai_Commission | `Class_Captain` only; grants `Talent_Cap_CaptainsPresence`, sets `Event_FirstCommand` |
+
+Kill objectives also count kills made before the quest opened (`AShadowGodsPlayerState::KillCredits`): enemies never respawn, so the Sailor's hunt for Vex completes at once if she already fell to the side storyline.
 
 ## LLM-driven NPCs (Control Plane, `npcs.origin='authored'`)
 | NPC id | Name | Role |
 |---|---|---|
 | `npc_eric_herald` | Eric's Herald | Authored NPC in the playable region; entry point to the main plot, references Eric's curse and the eclipse without revealing everything at once; used to validate the end-to-end LLM pipeline. |
 | `npc_millhaven_trader` | Millhaven Trader | Millhaven's vendor (`Shop_Vale_General`); trades rumours about the Sunken Field, Thornhollow Wood, Duskwatch Tower and Ashgrave Barrow, but knows nothing certain about the king or the eclipse. Never quotes prices (the shop UI does). |
+| `npc_galeport_mayor` | Mayor Ottilie Vane | Galeport's mayor at the Wind Hall; hires strangers against the pirates and smugglers. |
+| `npc_galeport_harbormaster` | Harbormaster Brannoc Thale | Runs the piers; trains the Guild's new hands. |
+| `npc_galeport_commodore` | Commodore Isra Calloway | The Sailors' Guild; the Sailor's road to Captain. |
+| `npc_galeport_alchemist` | Master Alchemist Fen Aurel | The Aether Works; speaks of aether's effects, never its recipes. |
+| `npc_galeport_chandler` | Chandler Lisbet Mott | Galeport's vendor (`Shop_Galeport_Chandlery`); never quotes prices. |
+
+Galeport's other people (ferry masters, shipwright, lamplighter, cartographer, innkeeper, tollwarden) speak authored lines only.

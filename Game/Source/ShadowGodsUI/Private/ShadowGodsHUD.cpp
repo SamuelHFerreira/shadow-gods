@@ -550,7 +550,8 @@ void AShadowGodsHUD::DrawStartMenu(const AShadowGodsPlayerController& Controller
 			TEXT("Warrior - sturdy, shield block, heavy strikes (recommended)"),
 			TEXT("Cleric - mace and healing magic"),
 			TEXT("Sorcerer - ranged arcane bolts, fragile"),
-			TEXT("Rogue - fast daggers, shadow step") });
+			TEXT("Rogue - fast daggers, shadow step"),
+			TEXT("Sailor - cutlass and alchemical pistol; can rise to Captain in Galeport") });
 		break;
 	default:
 		DrawOptions(TEXT("Choose a race"), {

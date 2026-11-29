@@ -83,6 +83,25 @@ UMaterialInterface* UShadowGodsArtSubsystem::GetGlow(FName Name)
 {
 	const FString Leaf = FString::Printf(TEXT("MI_Glow_%s"), *Name.ToString());
 	UMaterialInterface* Material = Cast<UMaterialInterface>(LoadCached(FString::Printf(TEXT("%s/Materials/%s.%s"), MountRoot, *Leaf, *Leaf), UMaterialInterface::StaticClass()));
+	if (!Material && Name == TEXT("Aether"))
+	{
+		// Galeport's lift-gas light: no asset of its own, the rune glow recoloured a cold sea-green.
+		const FName Key(TEXT("Glow_Aether"));
+		if (const TObjectPtr<UMaterialInterface>* Found = TintedSurfaces.Find(Key))
+		{
+			return *Found;
+		}
+		UMaterialInterface* Rune = GetGlow(TEXT("Rune"));
+		UMaterialInstanceDynamic* Aether = Rune ? UMaterialInstanceDynamic::Create(Rune, this) : nullptr;
+		if (Aether)
+		{
+			Aether->SetVectorParameterValue(TEXT("EmissiveColor"), FLinearColor(0.35f, 2.2f, 1.9f));
+			Aether->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.12f, 0.3f, 0.28f));
+		}
+		UMaterialInterface* Result = Aether ? static_cast<UMaterialInterface*>(Aether) : Rune;
+		TintedSurfaces.Add(Key, Result);
+		return Result;
+	}
 	return Material ? Material : GetSurface(TEXT("Stone_Rock"));
 }
 
@@ -106,6 +125,9 @@ FLinearColor UShadowGodsArtSubsystem::NamedTint(const FString& Name)
 		{ TEXT("Pale"), FLinearColor(1.25f, 1.2f, 1.1f) },
 		{ TEXT("Bone"), FLinearColor(1.1f, 1.05f, 0.9f) },
 		{ TEXT("Ash"), FLinearColor(0.7f, 0.7f, 0.72f) },
+		{ TEXT("Navy"), FLinearColor(0.16f, 0.22f, 0.42f) },
+		{ TEXT("Teal"), FLinearColor(0.2f, 0.5f, 0.48f) },
+		{ TEXT("Copper"), FLinearColor(0.45f, 0.75f, 0.62f) },
 	};
 	const FLinearColor* Found = Tints.Find(Name);
 	return Found ? *Found : FLinearColor::White;

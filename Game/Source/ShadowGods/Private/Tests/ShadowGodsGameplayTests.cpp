@@ -14,6 +14,7 @@
 #include "AI/Enemies/ShadowGodsEnemy_Beastkin.h"
 #include "AI/Enemies/ShadowGodsEnemy_CultistCaster.h"
 #include "AI/Enemies/ShadowGodsEnemy_BarrowWarden.h"
+#include "AI/Enemies/ShadowGodsEnemy_Galeport.h"
 #include "Characters/ShadowGodsPlayerCharacter.h"
 #include "Core/ShadowGodsPlayerState.h"
 #include "Items/ShadowGodsInventoryComponent.h"
@@ -22,6 +23,7 @@
 #include "Quests/ShadowGodsQuestSubsystem.h"
 #include "World/ShadowGodsSliceWorldSubsystem.h"
 #include "World/ShadowGodsSliceLayout.h"
+#include "World/ShadowGodsGaleportLayout.h"
 #include "AbilitySystemComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
@@ -175,6 +177,7 @@ bool FShadowGodsGuardTiersTest::RunTest(const FString& Parameters)
 		{ TEXT("Class_Cleric"), EShadowGodsGuardTier::Buckler },
 		{ TEXT("Class_Sorcerer"), EShadowGodsGuardTier::Weapon },
 		{ TEXT("Class_Rogue"), EShadowGodsGuardTier::Weapon },
+		{ TEXT("Class_Sailor"), EShadowGodsGuardTier::Weapon },
 	};
 
 	float PreviousFraction = 0.f;
@@ -312,6 +315,12 @@ bool FShadowGodsEnemyArchetypesTest::RunTest(const FString& Parameters)
 		TestWorld.Spawn<AShadowGodsEnemy_Beastkin>(FVector(500.f, 0.f, 100.f)),
 		TestWorld.Spawn<AShadowGodsEnemy_CultistCaster>(FVector(1000.f, 0.f, 100.f)),
 		TestWorld.Spawn<AShadowGodsEnemy_BarrowWarden>(FVector(1500.f, 0.f, 100.f)),
+		TestWorld.Spawn<AShadowGodsEnemy_SkyPirate>(FVector(2000.f, 0.f, 100.f)),
+		TestWorld.Spawn<AShadowGodsEnemy_PirateGunner>(FVector(2500.f, 0.f, 100.f)),
+		TestWorld.Spawn<AShadowGodsEnemy_Smuggler>(FVector(3000.f, 0.f, 100.f)),
+		TestWorld.Spawn<AShadowGodsEnemy_AetherWraith>(FVector(3500.f, 0.f, 100.f)),
+		TestWorld.Spawn<AShadowGodsEnemy_Duelist>(FVector(4000.f, 0.f, 100.f)),
+		TestWorld.Spawn<AShadowGodsEnemy_PirateLord>(FVector(4500.f, 0.f, 100.f)),
 	};
 	for (AShadowGodsEnemyCharacterBase* Enemy : Enemies)
 	{
@@ -538,7 +547,6 @@ bool FShadowGodsTownRouteTest::RunTest(const FString& Parameters)
 		}
 	}
 
-
 	// Up Duskwatch's platform only by its ramp: from beside the ramp, back to its foot first.
 	{
 		TArray<FVector> Route;
@@ -639,6 +647,29 @@ bool FShadowGodsSliceBuildTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("The trader is placed"), NpcIds.Contains(TEXT("npc_millhaven_trader")));
 	TestTrue(TEXT("The shrine is placed"), NpcIds.Contains(TEXT("npc_millhaven_shrine")));
 
+	// Galeport: its people, both ferry masters, and every encounter its quests count on.
+	for (const TCHAR* Id : { TEXT("npc_ferry_vale"), TEXT("npc_ferry_galeport"), TEXT("npc_galeport_mayor"), TEXT("npc_galeport_harbormaster"), TEXT("npc_galeport_commodore"),
+		TEXT("npc_galeport_alchemist"), TEXT("npc_galeport_shipwright"), TEXT("npc_galeport_chandler"), TEXT("npc_galeport_lamplighter"), TEXT("npc_galeport_cartographer"),
+		TEXT("npc_galeport_innkeeper"), TEXT("npc_galeport_tollwarden"), TEXT("npc_galeport_shrine"), TEXT("npc_galeport_beacon") })
+	{
+		TestTrue(FString::Printf(TEXT("%s is placed"), Id), NpcIds.Contains(Id));
+	}
+	for (const TCHAR* Encounter : { TEXT("Encounter_EastPierRaid"), TEXT("Encounter_WestPierRaid"), TEXT("Encounter_AetherWraiths"), TEXT("Encounter_Smugglers"), TEXT("Encounter_GuildTrial") })
+	{
+		TestEqual(FString::Printf(TEXT("%s has the 3 enemies its quest needs"), Encounter), EncounterCounts.FindRef(Encounter), 3);
+	}
+	TestEqual(TEXT("One Captain Vex"), EnemyCounts.FindRef(TEXT("Enemy_PirateLord")), 1);
+	TestEqual(TEXT("One Iron Mags"), EnemyCounts.FindRef(TEXT("Enemy_Duelist")), 1);
+
+	// Nobody stands inside a wall: each NPC and enemy has room for a capsule where it was placed.
+	FCollisionQueryParams Overlap(SCENE_QUERY_STAT(ShadowGodsPlacement), false);
+	const FCollisionObjectQueryParams Statics(ECC_WorldStatic);
+	for (TActorIterator<AShadowGodsNPCActor> It(TestWorld.World); It; ++It)
+	{
+		TestFalse(FString::Printf(TEXT("%s stands clear of walls"), *It->DisplayName),
+			TestWorld.World->OverlapAnyTestByObjectType(It->GetActorLocation(), FQuat::Identity, Statics, FCollisionShape::MakeCapsule(30.f, 60.f), Overlap));
+	}
+
 	// Every quest's waypoint must be a real point of interest.
 	if (const UShadowGodsQuestSubsystem* Quests = UShadowGodsQuestSubsystem::Get(TestWorld.World))
 	{
@@ -650,6 +681,200 @@ bool FShadowGodsSliceBuildTest::RunTest(const FString& Parameters)
 				Quest && Slice->GetPointOfInterest(Quest->ObjectiveLocationID, Location));
 		}
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsPromotionTest, "ShadowGods.Progression.SailorRisesToCaptain", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsPromotionTest::RunTest(const FString& Parameters)
+{
+	FShadowGodsTestWorld TestWorld;
+	UShadowGodsProgressionSubsystem* Progression = TestWorld.GameInstance->GetSubsystem<UShadowGodsProgressionSubsystem>();
+	UShadowGodsQuestSubsystem* Quests = UShadowGodsQuestSubsystem::Get(TestWorld.World);
+	AShadowGodsPlayerCharacter* Pawn = TestWorld.Spawn<AShadowGodsPlayerCharacter>(FVector(0.f, 0.f, 100.f));
+	AShadowGodsPlayerState* PlayerState = TestWorld.Spawn<AShadowGodsPlayerState>();
+	if (!TestNotNull(TEXT("Progression subsystem"), Progression) || !Quests || !Pawn || !PlayerState)
+	{
+		return false;
+	}
+	Pawn->SetPlayerState(PlayerState);
+
+	// The Captain is earned, never picked.
+	Progression->InitializeCharacter(PlayerState, Pawn, TEXT("Race_Human"), TEXT("Class_Captain"));
+	TestFalse(TEXT("Captain can't be chosen at creation"), PlayerState->bCharacterInitialized);
+	TestFalse(TEXT("Captain isn't a starting class"), Progression->GetStartingClassIDs().Contains(TEXT("Class_Captain")));
+	TestTrue(TEXT("Sailor is a starting class"), Progression->GetStartingClassIDs().Contains(TEXT("Class_Sailor")));
+
+	Progression->InitializeCharacter(PlayerState, Pawn, TEXT("Race_Human"), TEXT("Class_Sailor"));
+	TestTrue(TEXT("Sailor created"), PlayerState->bCharacterInitialized);
+	TestEqual(TEXT("Sailor max health"), Pawn->GetMaxHealth(), 140.f, 0.01f);
+	TestTrue(TEXT("Cutlass in hand"), Pawn->HasAbilityForInput(EShadowGodsAbilityInputID::LightAttack));
+	TestTrue(TEXT("Pistol on Ability1"), Pawn->HasAbilityForInput(EShadowGodsAbilityInputID::Ability1));
+	TestTrue(TEXT("Starting jacket"), PlayerState->InventoryComponent->HasItem(TEXT("Item_SailorsJacket")));
+	const float DefenseBefore = Pawn->GetAbilitySystemComponent()->GetNumericAttribute(UShadowGodsCoreAttributeSet::GetDefenseAttribute());
+	PlayerState->TalentPoints = 4;
+	TestTrue(TEXT("Boarding Hook bought as a Sailor"), Progression->RequestPurchaseTalent(PlayerState, Pawn, TEXT("Talent_Sai_BoardingHook")));
+	TestFalse(TEXT("Captain's tree is closed to a Sailor"), Progression->RequestPurchaseTalent(PlayerState, Pawn, TEXT("Talent_Cap_CaptainsPresence")));
+	TestFalse(TEXT("No promotion to a starting class"), Progression->PromoteClass(PlayerState, Pawn, TEXT("Class_Sailor")));
+
+	// The Guild's chain: an earlier kill of Captain Vex counts when the quest that wants her opens.
+	Quests->InitializeForPlayer(PlayerState);
+	auto StateOf = [PlayerState](const TCHAR* QuestID)
+	{
+		const FShadowGodsQuestProgress* Entry = PlayerState->FindQuestProgress(QuestID);
+		return Entry ? Entry->State : EShadowGodsQuestState::Locked;
+	};
+	TArray<FString> Lines;
+	Quests->NotifyTalkedTo(PlayerState, TEXT("npc_eric_herald"), TEXT("Eric's Herald"), Lines);
+	TestEqual(TEXT("The passage to Galeport opens after the Herald"), StateOf(TEXT("Quest_GaleportPassage")), EShadowGodsQuestState::Active);
+	Quests->ForceCompleteQuest(PlayerState, TEXT("Quest_GaleportPassage"));
+	TestEqual(TEXT("Sailors can sign on"), StateOf(TEXT("Quest_Sai_SignOn")), EShadowGodsQuestState::Active);
+	PlayerState->KillCredits.Add(TEXT("Enemy_PirateLord"));
+	for (const TCHAR* QuestID : { TEXT("Quest_Sai_SignOn"), TEXT("Quest_Sai_Ropes"), TEXT("Quest_Sai_Trial"), TEXT("Quest_Sai_Winds") })
+	{
+		Quests->ForceCompleteQuest(PlayerState, QuestID);
+		TestEqual(FString::Printf(TEXT("%s completed"), QuestID), StateOf(QuestID), EShadowGodsQuestState::Completed);
+	}
+	TestEqual(TEXT("Vex already fell: the hunt for her completes at once"), StateOf(TEXT("Quest_Sai_Vex")), EShadowGodsQuestState::Completed);
+	TestEqual(TEXT("The commission is waiting"), StateOf(TEXT("Quest_Sai_Commission")), EShadowGodsQuestState::Active);
+	TestEqual(TEXT("No command before the commission"), StateOf(TEXT("Quest_Cap_FirstCommand")), EShadowGodsQuestState::Locked);
+
+	const float HealthBefore = Pawn->GetMaxHealth();
+	Quests->ForceCompleteQuest(PlayerState, TEXT("Quest_Sai_Commission"));
+	TestEqual(TEXT("Promoted to Captain"), PlayerState->ClassID, FName(TEXT("Class_Captain")));
+	// The Captain's +25 adds to the Sailor's health (the commission's experience may add a level on top).
+	TestTrue(TEXT("Promotion adds to the Sailor's health"), Pawn->GetMaxHealth() >= HealthBefore + 25.f - 0.01f);
+	TestTrue(TEXT("Broadside learned"), PlayerState->HasUnlockedTalent(TEXT("Talent_Cap_Broadside")));
+	TestTrue(TEXT("Broadside on Ability4"), Pawn->HasAbilityForInput(EShadowGodsAbilityInputID::Ability4));
+	TestTrue(TEXT("The Sailor's talents are kept"), PlayerState->HasUnlockedTalent(TEXT("Talent_Sai_BoardingHook")) && Pawn->HasAbilityForInput(EShadowGodsAbilityInputID::Ability2));
+	TestTrue(TEXT("The greatcoat is given"), PlayerState->InventoryComponent->HasItem(TEXT("Item_CaptainsGreatcoat")));
+	TestTrue(TEXT("The greatcoat is worn (more defense)"), Pawn->GetAbilitySystemComponent()->GetNumericAttribute(UShadowGodsCoreAttributeSet::GetDefenseAttribute()) > DefenseBefore + 2.f);
+	TestEqual(TEXT("The first command opens for the new Captain"), StateOf(TEXT("Quest_Cap_FirstCommand")), EShadowGodsQuestState::Active);
+	PlayerState->TalentPoints = FMath::Max(PlayerState->TalentPoints, 3);
+	TestTrue(TEXT("Captain's tree opens"), Progression->RequestPurchaseTalent(PlayerState, Pawn, TEXT("Talent_Cap_CaptainsPresence")));
+	TestFalse(TEXT("No second promotion"), Progression->PromoteClass(PlayerState, Pawn, TEXT("Class_Captain")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsGaleportRouteTest, "ShadowGods.World.GaleportRoutesClearTheCity", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsGaleportRouteTest::RunTest(const FString& Parameters)
+{
+	// Agents without a navmesh walk Galeport's streets leg by leg; no leg may cut through a house,
+	// a landmark, the rim's balustrade or a rail. Legs up the crag stair are left out (the sweep
+	// is at a fixed height above the plateau).
+	using namespace ShadowGodsSliceLayout;
+	FShadowGodsTestWorld TestWorld(true);
+	const UShadowGodsSliceWorldSubsystem* Slice = TestWorld.World->GetSubsystem<UShadowGodsSliceWorldSubsystem>();
+	if (!TestNotNull(TEXT("Slice subsystem"), Slice) || !TestTrue(TEXT("Slice is active"), Slice->IsSliceActive()))
+	{
+		return false;
+	}
+	const ShadowGodsGaleport::FPlan& Plan = ShadowGodsGaleport::GetPlan();
+	TestTrue(TEXT("Galeport has landmarks"), Plan.LandmarkCount >= 10);
+	TestTrue(TEXT("Galeport has streets of houses"), Plan.Buildings.Num() - Plan.LandmarkCount >= 30);
+
+	TArray<FName> Places;
+	Plan.Places.GetKeys(Places);
+	Places.Remove(TEXT("POI_GaleportCrag"));
+	TArray<FVector> Starts;
+	for (const FName& Place : Places)
+	{
+		FVector Location;
+		if (TestTrue(FString::Printf(TEXT("%s exists"), *Place.ToString()), Slice->GetPointOfInterest(Place, Location)))
+		{
+			TestTrue(FString::Printf(TEXT("%s is on Galeport"), *Place.ToString()), ShadowGodsGaleport::IsOnGaleport(Location));
+			Starts.Add(Location);
+		}
+	}
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ShadowGodsGaleportRoute), false);
+	const FCollisionObjectQueryParams Statics(ECC_WorldStatic);
+	const float SweepZ = GaleportHeight + 120.f;
+	auto Flat = [](const FVector& Point) { return ShadowGodsGaleport::FloorHeightAt(ShadowGodsGaleport::ToLocal(Point)) <= 0.f; };
+	int32 Legs = 0;
+	for (const FVector& Start : Starts)
+	{
+		for (const FName& Goal : Places)
+		{
+			TArray<FVector> Route;
+			Slice->GetRoute(Start, Goal, Route);
+			FVector Previous = Start;
+			for (const FVector& Point : Route)
+			{
+				if (Flat(Previous) && Flat(Point) && FVector::Dist2D(Previous, Point) > 1.f)
+				{
+					++Legs;
+					FHitResult Hit;
+					if (TestWorld.World->SweepSingleByObjectType(Hit, FVector(Previous.X, Previous.Y, SweepZ), FVector(Point.X, Point.Y, SweepZ), FQuat::Identity, Statics, FCollisionShape::MakeCapsule(34.f, 70.f), Params) && !Hit.bStartPenetrating)
+					{
+						AddError(FString::Printf(TEXT("Galeport route from %s to %s: leg %s -> %s runs into %s at %s"),
+							*Start.ToCompactString(), *Goal.ToString(), *Previous.ToCompactString(), *Point.ToCompactString(), *GetNameSafe(Hit.GetActor()), *Hit.ImpactPoint.ToCompactString()));
+					}
+				}
+				Previous = Point;
+			}
+		}
+	}
+	TestTrue(TEXT("Some legs were checked"), Legs > 200);
+
+	// Replanning every couple of seconds from wherever the agent has got to arrives.
+	for (const FVector& Start : Starts)
+	{
+		for (const FName& Goal : Places)
+		{
+			FVector GoalLocation;
+			Slice->GetPointOfInterest(Goal, GoalLocation);
+			FVector Position = Start;
+			bool bArrived = false;
+			for (int32 Step = 0; Step < 600 && !bArrived; ++Step)
+			{
+				TArray<FVector> Route;
+				Slice->GetRoute(Position, Goal, Route);
+				int32 Index = 0;
+				while (Index < Route.Num() - 1 && FVector::Dist2D(Position, Route[Index]) < 120.f)
+				{
+					++Index;
+				}
+				if (Route.Num() == 0)
+				{
+					break;
+				}
+				for (int32 Stride = 0; Stride < 12 && Index < Route.Num(); ++Stride)
+				{
+					const FVector ToNext = (Route[Index] - Position) * FVector(1.f, 1.f, 0.f);
+					if (ToNext.Size() <= 60.f)
+					{
+						Position = FVector(Route[Index].X, Route[Index].Y, Position.Z);
+						++Index;
+					}
+					else
+					{
+						Position += ToNext.GetSafeNormal() * 60.f;
+					}
+				}
+				bArrived = FVector::Dist2D(Position, GoalLocation) < 200.f;
+			}
+			TestTrue(FString::Printf(TEXT("Replanning from %s reaches %s (ended at %s)"), *Start.ToCompactString(), *Goal.ToString(), *Position.ToCompactString()), bArrived);
+		}
+	}
+
+	// Between the Vale and Galeport the way runs through both of the ferry's landings.
+	FVector ValeLanding, SummitLanding, Square, Herald;
+	Slice->GetPointOfInterest(UShadowGodsSliceWorldSubsystem::POI_FerryVale, ValeLanding);
+	Slice->GetPointOfInterest(UShadowGodsSliceWorldSubsystem::POI_GaleportFerry, SummitLanding);
+	Slice->GetPointOfInterest(TEXT("POI_GaleportMayor"), Square);
+	Slice->GetPointOfInterest(UShadowGodsSliceWorldSubsystem::POI_Herald, Herald);
+	auto Passes = [](const TArray<FVector>& Route, const FVector& Point)
+	{
+		return Route.ContainsByPredicate([&Point](const FVector& Waypoint) { return FVector::Dist2D(Waypoint, Point) < 10.f; });
+	};
+	TArray<FVector> Up, Down;
+	Slice->GetRouteToLocation(Herald, Square, Up);
+	Slice->GetRouteToLocation(Square, Herald, Down);
+	TestTrue(TEXT("Up to Galeport by the Vale's landing"), Passes(Up, ValeLanding));
+	TestTrue(TEXT("Up to Galeport through the Grand Pier's landing"), Passes(Up, SummitLanding));
+	TestTrue(TEXT("Down to the Vale through the Grand Pier's landing"), Passes(Down, SummitLanding));
+	TestTrue(TEXT("Down to the Vale by the Vale's landing"), Passes(Down, ValeLanding));
+	TestTrue(TEXT("The summit is high above the Vale"), SummitLanding.Z > ValeLanding.Z + GaleportHeight * 0.9f);
 	return true;
 }
 

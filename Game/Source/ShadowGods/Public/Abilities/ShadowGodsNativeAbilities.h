@@ -10,6 +10,7 @@
 #include "Abilities/GA_BeastformTransform.h"
 #include "Abilities/GA_TemporaryFlight.h"
 #include "Abilities/GA_ShortTeleportStealth.h"
+#include "Abilities/GA_ThrownFlask.h"
 #include "ShadowGodsNativeAbilities.generated.h"
 
 /**
@@ -129,6 +130,53 @@ public:
 	UGA_Rog_ShadowStep();
 };
 
+// --- Sailor / Captain ------------------------------------------------------------------------
+
+/** Sailor: a quick cutlass cut. */
+UCLASS()
+class SHADOWGODS_API UGA_Sai_CutlassSlash : public UGA_MeleeStrike
+{
+	GENERATED_BODY()
+public:
+	UGA_Sai_CutlassSlash();
+};
+
+/** Sailor: a shot from the alchemical pistol - quick to fire, then a short reload. */
+UCLASS()
+class SHADOWGODS_API UGA_Sai_PistolShot : public UGA_RangedBolt
+{
+	GENERATED_BODY()
+public:
+	UGA_Sai_PistolShot();
+};
+
+/** Sailor: hurl a grappling hook and haul yourself into the foe, rocking their guard. */
+UCLASS()
+class SHADOWGODS_API UGA_Sai_BoardingHook : public UGA_MeleeStrike
+{
+	GENERATED_BODY()
+public:
+	UGA_Sai_BoardingHook();
+};
+
+/** Sailor: an alchemical powder flask that bursts where it lands. */
+UCLASS()
+class SHADOWGODS_API UGA_Sai_PowderFlask : public UGA_ThrownFlask
+{
+	GENERATED_BODY()
+public:
+	UGA_Sai_PowderFlask();
+};
+
+/** Captain: a point-blank broadside of pistol and blunderbuss fire into everything ahead. */
+UCLASS()
+class SHADOWGODS_API UGA_Cap_Broadside : public UGA_MeleeStrike
+{
+	GENERATED_BODY()
+public:
+	UGA_Cap_Broadside();
+};
+
 // --- Enemies ---------------------------------------------------------------------------------
 
 /** Undead Wight: a slow, heavily telegraphed overhead slam. */
@@ -192,6 +240,87 @@ class SHADOWGODS_API UGA_Enemy_WardenThrust : public UGA_MeleeStrike
 	GENERATED_BODY()
 public:
 	UGA_Enemy_WardenThrust();
+};
+
+/** Sky Pirate: a cutlass hack. */
+UCLASS()
+class SHADOWGODS_API UGA_Enemy_PirateCutlass : public UGA_MeleeStrike
+{
+	GENERATED_BODY()
+public:
+	UGA_Enemy_PirateCutlass();
+};
+
+/** Pirate Gunner: a flintlock shot after a visible aim. */
+UCLASS()
+class SHADOWGODS_API UGA_Enemy_PirateFlintlock : public UGA_RangedBolt
+{
+	GENERATED_BODY()
+public:
+	UGA_Enemy_PirateFlintlock();
+};
+
+/** Smuggler: a fast knife stab. */
+UCLASS()
+class SHADOWGODS_API UGA_Enemy_SmugglerStab : public UGA_MeleeStrike
+{
+	GENERATED_BODY()
+public:
+	UGA_Enemy_SmugglerStab();
+};
+
+/** Aether Wraith: a lance of spoiled lift-gas. */
+UCLASS()
+class SHADOWGODS_API UGA_Enemy_AetherLance : public UGA_RangedBolt
+{
+	GENERATED_BODY()
+public:
+	UGA_Enemy_AetherLance();
+};
+
+/** Aether Wraith: a cold touch when cornered. */
+UCLASS()
+class SHADOWGODS_API UGA_Enemy_AetherTouch : public UGA_MeleeStrike
+{
+	GENERATED_BODY()
+public:
+	UGA_Enemy_AetherTouch();
+};
+
+/** The Gull's champion duellist: a long, fast lunge. */
+UCLASS()
+class SHADOWGODS_API UGA_Enemy_DuelistLunge : public UGA_MeleeStrike
+{
+	GENERATED_BODY()
+public:
+	UGA_Enemy_DuelistLunge();
+};
+
+/** The duellist: a quick riposte up close. */
+UCLASS()
+class SHADOWGODS_API UGA_Enemy_DuelistRiposte : public UGA_MeleeStrike
+{
+	GENERATED_BODY()
+public:
+	UGA_Enemy_DuelistRiposte();
+};
+
+/** The Pirate Lord: a wide sabre sweep that catches several. */
+UCLASS()
+class SHADOWGODS_API UGA_Enemy_PirateLordSweep : public UGA_MeleeStrike
+{
+	GENERATED_BODY()
+public:
+	UGA_Enemy_PirateLordSweep();
+};
+
+/** The Pirate Lord: a slow, heavy blunderbuss blast at range. */
+UCLASS()
+class SHADOWGODS_API UGA_Enemy_PirateLordBlunderbuss : public UGA_RangedBolt
+{
+	GENERATED_BODY()
+public:
+	UGA_Enemy_PirateLordBlunderbuss();
 };
 
 // --- Shared ----------------------------------------------------------------------------------

@@ -63,6 +63,9 @@ public:
 	static const FName POI_DuskwatchTop;
 	static const FName POI_AshgraveEntrance;
 	static const FName POI_AshgraveHall;
+	/** The ferry's landings: at the mooring mast in the Vale, and on Galeport's Grand Pier. */
+	static const FName POI_FerryVale;
+	static const FName POI_GaleportFerry;
 
 private:
 	void HandleActorsInitialized(const FActorsInitializedParams& Params);
@@ -77,6 +80,10 @@ private:
 	void BuildTown();
 	/** The mill on its hill, the farmsteads and their fields, the gallows. */
 	void BuildOutskirts();
+	/** Galeport on Greyspire's summit (ShadowGodsGaleportLayout): its rim, decks, buildings, yards, the crag stair; the Vale's ferry mast. */
+	void BuildGaleport();
+	/** Galeport's people, its ferry masters and its enemies. */
+	void SpawnGaleportActors();
 	/** Open country clear of the level ground, fields and buildings (for copses). */
 	bool IsOpenCountry(const FVector2D& Spot, float Margin) const;
 	void BuildLighting();
@@ -88,8 +95,8 @@ private:
 	/** A block with no collision that only matters for the blockout look (skipped when the art layer dresses the slice). */
 	AStaticMeshActor* SpawnCosmetic(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color);
 	AStaticMeshActor* SpawnBox(const FVector& Center, const FVector& Size, const FLinearColor& Color, float Yaw = 0.f);
-	/** A solid wedge whose top face rises Rise from Foot to Head (raised by Lift: balustrades). */
-	void SpawnRamp(const FVector2D& Foot, const FVector2D& Head, float HalfWidth, float Rise, float Lift, const FLinearColor& Color);
+	/** A solid wedge whose top face rises Rise from Foot to Head (raised by Lift: balustrades), from a floor at BaseZ. */
+	void SpawnRamp(const FVector2D& Foot, const FVector2D& Head, float HalfWidth, float Rise, float Lift, const FLinearColor& Color, float BaseZ = 0.f);
 	void SpawnWallSegment(const FVector& From, const FVector& To, float Height, float Thickness, const FLinearColor& Color, uint8 Kind);
 	UMaterialInstanceDynamic* GetColorMaterial(const FLinearColor& Color);
 

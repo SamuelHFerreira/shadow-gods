@@ -90,7 +90,7 @@ void AShadowGodsPlayerController::SGAutoPlay(const FString& ProfileName)
 
 const TArray<FName>& AShadowGodsPlayerController::GetStartClassOptions()
 {
-	static const TArray<FName> Options = { TEXT("Class_Warrior"), TEXT("Class_Cleric"), TEXT("Class_Sorcerer"), TEXT("Class_Rogue") };
+	static const TArray<FName> Options = { TEXT("Class_Warrior"), TEXT("Class_Cleric"), TEXT("Class_Sorcerer"), TEXT("Class_Rogue"), TEXT("Class_Sailor") };
 	return Options;
 }
 

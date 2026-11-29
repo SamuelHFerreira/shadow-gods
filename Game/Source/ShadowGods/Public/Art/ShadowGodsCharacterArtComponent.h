@@ -56,6 +56,8 @@ private:
 	static FLook MakeLook(FName Archetype, FName Race);
 
 	bool TryDress();
+	/** Removes the gear and outfit so the next tick dresses the figure afresh. */
+	void Undress();
 	void BuildGear(const FLook& Look);
 	UProceduralMeshComponent* AttachGear(class FShadowGodsMeshBuilder& Builder, FName Bone, const FTransform& Offset, bool bTracksGlow);
 	UAnimMontage* PlayAnimation(UAnimSequenceBase* Animation, float PlayRate, float StartAt = 0.f, float BlendIn = 0.12f, int32 LoopCount = 1);
@@ -72,6 +74,9 @@ private:
 	TObjectPtr<USkeletalMeshComponent> TargetMesh;
 
 	FName FixedArchetype;
+
+	/** The archetype the figure is dressed as; a change (a promotion) re-dresses it. */
+	FName DressedArchetype;
 	float FigureHalfHeight = 0.f;
 
 	UPROPERTY(Transient)

@@ -78,6 +78,27 @@ public:
 	UGE_ClassStart_Rogue();
 };
 
+UCLASS()
+class SHADOWGODS_API UGE_ClassStart_Sailor : public UGE_ClassStartBase
+{
+	GENERATED_BODY()
+public:
+	UGE_ClassStart_Sailor();
+};
+
+/**
+ * Class_Captain's attribute effect, applied on promotion from Sailor (see
+ * FST_ClassDefinition::PromotedFromClassID): an additive bonus on top of everything the Sailor
+ * has earned, not a reset to base stats.
+ */
+UCLASS()
+class SHADOWGODS_API UGE_Promotion_Captain : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Promotion_Captain();
+};
+
 /** Infinite-duration race stat modifiers (FST_RaceDefinition::StatModifierEffect). */
 UCLASS()
 class SHADOWGODS_API UGE_RaceMod_Human : public UGE_ShadowGodsNativeBase
@@ -170,6 +191,30 @@ public:
 	UGE_Talent_ShadowMantle();
 };
 
+UCLASS()
+class SHADOWGODS_API UGE_Talent_SeaLegs : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Talent_SeaLegs();
+};
+
+UCLASS()
+class SHADOWGODS_API UGE_Talent_CaptainsPresence : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Talent_CaptainsPresence();
+};
+
+UCLASS()
+class SHADOWGODS_API UGE_Talent_CommodoresFortune : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Talent_CommodoresFortune();
+};
+
 /** Equipment (FST_ItemDefinition::EquipEffect): infinite effects applied while the item is equipped. */
 UCLASS()
 class SHADOWGODS_API UGE_Item_ShortSword : public UGE_ShadowGodsNativeBase
@@ -254,6 +299,46 @@ class SHADOWGODS_API UGE_Item_ClothArmor : public UGE_ShadowGodsNativeBase
 	GENERATED_BODY()
 public:
 	UGE_Item_ClothArmor();
+};
+
+UCLASS()
+class SHADOWGODS_API UGE_Item_Cutlass : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_Cutlass();
+};
+
+UCLASS()
+class SHADOWGODS_API UGE_Item_FlintlockPistol : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_FlintlockPistol();
+};
+
+UCLASS()
+class SHADOWGODS_API UGE_Item_SailorsJacket : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_SailorsJacket();
+};
+
+UCLASS()
+class SHADOWGODS_API UGE_Item_CaptainsGreatcoat : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_CaptainsGreatcoat();
+};
+
+UCLASS()
+class SHADOWGODS_API UGE_Item_AetherCharm : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_AetherCharm();
 };
 
 /** Talent_Rog_PoisonBlade: 3 damage per second for 4 seconds. UGA_MeleeStrike caps it at 3 concurrent applications per target. */

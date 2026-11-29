@@ -121,6 +121,30 @@ private:
 	void AddCart(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Yaw);
 	void AddClutterPile(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Yaw, int32 Kind);
 
+	// Greyspire and Galeport (ShadowGodsSliceArtGaleport.cpp).
+	void BuildGaleport();
+	/** Rock on Greyspire's cliffs and round its crag, pines on its skirts. */
+	void BuildGreyspire();
+	/** Galeport's paving, the rim's balustrade and the rock beyond it, lamps, trees, market stalls. */
+	void BuildGaleportStreets();
+	/** The piers, overlooks and slipway: decks on struts, rails, bollards, cranes, cargo. */
+	void BuildGaleportDecks();
+	/** The Wind Monument, the lighthouse and its beacon, the Wind Shrine, the crag stair and ledge. */
+	void BuildGaleportRounds();
+	/** Airships: moored at the piers, the pirates' flagship, the hull on the slip, those circling the mountain and the Vale. */
+	void BuildAirships();
+	/** The ferry's mooring mast in the Vale, the ferry moored at its head. */
+	void BuildFerryMast();
+	void AddHarborHouse(FShadowGodsMeshBuilder& Builder, const FShadowGodsSliceArtLayout::FBuilding& House);
+	void AddGaleportLandmark(FShadowGodsMeshBuilder& Builder, const FShadowGodsSliceArtLayout::FBuilding& Building);
+	/** A round window (a porthole) on a wall facing Out: a brass ring and the glass. */
+	void AddPorthole(FShadowGodsMeshBuilder& Builder, const FVector& Center, const FVector& Out, float Radius, bool bLit);
+	/** Galeport's street lamp: an iron post and a glass globe of aether light. */
+	void AddAetherLamp(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Height = 340.f, bool bLight = false);
+	struct FAirship;
+	/** An airship in the builder's current space: bow along +X, deck at Z = 0. */
+	void AddAirship(FShadowGodsMeshBuilder& Builder, const FAirship& Ship);
+
 	// The citadel and the wild (ShadowGodsSliceArt.cpp).
 	/** Millhaven's citadel: the crag and its stair, curtain wall, towers and gatehouse, and the gothic keep within. */
 	void BuildCastle();

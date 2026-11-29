@@ -16,6 +16,7 @@
 #include "Progression/ShadowGodsProgressionSubsystem.h"
 #include "Quests/ShadowGodsQuestSubsystem.h"
 #include "World/ShadowGodsSliceWorldSubsystem.h"
+#include "World/ShadowGodsGaleportLayout.h"
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -481,6 +482,9 @@ void UShadowGodsAutoPlayComponent::SpendTalentPoints()
 		{ TEXT("Class_Cleric"), { TEXT("Talent_Cle_AuraOfWater"), TEXT("Talent_Cle_Wings"), TEXT("Talent_Cle_DivineIntervention"), TEXT("Talent_Cle_InvokeDeva") } },
 		{ TEXT("Class_Sorcerer"), { TEXT("Talent_Sor_Vortex"), TEXT("Talent_Sor_Frenzy") } },
 		{ TEXT("Class_Rogue"), { TEXT("Talent_Rog_Backstab"), TEXT("Talent_Rog_PoisonBlade") } },
+		{ TEXT("Class_Sailor"), { TEXT("Talent_Sai_BoardingHook"), TEXT("Talent_Sai_SeaLegs"), TEXT("Talent_Sai_PowderFlask") } },
+		// A Captain keeps the Sailor's tree: whatever the Sailor hadn't bought yet, then the command talents.
+		{ TEXT("Class_Captain"), { TEXT("Talent_Sai_BoardingHook"), TEXT("Talent_Sai_SeaLegs"), TEXT("Talent_Sai_PowderFlask"), TEXT("Talent_Cap_CaptainsPresence"), TEXT("Talent_Cap_CommodoresFortune") } },
 	};
 
 	const TArray<FName>* Wanted = Priorities.Find(PlayerState->ClassID);
@@ -545,17 +549,19 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 	const int32 Potions = PlayerState->InventoryComponent ? PlayerState->InventoryComponent->GetItemQuantity(UGA_DrinkPotion::PotionItemID) : 0;
 	const float HealthFraction = Character->GetHealthFraction();
 
-	FVector Millhaven = FVector::ZeroVector;
+	// Up in Galeport the bot rests at the Wind Shrine and shops at the chandlery; below, in Millhaven.
+	const bool bOnSummit = ShadowGodsGaleport::IsOnGaleport(Character->GetActorLocation());
+	FVector Town = FVector::ZeroVector;
 	if (Slice)
 	{
-		Slice->GetPointOfInterest(UShadowGodsSliceWorldSubsystem::POI_Millhaven, Millhaven);
+		Slice->GetPointOfInterest(bOnSummit ? FName(TEXT("POI_Galeport")) : UShadowGodsSliceWorldSubsystem::POI_Millhaven, Town);
 	}
-	const bool bNearTown = FVector::Dist2D(Character->GetActorLocation(), Millhaven) < 2500.f;
+	const bool bNearTown = FVector::Dist2D(Character->GetActorLocation(), Town) < (bOnSummit ? 3500.f : 2500.f);
 
 	// Out of potions and hurt: go home to rest rather than limp into the next fight.
 	if (HealthFraction < 0.5f && Potions == 0)
 	{
-		if (AActor* Shrine = FindNpcByQuestId(TEXT("npc_millhaven_shrine")))
+		if (AActor* Shrine = FindNpcByQuestId(bOnSummit ? TEXT("npc_galeport_shrine") : TEXT("npc_millhaven_shrine")))
 		{
 			Goal = EShadowGodsBotGoal::Rest;
 			GoalDescription = TEXT("resting at the shrine");
@@ -568,7 +574,7 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 			return;
 		}
 		FVector ShrineLocation;
-		if (Slice && Slice->GetPointOfInterest(UShadowGodsSliceWorldSubsystem::POI_MillhavenShrine, ShrineLocation))
+		if (Slice && Slice->GetPointOfInterest(bOnSummit ? FName(TEXT("POI_GaleportShrine")) : UShadowGodsSliceWorldSubsystem::POI_MillhavenShrine, ShrineLocation))
 		{
 			// Out of the shrine's relevancy range (a network client far from town): head for it.
 			Goal = EShadowGodsBotGoal::Rest;
@@ -580,7 +586,7 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 
 	// Restock potions when in town (or when out entirely) and gold allows; buy gear upgrades
 	// (better armour for casters and rogues) when passing through town with spare gold.
-	const AShadowGodsNPCActor* Trader = Cast<AShadowGodsNPCActor>(FindNpcByQuestId(TEXT("npc_millhaven_trader")));
+	const AShadowGodsNPCActor* Trader = Cast<AShadowGodsNPCActor>(FindNpcByQuestId(bOnSummit ? TEXT("npc_galeport_chandler") : TEXT("npc_millhaven_trader")));
 	const int32 PotionPrice = 10;
 	const FName Upgrade = (Trader && bNearTown) ? FindAffordableUpgrade(Trader) : NAME_None;
 	// A couple of tonics when gold is plentiful (they're cheap).
@@ -627,18 +633,35 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 	const FShadowGodsQuestProgress* Tracked = Quests->GetTrackedQuest(PlayerState, Profile.bDoOptionalQuests);
 	const FST_QuestDefinition* Quest = Tracked ? Quests->FindQuest(Tracked->QuestID) : nullptr;
 
-	// Completionists clear the side quests before the hand-in that ends the slice.
+	// Completionists clear the side quests before the hand-in that ends the slice - those handed in
+	// to the same person last (talking to them would end the slice with the rest undone).
 	if (Profile.bDoOptionalQuests && Quest && Quest->bEndsVerticalSlice)
 	{
+		const FST_QuestDefinition* Ending = Quest;
+		const FShadowGodsQuestProgress* Deferred = nullptr;
 		for (const FShadowGodsQuestProgress& Entry : PlayerState->QuestLog)
 		{
 			const FST_QuestDefinition* SideQuest = Quests->FindQuest(Entry.QuestID);
-			if (Entry.State == EShadowGodsQuestState::Active && SideQuest && SideQuest->bOptional)
+			if (Entry.State != EShadowGodsQuestState::Active || !SideQuest || !SideQuest->bOptional)
 			{
-				Tracked = &Entry;
-				Quest = SideQuest;
-				break;
+				continue;
 			}
+			const bool bSameHandIn = SideQuest->ObjectiveType == EShadowGodsQuestObjectiveType::TalkToNpc
+				&& Ending->ObjectiveType == EShadowGodsQuestObjectiveType::TalkToNpc && SideQuest->ObjectiveTargetID == Ending->ObjectiveTargetID;
+			if (bSameHandIn)
+			{
+				Deferred = Deferred ? Deferred : &Entry;
+				continue;
+			}
+			Tracked = &Entry;
+			Quest = SideQuest;
+			Deferred = nullptr;
+			break;
+		}
+		if (Deferred)
+		{
+			Tracked = Deferred;
+			Quest = Quests->FindQuest(Deferred->QuestID);
 		}
 	}
 
@@ -955,6 +978,12 @@ void UShadowGodsAutoPlayComponent::TickCombat(double Now, float DeltaTime, AShad
 	// --- Spacing and offence --------------------------------------------------------------------
 	const TSubclassOf<UGameplayAbility> AttackClass = Character->GetAbilityClassForInput(EShadowGodsAbilityInputID::LightAttack);
 	const bool bRanged = AttackClass && AttackClass->IsChildOf(UGA_RangedBolt::StaticClass());
+	// A special ability on Input that is of Kind and off cooldown.
+	auto Ready = [Character](EShadowGodsAbilityInputID Input, const UClass* Kind)
+	{
+		const TSubclassOf<UGameplayAbility> Class = Character->GetAbilityClassForInput(Input);
+		return Class && Class->IsChildOf(Kind) && UGA_ShadowGodsBase::GetCooldownRemaining(Character, Class) <= 0.f;
+	};
 	const float DesiredDistance = bRanged ? ShadowGodsBot::RangedSpacing : ShadowGodsBot::MeleeSpacing;
 
 	if (Now < BackOffUntil)
@@ -1027,6 +1056,21 @@ void UShadowGodsAutoPlayComponent::TickCombat(double Now, float DeltaTime, AShad
 
 	if (Distance > DesiredDistance + 40.f && !bCornered)
 	{
+		// Closing in, a Sailor fires the pistol from range or throws the boarding hook to close the gap.
+		if (Now >= NextAttackDecisionTime && Distance < 1400.f && HasClearPath(Character, MyLocation, EnemyLocation))
+		{
+			NextAttackDecisionTime = Now + Random.FRandRange(0.3f, 0.6f);
+			if (Ready(EShadowGodsAbilityInputID::Ability1, UGA_Sai_PistolShot::StaticClass()) && Random.FRand() < 0.6f)
+			{
+				Character->PressAbilityInput(EShadowGodsAbilityInputID::Ability1);
+				++AttacksPressed;
+			}
+			else if (Distance > 350.f && Distance < 800.f && Ready(EShadowGodsAbilityInputID::Ability2, UGA_Sai_BoardingHook::StaticClass()) && Random.FRand() < 0.4f)
+			{
+				Character->PressAbilityInput(EShadowGodsAbilityInputID::Ability2);
+				++AttacksPressed;
+			}
+		}
 		if (Distance > 500.f || !HasClearPath(Character, MyLocation, EnemyLocation))
 		{
 			// Far: path around obstacles like any other trip.
@@ -1061,9 +1105,21 @@ void UShadowGodsAutoPlayComponent::TickCombat(double Now, float DeltaTime, AShad
 		}
 		else if ((StaminaFraction > 0.25f || Random.FRand() < Profile.Greed) && Random.FRand() < AttackChance)
 		{
-			// Warriors open with Shield Bash when it is ready: it breaks poise fast.
-			const TSubclassOf<UGameplayAbility> Ability1 = Character->GetAbilityClassForInput(EShadowGodsAbilityInputID::Ability1);
-			if (Ability1 && Ability1->IsChildOf(UGA_War_ShieldBash::StaticClass()) && UGA_ShadowGodsBase::GetCooldownRemaining(Character, Ability1) <= 0.f && Random.FRand() < 0.35f)
+			// Warriors open with Shield Bash when it is ready: it breaks poise fast. Captains loose a
+			// broadside into a crowd; Sailors throw a powder flask or fire the pistol point-blank.
+			if (Ready(EShadowGodsAbilityInputID::Ability1, UGA_War_ShieldBash::StaticClass()) && Random.FRand() < 0.35f)
+			{
+				Character->PressAbilityInput(EShadowGodsAbilityInputID::Ability1);
+			}
+			else if (Ready(EShadowGodsAbilityInputID::Ability4, UGA_Cap_Broadside::StaticClass()) && Random.FRand() < 0.4f)
+			{
+				Character->PressAbilityInput(EShadowGodsAbilityInputID::Ability4);
+			}
+			else if (Ready(EShadowGodsAbilityInputID::Ability3, UGA_Sai_PowderFlask::StaticClass()) && Random.FRand() < 0.3f)
+			{
+				Character->PressAbilityInput(EShadowGodsAbilityInputID::Ability3);
+			}
+			else if (Ready(EShadowGodsAbilityInputID::Ability1, UGA_Sai_PistolShot::StaticClass()) && Random.FRand() < 0.3f)
 			{
 				Character->PressAbilityInput(EShadowGodsAbilityInputID::Ability1);
 			}
@@ -1090,7 +1146,8 @@ void UShadowGodsAutoPlayComponent::TalkTo(AShadowGodsPlayerCharacter* Character,
 	LastInteractTime = Now;
 
 	const AShadowGodsNPCActor* Speaker = Cast<AShadowGodsNPCActor>(Npc);
-	if (DialogueWaitSeconds > 0.f && Speaker && Speaker->NpcRole != EShadowGodsNpcRole::Shrine && ListeningTo.Get() != Speaker)
+	if (DialogueWaitSeconds > 0.f && Speaker && Speaker->NpcRole != EShadowGodsNpcRole::Shrine
+		&& Speaker->NpcRole != EShadowGodsNpcRole::Ferry && Speaker->NpcRole != EShadowGodsNpcRole::Fixture && ListeningTo.Get() != Speaker)
 	{
 		ListeningTo = Speaker;
 		ListenStartedRealTime = FPlatformTime::Seconds();
@@ -1159,8 +1216,33 @@ void UShadowGodsAutoPlayComponent::CollectHeardDialogue()
 	LastHeardMessageTime = Newest;
 }
 
-void UShadowGodsAutoPlayComponent::SetTravelGoal(const FVector& InGoal, float AcceptanceRadius)
+void UShadowGodsAutoPlayComponent::SetTravelGoal(const FVector& RequestedGoal, float AcceptanceRadius)
 {
+	// A goal across the ferry (Galeport up on Greyspire, or the Vale below it): first this side's
+	// ferry master - or, out of relevancy range, the landing he stands by.
+	FVector InGoal = RequestedGoal;
+	FerryMaster.Reset();
+	if (const AShadowGodsPlayerCharacter* Character = GetCharacter())
+	{
+		const bool bUp = ShadowGodsGaleport::IsOnGaleport(Character->GetActorLocation());
+		if (bUp != ShadowGodsGaleport::IsOnGaleport(RequestedGoal))
+		{
+			FVector Landing;
+			const UShadowGodsSliceWorldSubsystem* Slice = GetWorld()->GetSubsystem<UShadowGodsSliceWorldSubsystem>();
+			if (const AActor* Master = FindNpcByQuestId(bUp ? TEXT("npc_ferry_galeport") : TEXT("npc_ferry_vale")))
+			{
+				FerryMaster = Master;
+				InGoal = GetInteractionSpot(Master);
+				AcceptanceRadius = 60.f;
+			}
+			else if (Slice && Slice->GetPointOfInterest(bUp ? UShadowGodsSliceWorldSubsystem::POI_GaleportFerry : UShadowGodsSliceWorldSubsystem::POI_FerryVale, Landing))
+			{
+				InGoal = Landing;
+				AcceptanceRadius = 200.f;
+			}
+		}
+	}
+
 	if (!bHasTravelGoal || FVector::Dist2D(InGoal, TravelGoal) > 150.f)
 	{
 		TravelGoal = InGoal;
@@ -1219,6 +1301,20 @@ void UShadowGodsAutoPlayComponent::TickTravel(double Now, AShadowGodsPlayerChara
 	}
 
 	const FVector MyLocation = Character->GetActorLocation();
+	// At the ferry master (checked before arriving ends the trip) with the goal across the ferry: take it.
+	if (const AActor* Master = FerryMaster.Get())
+	{
+		if (FVector::Dist2D(MyLocation, Master->GetActorLocation()) < ShadowGodsBot::InteractDistance && Now - LastInteractTime > 3.0)
+		{
+			const AShadowGodsNPCActor* Ferry = Cast<AShadowGodsNPCActor>(Master);
+			TalkTo(Character, Master, Now);
+			LogEvent(FString::Printf(TEXT("Took the ferry with %s."), Ferry ? *Ferry->DisplayName : TEXT("the ferry master")));
+			FerryMaster.Reset();
+			bHasTravelGoal = false;
+			return;
+		}
+	}
+
 	if (FVector::Dist2D(MyLocation, TravelGoal) <= TravelAcceptance)
 	{
 		LastProgressTime = Now;

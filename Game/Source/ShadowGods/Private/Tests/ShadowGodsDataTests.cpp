@@ -222,6 +222,14 @@ bool FShadowGodsCrossReferencesTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("Class %s starting item %s exists"), *Row.Key.ToString(), *ItemID.ToString()), Has(Items, ItemID));
 		}
 
+		// A promoted class (the Captain) builds on the class it is earned from, which must be a starting class.
+		if (!Class.PromotedFromClassID.IsNone())
+		{
+			const FST_ClassDefinition* From = Classes->FindRow<FST_ClassDefinition>(Class.PromotedFromClassID, TEXT("Test"), false);
+			TestTrue(FString::Printf(TEXT("Class %s is promoted from %s, a starting class"), *Row.Key.ToString(), *Class.PromotedFromClassID.ToString()), From && From->PromotedFromClassID.IsNone());
+			continue; // it keeps that class's light attack
+		}
+
 		// Every class must be able to fight: one starting talent has to grant a LightAttack ability.
 		bool bHasLightAttack = false;
 		for (const FName& TalentID : Class.StartingTalentIDs)
@@ -278,6 +286,14 @@ bool FShadowGodsCrossReferencesTest::RunTest(const FString& Parameters)
 		for (const FName& ClassID : Quest.RestrictedToClassIDs)
 		{
 			TestTrue(FString::Printf(TEXT("Quest %s class %s exists"), *Row.Key.ToString(), *ClassID.ToString()), Has(Classes, ClassID));
+		}
+		if (!Quest.RewardClassID.IsNone())
+		{
+			// A promotion quest: only the class it promotes from may take it.
+			const FST_ClassDefinition* Promoted = Classes->FindRow<FST_ClassDefinition>(Quest.RewardClassID, TEXT("Test"), false);
+			TestTrue(FString::Printf(TEXT("Quest %s promotes to %s, a promoted class"), *Row.Key.ToString(), *Quest.RewardClassID.ToString()), Promoted && !Promoted->PromotedFromClassID.IsNone());
+			TestTrue(FString::Printf(TEXT("Quest %s is restricted to the class it promotes from"), *Row.Key.ToString()),
+				Promoted && Quest.RestrictedToClassIDs.Num() == 1 && Quest.RestrictedToClassIDs[0] == Promoted->PromotedFromClassID);
 		}
 		SliceEndings += Quest.bEndsVerticalSlice ? 1 : 0;
 	}

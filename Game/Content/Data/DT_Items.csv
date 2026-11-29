@@ -13,3 +13,8 @@ Item_ChainmailArmor,Item_ChainmailArmor,Chainmail Armor,Armor,Body,,/Script/Shad
 Item_ClothArmor,Item_ClothArmor,Cloth Robes,Armor,Body,,/Script/ShadowGods.GE_Item_ClothArmor,,25,1,"(Class_Sorcerer,Class_Rogue)",
 Item_HealingPotion,Item_HealingPotion,Healing Potion,Consumable,None,,,,10,1,,
 Item_StaminaTonic,Item_StaminaTonic,Stamina Tonic,Consumable,None,,,,8,1,,
+Item_Cutlass,Item_Cutlass,Cutlass,Weapon,MainHand,,/Script/ShadowGods.GE_Item_Cutlass,,50,1,"(Class_Sailor,Class_Captain)",
+Item_FlintlockPistol,Item_FlintlockPistol,Alchemical Pistol,Weapon,OffHand,,/Script/ShadowGods.GE_Item_FlintlockPistol,,45,1,"(Class_Sailor,Class_Captain)",
+Item_SailorsJacket,Item_SailorsJacket,Sailor's Jacket,Armor,Body,,/Script/ShadowGods.GE_Item_SailorsJacket,,35,1,"(Class_Sailor,Class_Captain)",
+Item_CaptainsGreatcoat,Item_CaptainsGreatcoat,Captain's Greatcoat,Armor,Body,,/Script/ShadowGods.GE_Item_CaptainsGreatcoat,,120,1,(Class_Captain),
+Item_AetherCharm,Item_AetherCharm,Aether Charm,Armor,Accessory,,/Script/ShadowGods.GE_Item_AetherCharm,,60,1,,

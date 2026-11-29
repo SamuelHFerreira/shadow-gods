@@ -195,6 +195,10 @@ void AShadowGodsPlayerCharacter::ApplyClassColor()
 	{
 		SetBodyColor(FLinearColor(0.15f, 0.18f, 0.15f));
 	}
+	else if (ClassID == TEXT("Class_Sailor") || ClassID == TEXT("Class_Captain"))
+	{
+		SetBodyColor(FLinearColor(0.16f, 0.22f, 0.42f));
+	}
 	else
 	{
 		SetBodyColor(FLinearColor(0.2f, 0.35f, 0.7f));

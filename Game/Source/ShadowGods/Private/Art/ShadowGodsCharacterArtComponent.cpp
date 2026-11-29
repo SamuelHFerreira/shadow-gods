@@ -24,9 +24,9 @@ namespace ShadowGodsCharacterArt
 	const FName ColorParameter(TEXT("Color"));
 	const FName EmissiveParameter(TEXT("EmissiveColor"));
 
-	enum class EMain : uint8 { None, Sword, Mace, Staff, Dagger, GreatBlade, Claws, Spear };
-	enum class EOff : uint8 { None, KiteShield, Buckler, Dagger, Claws };
-	enum class EHead : uint8 { None, GreatHelm, Coif, Hood, Horns, HornedHelm, RustHelm };
+	enum class EMain : uint8 { None, Sword, Mace, Staff, Dagger, GreatBlade, Claws, Spear, Cutlass, Pistol, Flask };
+	enum class EOff : uint8 { None, KiteShield, Buckler, Dagger, Claws, Pistol };
+	enum class EHead : uint8 { None, GreatHelm, Coif, Hood, Horns, HornedHelm, RustHelm, Bandana, Tricorn, TopHat, Cap, Goggles };
 
 }
 
@@ -56,6 +56,13 @@ struct UShadowGodsCharacterArtComponent::FLook
 	FName Cloak = NAME_None;
 	float CloakLength = 110.f;
 	bool bBelt = true;
+	/** A gold chain of office across the chest (Galeport's mayor). */
+	bool bChain = false;
+	/** Hat trim and feather (tricorns), bandana and cap cloth. */
+	FName HatTrim = TEXT("Metal_DarkSteel:Gold");
+	FName HatCloth = TEXT("Cloth_Rough:Dark");
+	/** Lenses on goggles; the pistol's aether vial. */
+	FName LensGlow = NAME_None;
 };
 
 UShadowGodsCharacterArtComponent::FLook UShadowGodsCharacterArtComponent::MakeLook(FName Archetype, FName Race)
@@ -187,6 +194,250 @@ UShadowGodsCharacterArtComponent::FLook UShadowGodsCharacterArtComponent::MakeLo
 		Look.Pauldron = TEXT("Metal_DarkSteel");
 		Look.Cloak = TEXT("Cloth_Rough:Dark");
 	}
+	else if (Id == TEXT("Class_Sailor"))
+	{
+		// Shirt sleeves, a leather waistcoat, a navy sash and bandana; cutlass and alchemical pistol.
+		Look.Body = TEXT("Leather_Worn");
+		Look.BodyTint = FLinearColor(1.1f, 0.95f, 0.8f);
+		Look.Limbs = TEXT("Cloth_Rough");
+		Look.LimbTint = FLinearColor(1.15f, 1.1f, 1.f);
+		Look.Main = EMain::Cutlass;
+		Look.Off = EOff::Pistol;
+		Look.Head = EHead::Bandana;
+		Look.HatCloth = TEXT("Cloth_Rough:Navy");
+		Look.Cloth = TEXT("Cloth_Rough:Navy");
+		Look.LensGlow = TEXT("Glow_Aether");
+	}
+	else if (Id == TEXT("Class_Captain"))
+	{
+		// A navy greatcoat with gold epaulettes, a gold-trimmed tricorn.
+		Look.Body = TEXT("Cloth_Rough:Navy");
+		Look.BodyTint = FLinearColor(0.85f, 0.85f, 0.9f);
+		Look.Limbs = TEXT("Leather_Worn:Dark");
+		Look.Main = EMain::Cutlass;
+		Look.Off = EOff::Pistol;
+		Look.Head = EHead::Tricorn;
+		Look.HatCloth = TEXT("Cloth_Rough:Dark");
+		Look.Cloth = TEXT("Cloth_Rough:Crimson");
+		Look.Robe = TEXT("Cloth_Rough:Navy");
+		Look.Pauldron = TEXT("Metal_DarkSteel:Gold");
+		Look.PauldronScale = 0.7f;
+		Look.LensGlow = TEXT("Glow_Aether");
+	}
+	else if (Id == TEXT("Enemy_SkyPirate"))
+	{
+		Look.Body = TEXT("Leather_Worn");
+		Look.BodyTint = FLinearColor(0.75f, 0.6f, 0.5f);
+		Look.Limbs = TEXT("Cloth_Rough");
+		Look.LimbTint = FLinearColor(0.55f, 0.5f, 0.45f);
+		Look.Main = EMain::Cutlass;
+		Look.WeaponSurface = TEXT("Metal_RustIron");
+		Look.Head = EHead::Bandana;
+		Look.HatCloth = TEXT("Cloth_Rough:Crimson");
+		Look.Cloak = TEXT("Cloth_Rough:Crimson");
+		Look.CloakLength = 70.f;
+	}
+	else if (Id == TEXT("Enemy_PirateGunner"))
+	{
+		Look.Body = TEXT("Leather_Worn:Dark");
+		Look.Limbs = TEXT("Cloth_Rough");
+		Look.LimbTint = FLinearColor(0.45f, 0.4f, 0.38f);
+		Look.Main = EMain::Pistol;
+		Look.Head = EHead::Tricorn;
+		Look.HatCloth = TEXT("Cloth_Rough:Dark");
+		Look.HatTrim = TEXT("Metal_RustIron");
+		Look.LensGlow = TEXT("Glow_Ember");
+		Look.Cloak = TEXT("Cloth_Rough:Dark");
+		Look.CloakLength = 90.f;
+	}
+	else if (Id == TEXT("Enemy_Smuggler"))
+	{
+		Look.Body = TEXT("Leather_Worn:Dark");
+		Look.Limbs = TEXT("Cloth_Rough");
+		Look.LimbTint = FLinearColor(0.35f, 0.33f, 0.3f);
+		Look.Main = EMain::Dagger;
+		Look.Head = EHead::Hood;
+		Look.Cloth = TEXT("Cloth_Rough:Umber");
+		Look.Cloak = TEXT("Cloth_Rough:Umber");
+		Look.CloakLength = 80.f;
+	}
+	else if (Id == TEXT("Enemy_AetherWraith"))
+	{
+		// A shape of spoiled lift-gas in a scorched alchemist's coat: teal light through the cloth.
+		Look.Body = TEXT("Cloth_Rough:Ash");
+		Look.BodyTint = FLinearColor(0.45f, 1.1f, 1.05f);
+		Look.Limbs = TEXT("Cloth_Rough");
+		Look.LimbTint = FLinearColor(0.3f, 0.75f, 0.75f);
+		Look.Main = EMain::Flask;
+		Look.CasterGlow = TEXT("Glow_Aether");
+		Look.EyeGlow = TEXT("Glow_Aether");
+		Look.Head = EHead::Hood;
+		Look.Cloth = TEXT("Cloth_Rough:Ash");
+		Look.Robe = TEXT("Cloth_Rough:Ash");
+		Look.bCaster = true;
+		Look.Scale = FVector(0.98f, 0.98f, 1.06f);
+	}
+	else if (Id == TEXT("Enemy_Duelist"))
+	{
+		Look.bFemale = true;
+		Look.Body = TEXT("Leather_Worn:Crimson");
+		Look.Limbs = TEXT("Cloth_Rough");
+		Look.LimbTint = FLinearColor(0.9f, 0.85f, 0.8f);
+		Look.Main = EMain::Sword;
+		Look.Head = EHead::Bandana;
+		Look.HatCloth = TEXT("Cloth_Rough:Dark");
+		Look.Cloak = TEXT("Cloth_Rough:Crimson");
+		Look.CloakLength = 75.f;
+		Look.Pauldron = TEXT("Leather_Worn:Dark");
+		Look.PauldronScale = 0.7f;
+	}
+	else if (Id == TEXT("Enemy_PirateLord"))
+	{
+		Look.bFemale = true;
+		Look.Body = TEXT("Cloth_Rough:Dark");
+		Look.Limbs = TEXT("Leather_Worn:Dark");
+		Look.Main = EMain::Cutlass;
+		Look.Off = EOff::Pistol;
+		Look.WeaponSurface = TEXT("Metal_DarkSteel");
+		Look.Head = EHead::Tricorn;
+		Look.HatCloth = TEXT("Cloth_Rough:Dark");
+		Look.HatTrim = TEXT("Cloth_Rough:Crimson");
+		Look.Cloth = TEXT("Cloth_Rough:Crimson");
+		Look.Robe = TEXT("Cloth_Rough:Dark");
+		Look.Pauldron = TEXT("Metal_DarkSteel:Gold");
+		Look.PauldronScale = 0.85f;
+		Look.Cloak = TEXT("Cloth_Rough:Crimson");
+		Look.CloakLength = 120.f;
+		Look.LensGlow = TEXT("Glow_Ember");
+		Look.Scale = FVector(1.05f);
+	}
+	else if (Id == TEXT("Npc_Mayor"))
+	{
+		Look.bFemale = true;
+		Look.Body = TEXT("Cloth_Rough:Navy");
+		Look.Limbs = TEXT("Cloth_Rough");
+		Look.LimbTint = FLinearColor(0.3f, 0.28f, 0.3f);
+		Look.Head = EHead::TopHat;
+		Look.HatCloth = TEXT("Cloth_Rough:Dark");
+		Look.Robe = TEXT("Cloth_Rough:Navy");
+		Look.Cloak = TEXT("Cloth_Rough:Crimson");
+		Look.CloakLength = 125.f;
+		Look.bChain = true;
+	}
+	else if (Id == TEXT("Npc_Harbormaster"))
+	{
+		Look.Body = TEXT("Leather_Worn:Dark");
+		Look.Limbs = TEXT("Cloth_Rough");
+		Look.LimbTint = FLinearColor(0.5f, 0.55f, 0.6f);
+		Look.Main = EMain::Spear;
+		Look.Head = EHead::Cap;
+		Look.HatCloth = TEXT("Cloth_Rough:Navy");
+		Look.Robe = TEXT("Leather_Worn:Dark");
+		Look.Pauldron = TEXT("Leather_Worn");
+		Look.PauldronScale = 0.8f;
+	}
+	else if (Id == TEXT("Npc_Commodore"))
+	{
+		Look.bFemale = true;
+		Look.Body = TEXT("Cloth_Rough:Navy");
+		Look.Limbs = TEXT("Leather_Worn:Dark");
+		Look.Main = EMain::Cutlass;
+		Look.Head = EHead::Tricorn;
+		Look.HatCloth = TEXT("Cloth_Rough:Navy");
+		Look.Robe = TEXT("Cloth_Rough:Navy");
+		Look.Pauldron = TEXT("Metal_DarkSteel:Gold");
+		Look.PauldronScale = 0.75f;
+		Look.Cloak = TEXT("Cloth_Rough:Navy");
+		Look.CloakLength = 130.f;
+	}
+	else if (Id == TEXT("Npc_Alchemist"))
+	{
+		Look.Body = TEXT("Cloth_Rough:Ash");
+		Look.BodyTint = FLinearColor(1.2f, 1.2f, 1.15f);
+		Look.Limbs = TEXT("Leather_Worn:Dark");
+		Look.Main = EMain::Flask;
+		Look.CasterGlow = TEXT("Glow_Aether");
+		Look.Head = EHead::Goggles;
+		Look.LensGlow = TEXT("Glow_Aether");
+		Look.Robe = TEXT("Cloth_Rough:Ash");
+		Look.Chest = TEXT("Leather_Worn");
+	}
+	else if (Id == TEXT("Npc_Shipwright"))
+	{
+		Look.bFemale = true;
+		Look.Body = TEXT("Cloth_Rough");
+		Look.BodyTint = FLinearColor(0.85f, 0.8f, 0.7f);
+		Look.Limbs = TEXT("Leather_Worn");
+		Look.Main = EMain::Mace;
+		Look.WeaponSurface = TEXT("Metal_RustIron");
+		Look.Head = EHead::Bandana;
+		Look.HatCloth = TEXT("Cloth_Rough:Umber");
+		Look.Chest = TEXT("Leather_Worn");
+	}
+	else if (Id == TEXT("Npc_Chandler"))
+	{
+		Look.bFemale = true;
+		Look.Body = TEXT("Leather_Worn");
+		Look.BodyTint = FLinearColor(0.9f, 0.8f, 0.65f);
+		Look.Limbs = TEXT("Cloth_Rough");
+		Look.LimbTint = FLinearColor(0.45f, 0.5f, 0.6f);
+		Look.Head = EHead::Cap;
+		Look.HatCloth = TEXT("Cloth_Rough:Umber");
+		Look.Robe = TEXT("Cloth_Rough:Umber");
+	}
+	else if (Id == TEXT("Npc_Ferryman") || Id == TEXT("Npc_Ferrywoman"))
+	{
+		Look.bFemale = Id == TEXT("Npc_Ferrywoman");
+		Look.Body = TEXT("Leather_Worn");
+		Look.Limbs = TEXT("Cloth_Rough");
+		Look.LimbTint = FLinearColor(0.5f, 0.5f, 0.55f);
+		Look.Head = EHead::Goggles;
+		Look.Cloak = TEXT("Cloth_Rough:Umber");
+		Look.CloakLength = 100.f;
+	}
+	else if (Id == TEXT("Npc_Lamplighter"))
+	{
+		Look.Body = TEXT("Cloth_Rough:Dark");
+		Look.Limbs = TEXT("Cloth_Rough");
+		Look.LimbTint = FLinearColor(0.4f, 0.38f, 0.35f);
+		Look.Main = EMain::Staff;
+		Look.CasterGlow = TEXT("Glow_Aether");
+		Look.Head = EHead::Hood;
+		Look.Cloth = TEXT("Cloth_Rough:Dark");
+		Look.Robe = TEXT("Cloth_Rough:Dark");
+		Look.Scale = FVector(1.f, 1.f, 0.96f);
+	}
+	else if (Id == TEXT("Npc_Cartographer"))
+	{
+		Look.bFemale = true;
+		Look.Body = TEXT("Cloth_Rough:Moss");
+		Look.Limbs = TEXT("Leather_Worn");
+		Look.Head = EHead::Goggles;
+		Look.Robe = TEXT("Cloth_Rough:Moss");
+		Look.Cloak = TEXT("Cloth_Rough:Umber");
+		Look.CloakLength = 95.f;
+	}
+	else if (Id == TEXT("Npc_Innkeeper"))
+	{
+		Look.bFemale = true;
+		Look.Body = TEXT("Cloth_Rough:Crimson");
+		Look.Limbs = TEXT("Cloth_Rough");
+		Look.LimbTint = FLinearColor(0.9f, 0.85f, 0.8f);
+		Look.Robe = TEXT("Cloth_Rough:Pale");
+		Look.Head = EHead::Bandana;
+		Look.HatCloth = TEXT("Cloth_Rough:Pale");
+	}
+	else if (Id == TEXT("Npc_Tollwarden"))
+	{
+		Look.Body = TEXT("Cloth_Rough:Navy");
+		Look.Limbs = TEXT("Leather_Worn:Dark");
+		Look.Main = EMain::Spear;
+		Look.Head = EHead::Cap;
+		Look.HatCloth = TEXT("Cloth_Rough:Navy");
+		Look.Pauldron = TEXT("Metal_DarkSteel:Gold");
+		Look.PauldronScale = 0.7f;
+		Look.Robe = TEXT("Cloth_Rough:Navy");
+	}
 	else if (Id == TEXT("Npc_Trader"))
 	{
 		Look.Body = TEXT("Leather_Worn");
@@ -297,22 +548,57 @@ bool UShadowGodsCharacterArtComponent::TryDress()
 		Instance->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
 	}
 
+	// "Cloth_Rough:Navy" on the body reads as the surface with the named tint folded into the colour.
+	auto SplitTint = [](FName Surface, const FLinearColor& Tint, FLinearColor& OutTint)
+	{
+		FString Base, Suffix;
+		if (Surface.ToString().Split(TEXT(":"), &Base, &Suffix))
+		{
+			OutTint = Tint * UShadowGodsArtSubsystem::NamedTint(Suffix);
+			return FName(*Base);
+		}
+		OutTint = Tint;
+		return Surface;
+	};
+	FLinearColor BodyColor, LimbColor;
+	const FName BodySurface = SplitTint(Look.Body, Look.BodyTint, BodyColor);
+	const FName LimbSurface = SplitTint(Look.Limbs, Look.LimbTint, LimbColor);
+
 	BodyMaterials.Reset();
 	for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
 	{
 		const bool bBody = Slot == 0;
-		if (UMaterialInstanceDynamic* Material = Mesh->CreateDynamicMaterialInstance(Slot, Art->GetCharacterSurface(bBody ? Look.Body : Look.Limbs)))
+		if (UMaterialInstanceDynamic* Material = Mesh->CreateDynamicMaterialInstance(Slot, Art->GetCharacterSurface(bBody ? BodySurface : LimbSurface)))
 		{
-			Material->SetVectorParameterValue(ColorParameter, bBody ? Look.BodyTint : Look.LimbTint);
+			Material->SetVectorParameterValue(ColorParameter, bBody ? BodyColor : LimbColor);
 			BodyMaterials.Add(Material);
 		}
 	}
 
 	bCaster = Look.bCaster;
-	BaseBodyTint = Look.BodyTint;
+	BaseBodyTint = BodyColor;
 	BuildGear(Look);
+	DressedArchetype = Archetype;
 	bDressed = true;
 	return true;
+}
+
+void UShadowGodsCharacterArtComponent::Undress()
+{
+	for (UProceduralMeshComponent* Piece : Gear)
+	{
+		if (Piece)
+		{
+			Piece->DestroyComponent();
+		}
+	}
+	Gear.Reset();
+	ShieldPiece = nullptr;
+	ShieldMaterials.Reset();
+	WeaponMaterials.Reset();
+	BodyMaterials.Reset();
+	DressedArchetype = NAME_None;
+	bDressed = false;
 }
 
 UProceduralMeshComponent* UShadowGodsCharacterArtComponent::AttachGear(FShadowGodsMeshBuilder& Builder, FName Bone, const FTransform& Offset, bool bTracksGlow)
@@ -407,6 +693,62 @@ void UShadowGodsCharacterArtComponent::BuildGear(const FLook& Look)
 	const FHand Right = MakeHand(true);
 	const FHand Left = MakeHand(false);
 
+	// A sabre in the grip frame (+Z along the blade, flats facing X): the edge on -Y, a gentle
+	// backward sweep toward the tip, a shell guard and a knuckle bow over the fist.
+	auto AddCutlass = [&](FShadowGodsMeshBuilder& B)
+	{
+		const FTransform Plane(FMatrix(FVector(0.f, 1.f, 0.f), FVector(0.f, 0.f, 1.f), FVector(1.f, 0.f, 0.f), FVector::ZeroVector));
+		B.SetTransform(Plane);
+		const int32 Segments = 6;
+		const float Base = 10.f;
+		const float Length = 70.f;
+		auto Spine = [&](float T) { return 10.f * T * T; };
+		auto Width = [&](float T) { return FMath::Lerp(4.4f, 5.2f, T); }; // cutlasses broaden toward the tip
+		for (int32 Segment = 0; Segment < Segments; ++Segment)
+		{
+			const float T0 = static_cast<float>(Segment) / Segments;
+			const float T1 = static_cast<float>(Segment + 1) / Segments;
+			const float Z0 = Base + Length * T0;
+			const float Z1 = Base + Length * T1;
+			if (Segment == Segments - 1)
+			{
+				// The clipped point: the edge sweeps up to meet the spine.
+				B.AddExtrudedPolygon(Weapon, { FVector2D(Spine(T0) - Width(T0), Z0), FVector2D(Spine(T0) + 1.2f, Z0), FVector2D(Spine(T1) + 1.f, Z1 + 3.f) }, 1.4f, 0.f);
+			}
+			else
+			{
+				B.AddExtrudedPolygon(Weapon, { FVector2D(Spine(T0) - Width(T0), Z0), FVector2D(Spine(T0) + 1.2f, Z0), FVector2D(Spine(T1) + 1.2f, Z1), FVector2D(Spine(T1) - Width(T1), Z1) }, 1.4f, 0.f);
+			}
+		}
+		B.ResetTransform();
+		const FName Brass(TEXT("Metal_DarkSteel:Gold"));
+		B.AddBlob(Brass, FVector(0.f, -1.5f, Base - 0.5f), FVector(4.f, 6.5f, 1.6f), 1, 0.f, 1.f);
+		B.AddTube(Brass, { FVector(0.f, -6.5f, Base - 0.5f), FVector(0.f, -9.f, 3.f), FVector(0.f, -8.5f, -5.f), FVector(0.f, -3.f, -10.5f) }, { 1.f, 0.9f, 0.9f, 1.f }, 6, true);
+		B.AddBeam(Brass, FVector(0.f, 0.f, Base - 0.5f), FVector(0.f, 5.f, Base + 1.5f), 1.4f);
+		B.AddBeam(Grip, FVector(0.f, 0.f, -9.5f), FVector(0.f, 0.f, Base - 1.5f), 3.2f);
+		B.AddBlob(Brass, FVector(0.f, 0.f, -11.f), FVector(2.2f, 2.2f, 2.f), 1, 0.f, 1.f);
+	};
+	// An alchemical flintlock in the grip frame: the grip along Z, the barrel along -Y (out past the
+	// knuckles), a glass aether cell glowing on top of the lock.
+	auto AddPistol = [&](FShadowGodsMeshBuilder& B)
+	{
+		const FName Brass(TEXT("Metal_DarkSteel:Gold"));
+		const FName Cell = Look.LensGlow.IsNone() ? FName(TEXT("Glow_Aether")) : Look.LensGlow;
+		B.AddBeam(TEXT("Wood_Planks:Dark"), FVector(0.f, 2.f, -8.f), FVector(0.f, 0.f, 7.f), 3.4f, 2.6f);
+		B.AddBlob(Brass, FVector(0.f, 2.6f, -9.f), FVector(2.f, 2.6f, 1.6f), 1, 0.f, 1.f);
+		B.AddBox(TEXT("Wood_Planks:Dark"), FVector(0.f, -3.f, 8.f), FVector(1.7f, 6.f, 2.f));
+		B.AddTube(TEXT("Metal_DarkSteel"), { FVector(0.f, 2.f, 10.5f), FVector(0.f, -25.f, 10.5f) }, { 1.5f, 1.3f }, 8, true);
+		for (const float Y : { -4.f, -14.f, -24.f })
+		{
+			B.AddTube(Brass, { FVector(0.f, Y + 0.6f, 10.5f), FVector(0.f, Y - 0.6f, 10.5f) }, { 1.9f, 1.9f }, 8, true);
+		}
+		B.AddBox(Brass, FVector(0.f, 3.5f, 11.5f), FVector(1.f, 2.5f, 1.8f));
+		B.AddBeam(TEXT("Metal_DarkSteel"), FVector(0.f, 5.5f, 11.f), FVector(0.f, 6.5f, 15.f), 0.9f);
+		B.AddBlob(Cell, FVector(0.f, -7.f, 13.3f), FVector(1.3f, 4.f, 1.4f), 1, 0.f, 1.f);
+		B.AddTube(Brass, { FVector(0.f, -2.5f, 12.3f), FVector(0.f, -2.5f, 14.4f), FVector(0.f, -11.5f, 14.4f), FVector(0.f, -11.5f, 12.3f) }, { 0.4f, 0.4f, 0.4f, 0.4f }, 4, false);
+		B.AddTube(TEXT("Metal_DarkSteel"), { FVector(0.f, -1.f, 7.f), FVector(0.f, -3.5f, 3.f), FVector(0.f, 0.f, 1.f) }, { 0.45f, 0.45f, 0.45f }, 4, true);
+	};
+
 	auto MainHand = [&](FShadowGodsMeshBuilder& B)
 	{
 		// Grip at the origin, the weapon along +Z.
@@ -464,6 +806,24 @@ void UShadowGodsCharacterArtComponent::BuildGear(const FLook& Look)
 			{
 				B.AddCone(TEXT("Bone_Aged"), FVector(0.f, Claw * 3.5f, 4.f), FVector(4.f, Claw * 5.f, 24.f), 1.6f, 5);
 			}
+			break;
+		case EMain::Cutlass:
+			AddCutlass(B);
+			break;
+		case EMain::Pistol:
+			AddPistol(B);
+			break;
+		case EMain::Flask:
+			// Held by the neck: a caged glass bulb of glowing aether below a brass collar.
+			B.AddCylinder(TEXT("Metal_DarkSteel:Gold"), FVector(0.f, 0.f, -4.f), 2.2f, 2.f, 9.f, 10, true, true);
+			B.AddBlob(Look.CasterGlow, FVector(0.f, 0.f, 13.f), FVector(6.5f, 6.5f, 7.5f), 2, 0.f, 1.f);
+			for (int32 Strap = 0; Strap < 4; ++Strap)
+			{
+				const float Angle = HALF_PI * Strap;
+				const FVector Out(FMath::Cos(Angle), FMath::Sin(Angle), 0.f);
+				B.AddTube(TEXT("Metal_DarkSteel:Gold"), { FVector(0.f, 0.f, 5.f) + Out * 2.5f, FVector(0.f, 0.f, 10.f) + Out * 7.f, FVector(0.f, 0.f, 17.f) + Out * 6.4f, FVector(0.f, 0.f, 21.2f) }, { 0.5f, 0.5f, 0.5f, 0.5f }, 4, true);
+			}
+			B.AddBlob(TEXT("Wood_Planks:Dark"), FVector(0.f, 0.f, -5.f), FVector(1.8f, 1.8f, 1.5f), 1, 0.f, 1.f);
 			break;
 		default:
 			break;
@@ -549,6 +909,11 @@ void UShadowGodsCharacterArtComponent::BuildGear(const FLook& Look)
 			}
 			Mount(Builder, TEXT("hand_l"), Left.Wrist + Left.Finger * 9.f, Left.Back, Left.Finger, true);
 			break;
+		case EOff::Pistol:
+			// The left hand's frame is mirrored: flip the forward axis so the barrel leaves past the knuckles.
+			AddPistol(Builder);
+			Mount(Builder, TEXT("hand_l"), Left.Grip, -Left.Back, Left.Knuckle, true);
+			break;
 		default:
 			break;
 		}
@@ -590,15 +955,67 @@ void UShadowGodsCharacterArtComponent::BuildGear(const FLook& Look)
 				Builder.AddTube(TEXT("Bone_Aged"), { FVector(2.f, Side * 7.f, 16.f), FVector(-6.f, Side * 18.f, 26.f), FVector(-18.f, Side * 22.f, 30.f), FVector(-26.f, Side * 16.f, 40.f) }, { 3.2f, 2.6f, 1.6f, 0.5f }, 7, true);
 			}
 			break;
-		default:
+		case EHead::Bandana:
+			// A cloth cap knotted at the back of the head, two tails hanging behind.
+			Builder.AddBlob(Look.HatCloth, FVector(-1.f, 0.f, 7.5f), FVector(11.8f, 11.3f, 10.5f), 2, 0.03f, 2.f, -0.15f);
+			Builder.AddBlob(Look.HatCloth, FVector(-11.5f, 0.f, 8.5f), FVector(3.f, 3.6f, 2.8f), 1, 0.05f, 2.f);
+			Builder.AddBeam(Look.HatCloth, FVector(-12.f, 1.5f, 7.f), FVector(-16.f, 4.5f, -6.f), 0.8f, 3.6f);
+			Builder.AddBeam(Look.HatCloth, FVector(-12.f, -1.5f, 7.f), FVector(-15.f, -3.5f, -9.f), 0.8f, 3.2f);
+			break;
+		case EHead::Tricorn:
+		{
+			// The brim turned up on three sides into a triangle, point at the front, trimmed.
+			const FVector Crown(-1.f, 0.f, 11.f);
+			Builder.AddBlob(Look.HatCloth, Crown + FVector(0.f, 0.f, 4.f), FVector(10.8f, 10.3f, 8.f), 2, 0.f, 1.f, -0.35f);
+			Builder.AddCylinder(Look.HatCloth, Crown, 23.f, 23.f, 1.2f, 3, true, true);
+			// The turned-up brim: walls flaring out and up, highest at the back corners.
+			Builder.AddCylinder(Look.HatCloth, Crown + FVector(0.f, 0.f, 1.f), 23.f, 29.f, 14.f, 3, false, false);
+			TArray<FVector> Trim;
+			TArray<float> Radii;
+			for (int32 Corner = 0; Corner <= 3; ++Corner)
+			{
+				const float Angle = 2.f * PI * Corner / 3;
+				Trim.Add(Crown + FVector(FMath::Cos(Angle) * 29.f, FMath::Sin(Angle) * 29.f, 15.f));
+				Radii.Add(0.9f);
+			}
+			Builder.AddTube(Look.HatTrim, Trim, Radii, 5, false);
+			Builder.AddBlob(Look.HatTrim, Crown + FVector(27.f, 0.f, 15.f), FVector(1.8f), 1, 0.f, 1.f);
 			break;
 		}
-		if (!Look.EyeGlow.IsNone())
+		case EHead::TopHat:
+			Builder.AddCylinder(Look.HatCloth, FVector(-1.f, 0.f, 13.f), 17.f, 17.f, 1.2f, 22, true, true);
+			Builder.AddCylinder(Look.HatCloth, FVector(-1.f, 0.f, 13.5f), 10.6f, 11.2f, 19.f, 18, false, true);
+			Builder.AddCylinder(Look.HatTrim, FVector(-1.f, 0.f, 14.f), 10.9f, 11.f, 3.f, 18, false, false);
+			break;
+		case EHead::Cap:
+			Builder.AddBlob(Look.HatCloth, FVector(-1.f, 0.f, 13.f), FVector(12.5f, 12.f, 6.5f), 2, 0.f, 1.f, -0.35f);
+			Builder.AddCylinder(Look.HatCloth, FVector(-1.f, 0.f, 8.5f), 11.2f, 11.4f, 4.f, 18, false, false);
+			Builder.AddBlob(TEXT("Leather_Worn:Dark"), FVector(9.5f, 0.f, 9.f), FVector(6.f, 9.f, 0.9f), 1, 0.f, 1.f);
+			Builder.AddBlob(Look.HatTrim, FVector(10.8f, 0.f, 11.5f), FVector(0.8f, 1.6f, 1.4f), 1, 0.f, 1.f);
+			break;
+		case EHead::Goggles:
 		{
+			// A leather aviator's cap, goggles pushed up onto the brow.
+			Builder.AddBlob(TEXT("Leather_Worn"), FVector(-1.5f, 0.f, 7.f), FVector(11.9f, 11.4f, 11.f), 2, 0.02f, 2.f, -0.1f);
+			TArray<FVector> Strap;
+			TArray<float> Radii;
+			for (int32 Step = 0; Step <= 20; ++Step)
+			{
+				const float Angle = 2.f * PI * Step / 20;
+				Strap.Add(FVector(-1.5f + FMath::Cos(Angle) * 12.1f, FMath::Sin(Angle) * 11.6f, 11.f - FMath::Cos(Angle) * 1.5f));
+				Radii.Add(0.9f);
+			}
+			Builder.AddTube(TEXT("Leather_Worn:Dark"), Strap, Radii, 4, false);
+			const FName Lens = Look.LensGlow.IsNone() ? FName(TEXT("Stone_Rock:Void")) : Look.LensGlow;
 			for (int32 Side = -1; Side <= 1; Side += 2)
 			{
-				Builder.AddBlob(Look.EyeGlow, FVector(10.5f, Side * 3.6f, 2.5f), FVector(1.3f), 1, 0.f, 1.f);
+				Builder.AddTube(TEXT("Metal_DarkSteel:Gold"), { FVector(9.f, Side * 4.3f, 12.f), FVector(13.f, Side * 4.5f, 13.f) }, { 3.f, 2.9f }, 10, true);
+				Builder.AddBlob(Lens, FVector(13.3f, Side * 4.5f, 13.1f), FVector(0.6f, 2.3f, 2.3f), 1, 0.f, 1.f);
 			}
+			break;
+		}
+		default:
+			break;
 		}
 		if (!Look.EyeGlow.IsNone())
 		{
@@ -619,6 +1036,24 @@ void UShadowGodsCharacterArtComponent::BuildGear(const FLook& Look)
 		Builder.AddBlob(Look.Chest, FVector(3.f, 0.f, 0.f), FVector(13.f, 19.f, 20.f), 2, 0.02f, 2.f);
 		Builder.AddBlob(Look.Chest, FVector(5.f, 0.f, -17.f), FVector(10.f, 16.f, 9.f), 1, 0.02f, 2.f);
 		Builder.AddCylinder(Look.Chest, FVector(-1.f, 0.f, 16.f), 13.f, 10.f, 7.f, 14, false, true);
+		Mount(Builder, TEXT("spine_04"), Chest, Forward, Up, false);
+	}
+	if (Look.bChain)
+	{
+		// A gold chain of office hanging across the chest to a medallion with an aether stone.
+		FShadowGodsMeshBuilder Builder(4);
+		TArray<FVector> Links;
+		TArray<float> Radii;
+		for (int32 Step = 0; Step <= 12; ++Step)
+		{
+			const float T = static_cast<float>(Step) / 12;
+			const float Across = FMath::Lerp(-1.f, 1.f, T);
+			Links.Add(FVector(FMath::Lerp(-3.f, 15.5f, 1.f - FMath::Abs(Across)), Across * 15.f, 16.f - 21.f * (1.f - Across * Across)));
+			Radii.Add(1.1f);
+		}
+		Builder.AddTube(TEXT("Metal_DarkSteel:Gold"), Links, Radii, 6, true);
+		Builder.AddBlob(TEXT("Metal_DarkSteel:Gold"), FVector(16.5f, 0.f, -9.f), FVector(1.4f, 4.2f, 4.2f), 1, 0.f, 1.f);
+		Builder.AddBlob(TEXT("Glow_Aether"), FVector(17.6f, 0.f, -9.f), FVector(0.8f, 1.8f, 1.8f), 1, 0.f, 1.f);
 		Mount(Builder, TEXT("spine_04"), Chest, Forward, Up, false);
 	}
 	if (!Look.Pauldron.IsNone())
@@ -919,6 +1354,16 @@ void UShadowGodsCharacterArtComponent::TickComponent(float DeltaTime, ELevelTick
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
+	if (bDressed)
+	{
+		// A promotion (Sailor -> Captain) changes the class, and with it the whole outfit.
+		const AShadowGodsCharacterBase* Dressed = Character.Get();
+		const FName Wanted = Dressed ? Dressed->GetArtArchetype() : NAME_None;
+		if (!Wanted.IsNone() && Wanted != DressedArchetype && !Dressed->IsDead())
+		{
+			Undress();
+		}
+	}
 	if (!bDressed)
 	{
 		DressAttemptTime += DeltaTime;

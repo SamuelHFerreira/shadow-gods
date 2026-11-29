@@ -73,6 +73,20 @@ captain still stands watch over them, armour stamped with Antiga Alexandria's si
 King Eric's own banner. Finding him is the player's first hard evidence that the king's war, and
 whatever it cost him, was fought and buried here (`continents/continent-01-valcrest.md`).
 
+## Galeport's foes
+
+The Greyspire's enemies (`AShadowGodsEnemy_Galeport`). They differ only in data: stats,
+moveset and look.
+
+| EnemyID | Name | Archetype | Where |
+|---|---|---|---|
+| `Enemy_SkyPirate` | Black Gannet boarder | Cutlass, middling everything | East, West and South piers; the Guild's escaped prisoners |
+| `Enemy_PirateGunner` | Black Gannet gunner | Keeps its distance, shoots after a visible aim, shoves when crowded | East and West piers |
+| `Enemy_Smuggler` | Warehouse smuggler | Quick, fragile knife | The west warehouses; the shipyard's prisoners |
+| `Enemy_AetherWraith` | Aether wraith | A spoiled batch of lift-gas risen: an aether lance at range, a chilling touch close in | The Aether Works' vat yard |
+| `Enemy_Duelist` | Iron Mags | The Gilded Gull's champion: ripostes and lunges; waits in the tavern yard (short aggro range) | Tavern yard |
+| `Enemy_PirateLord` | Captain Sorrel Vex | Boss: sweeping cutlass, cutlass cuts and a blunderbuss | South Pier, by her flagship |
+
 ## Future bestiary directions (not committed this phase)
 
 The reference art under `.sources/images/` (particularly `Inimigos/`, `Undead/`,

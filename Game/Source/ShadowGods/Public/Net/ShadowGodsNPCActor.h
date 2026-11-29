@@ -17,7 +17,11 @@ enum class EShadowGodsNpcRole : uint8
 	/** Talks and opens its UShadowGodsVendorComponent's shop. */
 	Vendor,
 	/** A checkpoint: resting refills health and potions and sets the respawn point. */
-	Shrine
+	Shrine,
+	/** A ferry master: talking takes the player by airship to FerryDestinationID (Millhaven <-> Galeport). */
+	Ferry,
+	/** An object to use rather than a person (a valve, a lens): no figure; the level art shows it. */
+	Fixture
 };
 
 /**
@@ -76,6 +80,22 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|NPC")
 	FLinearColor BodyColor = FLinearColor(0.8f, 0.7f, 0.3f);
+
+	/** The figure's look (UShadowGodsCharacterArtComponent archetype, e.g. Npc_Mayor); None = by role. */
+	UPROPERTY(EditAnywhere, Replicated, BlueprintReadOnly, Category = "ShadowGods|NPC")
+	FName ArtLook;
+
+	/** Ferry masters: the point of interest the ferry carries the player to. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|NPC")
+	FName FerryDestinationID;
+
+	/** Ferry masters: shown when the ferry sets off, e.g. "The ferry climbs to Galeport". */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|NPC")
+	FString FerryVoyageLine;
+
+	/** Ferry: the way the passenger faces on arrival (world yaw). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|NPC")
+	float FerryArrivalYaw = 0.f;
 
 	UShadowGodsVendorComponent* GetVendor() const { return Vendor; }
 

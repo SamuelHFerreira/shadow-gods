@@ -75,6 +75,19 @@ UGE_ClassStart_Warrior::UGE_ClassStart_Warrior() { SetBaseStats(160.f, 110.f, 60
 UGE_ClassStart_Cleric::UGE_ClassStart_Cleric() { SetBaseStats(135.f, 100.f, 55.f, 40.f, 3.f, 2.f); }
 UGE_ClassStart_Sorcerer::UGE_ClassStart_Sorcerer() { SetBaseStats(100.f, 90.f, 35.f, 80.f, 3.f, 1.f); }
 UGE_ClassStart_Rogue::UGE_ClassStart_Rogue() { SetBaseStats(125.f, 125.f, 55.f, 0.f, 4.f, 3.f); }
+// Sailor: between the Rogue and the Warrior - a fresh Sailor has AP 8 / Def 4 with the cutlass,
+// pistol and jacket.
+UGE_ClassStart_Sailor::UGE_ClassStart_Sailor() { SetBaseStats(140.f, 120.f, 55.f, 0.f, 4.f, 2.f); }
+
+UGE_Promotion_Captain::UGE_Promotion_Captain()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetMaxHealthAttribute(), EGameplayModOp::Additive, 25.f);
+	AddModifier(UAttrs::GetMaxStaminaAttribute(), EGameplayModOp::Additive, 10.f);
+	AddModifier(UAttrs::GetMaxPoiseAttribute(), EGameplayModOp::Additive, 15.f);
+	AddModifier(UAttrs::GetAttackPowerAttribute(), EGameplayModOp::Additive, 2.f);
+	AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 1.f);
+}
 
 // Move-speed differences come from FST_RaceDefinition::BaseMoveSpeedMultiplier, not from here.
 UGE_RaceMod_Human::UGE_RaceMod_Human()
@@ -157,6 +170,28 @@ UGE_Talent_ShadowMantle::UGE_Talent_ShadowMantle()
 	AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 3.f);
 }
 
+UGE_Talent_SeaLegs::UGE_Talent_SeaLegs()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetMoveSpeedMultiplierAttribute(), EGameplayModOp::Additive, 0.08f);
+	AddModifier(UAttrs::GetMaxStaminaAttribute(), EGameplayModOp::Additive, 20.f);
+	AddModifier(UAttrs::GetMaxPoiseAttribute(), EGameplayModOp::Additive, 10.f);
+}
+
+UGE_Talent_CaptainsPresence::UGE_Talent_CaptainsPresence()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetMaxHealthAttribute(), EGameplayModOp::Additive, 20.f);
+	AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 2.f);
+}
+
+UGE_Talent_CommodoresFortune::UGE_Talent_CommodoresFortune()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetAttackPowerAttribute(), EGameplayModOp::Additive, 6.f);
+	AddModifier(UAttrs::GetMaxStaminaAttribute(), EGameplayModOp::Additive, 15.f);
+}
+
 // --- Equipment ---------------------------------------------------------------------------------
 
 UGE_Item_ShortSword::UGE_Item_ShortSword() { MakeInfinite(); AddModifier(UAttrs::GetAttackPowerAttribute(), EGameplayModOp::Additive, 2.f); }
@@ -185,6 +220,27 @@ UGE_Item_SpellbookTome::UGE_Item_SpellbookTome() { MakeInfinite(); AddModifier(U
 UGE_Item_ClothArmor::UGE_Item_ClothArmor() { MakeInfinite(); AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 1.f); }
 UGE_Item_LeatherArmor::UGE_Item_LeatherArmor() { MakeInfinite(); AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 2.f); }
 UGE_Item_ChainmailArmor::UGE_Item_ChainmailArmor() { MakeInfinite(); AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 3.f); }
+
+UGE_Item_Cutlass::UGE_Item_Cutlass() { MakeInfinite(); AddModifier(UAttrs::GetAttackPowerAttribute(), EGameplayModOp::Additive, 3.f); }
+UGE_Item_FlintlockPistol::UGE_Item_FlintlockPistol()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetAttackPowerAttribute(), EGameplayModOp::Additive, 1.f);
+	AddModifier(UAttrs::GetMaxStaminaAttribute(), EGameplayModOp::Additive, 5.f);
+}
+UGE_Item_SailorsJacket::UGE_Item_SailorsJacket() { MakeInfinite(); AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 2.f); }
+UGE_Item_CaptainsGreatcoat::UGE_Item_CaptainsGreatcoat()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 4.f);
+	AddModifier(UAttrs::GetMaxHealthAttribute(), EGameplayModOp::Additive, 10.f);
+}
+UGE_Item_AetherCharm::UGE_Item_AetherCharm()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetMaxStaminaAttribute(), EGameplayModOp::Additive, 15.f);
+	AddModifier(UAttrs::GetMaxPoiseAttribute(), EGameplayModOp::Additive, 5.f);
+}
 
 UGE_Rogue_Poison::UGE_Rogue_Poison()
 {

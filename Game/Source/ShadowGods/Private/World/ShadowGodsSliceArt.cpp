@@ -41,6 +41,7 @@ int32 FShadowGodsSliceArt::Build()
 	BuildTown();
 	BuildCastle();
 	BuildOutskirts();
+	BuildGaleport();
 	BuildSunkenField();
 	BuildThornhollow();
 	BuildDuskwatch();

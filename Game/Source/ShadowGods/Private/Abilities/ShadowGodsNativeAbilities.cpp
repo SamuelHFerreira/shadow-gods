@@ -133,6 +133,72 @@ UGA_Rog_ShadowStep::UGA_Rog_ShadowStep()
 	CooldownSeconds = 4.f;
 }
 
+// --- Sailor / Captain ------------------------------------------------------------------------
+// A duellist between the Rogue and the Warrior: a fast cutlass for the opening, the pistol to
+// punish at range, the hook to close in, the flask for crowds; a Captain adds the broadside.
+
+UGA_Sai_CutlassSlash::UGA_Sai_CutlassSlash()
+{
+	InputID = EShadowGodsAbilityInputID::LightAttack;
+	DamageBase = 14.f;
+	PoiseDamageBase = 14.f;
+	WindupSeconds = 0.22f;
+	RecoverySeconds = 0.28f;
+	StaminaCost = 11.f;
+}
+
+UGA_Sai_PistolShot::UGA_Sai_PistolShot()
+{
+	InputID = EShadowGodsAbilityInputID::Ability1;
+	DamageBase = 22.f;
+	PoiseDamageBase = 18.f;
+	CastSeconds = 0.3f;
+	RecoverySeconds = 0.35f;
+	CooldownSeconds = 2.5f;
+	StaminaCost = 12.f;
+	Range = 1800.f;
+	bReaimOnRelease = true;
+}
+
+UGA_Sai_BoardingHook::UGA_Sai_BoardingHook()
+{
+	InputID = EShadowGodsAbilityInputID::Ability2;
+	DamageBase = 12.f;
+	PoiseDamageBase = 38.f;
+	WindupSeconds = 0.3f;
+	RecoverySeconds = 0.45f;
+	LungeDistance = 550.f;
+	AutoTargetDistance = 850.f;
+	StaminaCost = 18.f;
+	CooldownSeconds = 6.f;
+}
+
+UGA_Sai_PowderFlask::UGA_Sai_PowderFlask()
+{
+	InputID = EShadowGodsAbilityInputID::Ability3;
+	DamageBase = 26.f;
+	PoiseDamageBase = 32.f;
+	Range = 900.f;
+	BlastRadius = 300.f;
+	StaminaCost = 20.f;
+	CooldownSeconds = 10.f;
+}
+
+UGA_Cap_Broadside::UGA_Cap_Broadside()
+{
+	InputID = EShadowGodsAbilityInputID::Ability4;
+	DamageBase = 30.f;
+	PoiseDamageBase = 45.f;
+	Range = 330.f;
+	Radius = 260.f;
+	MaxTargets = 5;
+	WindupSeconds = 0.45f;
+	RecoverySeconds = 0.6f;
+	AutoTargetDistance = 700.f;
+	StaminaCost = 25.f;
+	CooldownSeconds = 12.f;
+}
+
 // --- Enemies ---------------------------------------------------------------------------------
 // Enemy strikes lock their direction at wind-up start (bTrackTargetDuringWindup = false), so a
 // player who reads the telegraph can dodge through or step out of the swing.
@@ -242,6 +308,137 @@ UGA_Enemy_WardenThrust::UGA_Enemy_WardenThrust()
 	bTrackTargetDuringWindup = false;
 	AIMinRange = 150.f;
 	AIMaxRange = 380.f;
+}
+
+// Galeport's foes (GDD/continents/continent-01-valcrest.md, "Galeport").
+
+UGA_Enemy_PirateCutlass::UGA_Enemy_PirateCutlass()
+{
+	DamageBase = 14.f;
+	PoiseDamageBase = 20.f;
+	WindupSeconds = 0.6f;
+	RecoverySeconds = 0.8f;
+	StaminaCost = 0.f;
+	AutoTargetDistance = 600.f;
+	bTrackTargetDuringWindup = false;
+	AIMinRange = 0.f;
+	AIMaxRange = 190.f;
+}
+
+UGA_Enemy_PirateFlintlock::UGA_Enemy_PirateFlintlock()
+{
+	DamageBase = 15.f;
+	PoiseDamageBase = 14.f;
+	CastSeconds = 1.f;
+	RecoverySeconds = 1.f;
+	CooldownSeconds = 1.5f;
+	StaminaCost = 0.f;
+	Range = 1800.f;
+	bReaimOnRelease = false;
+	AIMinRange = 250.f;
+	AIMaxRange = 1500.f;
+}
+
+UGA_Enemy_SmugglerStab::UGA_Enemy_SmugglerStab()
+{
+	DamageBase = 10.f;
+	PoiseDamageBase = 12.f;
+	WindupSeconds = 0.45f;
+	RecoverySeconds = 0.6f;
+	StaminaCost = 0.f;
+	AutoTargetDistance = 600.f;
+	bTrackTargetDuringWindup = false;
+	AIMinRange = 0.f;
+	AIMaxRange = 170.f;
+	AIWeight = 2.f;
+}
+
+UGA_Enemy_AetherLance::UGA_Enemy_AetherLance()
+{
+	DamageBase = 14.f;
+	PoiseDamageBase = 12.f;
+	CastSeconds = 1.1f;
+	RecoverySeconds = 0.9f;
+	CooldownSeconds = 1.2f;
+	StaminaCost = 0.f;
+	Range = 2000.f;
+	bReaimOnRelease = false;
+	AIMinRange = 250.f;
+	AIMaxRange = 1700.f;
+}
+
+UGA_Enemy_AetherTouch::UGA_Enemy_AetherTouch()
+{
+	DamageBase = 6.f;
+	PoiseDamageBase = 20.f;
+	WindupSeconds = 0.6f;
+	RecoverySeconds = 0.9f;
+	StaminaCost = 0.f;
+	bTrackTargetDuringWindup = false;
+	AIMinRange = 0.f;
+	AIMaxRange = 170.f;
+}
+
+UGA_Enemy_DuelistLunge::UGA_Enemy_DuelistLunge()
+{
+	DamageBase = 16.f;
+	PoiseDamageBase = 26.f;
+	Range = 110.f;
+	LungeDistance = 320.f;
+	WindupSeconds = 0.65f;
+	RecoverySeconds = 1.f;
+	CooldownSeconds = 5.f;
+	StaminaCost = 0.f;
+	AutoTargetDistance = 800.f;
+	bTrackTargetDuringWindup = false;
+	AIMinRange = 260.f;
+	AIMaxRange = 560.f;
+}
+
+UGA_Enemy_DuelistRiposte::UGA_Enemy_DuelistRiposte()
+{
+	DamageBase = 11.f;
+	PoiseDamageBase = 14.f;
+	WindupSeconds = 0.45f;
+	RecoverySeconds = 0.55f;
+	StaminaCost = 0.f;
+	AutoTargetDistance = 600.f;
+	bTrackTargetDuringWindup = false;
+	AIMinRange = 0.f;
+	AIMaxRange = 180.f;
+	AIWeight = 3.f;
+}
+
+UGA_Enemy_PirateLordSweep::UGA_Enemy_PirateLordSweep()
+{
+	DamageBase = 20.f;
+	PoiseDamageBase = 40.f;
+	Range = 150.f;
+	Radius = 170.f;
+	MaxTargets = 3;
+	WindupSeconds = 0.85f;
+	RecoverySeconds = 1.1f;
+	StaminaCost = 0.f;
+	AutoTargetDistance = 700.f;
+	bTrackTargetDuringWindup = false;
+	AIMinRange = 0.f;
+	AIMaxRange = 240.f;
+	AIWeight = 2.f;
+}
+
+UGA_Enemy_PirateLordBlunderbuss::UGA_Enemy_PirateLordBlunderbuss()
+{
+	DamageBase = 22.f;
+	PoiseDamageBase = 35.f;
+	CastSeconds = 1.3f;
+	RecoverySeconds = 1.2f;
+	CooldownSeconds = 6.f;
+	StaminaCost = 0.f;
+	Range = 1400.f;
+	BoltRadius = 60.f;
+	bReaimOnRelease = false;
+	AIMinRange = 350.f;
+	AIMaxRange = 1300.f;
 }
 
 // --- Shared ----------------------------------------------------------------------------------

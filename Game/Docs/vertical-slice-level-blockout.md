@@ -35,6 +35,8 @@ Each encounter keeps its own size; the land between them, the town and the wilde
 | `POI_Thornhollow` / `POI_ThornhollowClearing` | (0, 14000) / (0, 20700) | `Encounter_Thornhollow`; the east road runs through the wood to the clearing |
 | `POI_Duskwatch` / `POI_DuskwatchTop` | (16400, 0) / (18000, 0, 500) | `Encounter_Duskwatch` (side quest) |
 | `POI_AshgraveEntrance` / `POI_AshgraveHall` | (-16600, 0) / (-19000, 0) | `Encounter_AshgraveBarrow`; roofless, single doorways |
+| `POI_FerryVale` | by the mooring mast at (9300, -2900) | The ferry's Vale landing; `npc_ferry_vale` takes players up to Galeport |
+| `POI_Galeport*`, `POI_Overlook*` | Greyspire's summit, centre (17500, -16500), 95 m up | Galeport's places, people and encounters - see `galeport.md` |
 
 **The ground** is level wherever people walk - the town and its surroundings, the four roads and
 the encounter grounds - and rolls into hills of up to about 13 m between them, rising into the

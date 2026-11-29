@@ -185,6 +185,8 @@ private:
 	int32 NavPathsMissing = 0;
 	int32 ConsecutiveStuck = 0;
 	bool bUseRouteFallback = false;
+	/** Set while the travel goal lies across the ferry: this side's ferry master, to talk to on arrival. */
+	TWeakObjectPtr<const AActor> FerryMaster;
 	FVector DetourGoal = FVector::ZeroVector;
 	double DetourUntil = 0.0;
 
