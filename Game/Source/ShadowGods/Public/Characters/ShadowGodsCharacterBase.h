@@ -48,7 +48,7 @@ enum class EShadowGodsHitFeedback : uint8
 };
 
 DECLARE_MULTICAST_DELEGATE_TwoParams(FShadowGodsCharacterDiedSignature, AShadowGodsCharacterBase* /*Victim*/, AActor* /*Killer*/);
-DECLARE_MULTICAST_DELEGATE_ThreeParams(FShadowGodsHitFeedbackSignature, AShadowGodsCharacterBase* /*Victim*/, EShadowGodsHitFeedback /*Kind*/, FVector /*From*/);
+DECLARE_MULTICAST_DELEGATE_FourParams(FShadowGodsHitFeedbackSignature, AShadowGodsCharacterBase* /*Victim*/, EShadowGodsHitFeedback /*Kind*/, FVector /*From*/, AActor* /*Attacker, may be null*/);
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FShadowGodsCharacterDamagedSignature, AShadowGodsCharacterBase* /*Victim*/, AActor* /*Instigator*/, float /*Damage*/);
 
 /**
@@ -132,7 +132,7 @@ public:
 	 * Server-only: tells every client how a hit from From resolved (block, perfect block, guard
 	 * break, plain hit) so they can play the matching sound and spark. At most one report per frame.
 	 */
-	void ReportHitFeedback(EShadowGodsHitFeedback Kind, const AActor* From);
+	void ReportHitFeedback(EShadowGodsHitFeedback Kind, AActor* From);
 
 	/** Client-side (and listen server / standalone): fired for every ReportHitFeedback. */
 	FShadowGodsHitFeedbackSignature OnHitFeedback;
@@ -267,7 +267,7 @@ private:
 	uint64 LastHitFeedbackFrame = 0;
 
 	UFUNCTION(NetMulticast, Unreliable)
-	void MulticastHitFeedback(EShadowGodsHitFeedback Kind, FVector_NetQuantize From);
+	void MulticastHitFeedback(EShadowGodsHitFeedback Kind, FVector_NetQuantize From, AActor* Attacker);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UShadowGodsCharacterArtComponent> ArtComponent;

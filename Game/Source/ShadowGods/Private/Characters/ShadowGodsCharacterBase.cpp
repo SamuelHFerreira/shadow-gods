@@ -294,7 +294,7 @@ bool AShadowGodsCharacterBase::IsInPerfectBlockWindow() const
 	return World && World->GetTimeSeconds() <= PerfectBlockUntil;
 }
 
-void AShadowGodsCharacterBase::ReportHitFeedback(EShadowGodsHitFeedback Kind, const AActor* From)
+void AShadowGodsCharacterBase::ReportHitFeedback(EShadowGodsHitFeedback Kind, AActor* From)
 {
 	if (!HasAuthority() || LastHitFeedbackFrame == GFrameCounter)
 	{
@@ -306,14 +306,14 @@ void AShadowGodsCharacterBase::ReportHitFeedback(EShadowGodsHitFeedback Kind, co
 	{
 		From = InstigatorController->GetPawn();
 	}
-	MulticastHitFeedback(Kind, From ? From->GetActorLocation() : GetActorLocation() + GetActorForwardVector() * 100.f);
+	MulticastHitFeedback(Kind, From ? From->GetActorLocation() : GetActorLocation() + GetActorForwardVector() * 100.f, From);
 }
 
-void AShadowGodsCharacterBase::MulticastHitFeedback_Implementation(EShadowGodsHitFeedback Kind, FVector_NetQuantize From)
+void AShadowGodsCharacterBase::MulticastHitFeedback_Implementation(EShadowGodsHitFeedback Kind, FVector_NetQuantize From, AActor* Attacker)
 {
 	if (GetNetMode() != NM_DedicatedServer)
 	{
-		OnHitFeedback.Broadcast(this, Kind, From);
+		OnHitFeedback.Broadcast(this, Kind, From, Attacker);
 	}
 }
 

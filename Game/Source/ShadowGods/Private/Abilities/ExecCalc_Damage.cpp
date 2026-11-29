@@ -79,7 +79,7 @@ void UExecCalc_Damage::Execute_Implementation(const FGameplayEffectCustomExecuti
 	{
 		AShadowGodsCharacterBase* TargetCharacter = Cast<AShadowGodsCharacterBase>(TargetASC->GetAvatarActor());
 		const UAbilitySystemComponent* SourceASC = ExecutionParams.GetSourceAbilitySystemComponent();
-		const AActor* SourceActor = SourceASC ? SourceASC->GetAvatarActor() : nullptr;
+		AActor* SourceActor = SourceASC ? SourceASC->GetAvatarActor() : nullptr;
 
 		bool bFromFront = true;
 		if (TargetCharacter && SourceActor)

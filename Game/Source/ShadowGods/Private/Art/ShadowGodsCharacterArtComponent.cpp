@@ -1,5 +1,7 @@
 #include "Art/ShadowGodsCharacterArtComponent.h"
 #include "Art/ShadowGodsArtSubsystem.h"
+#include "Art/ShadowGodsImpactFlash.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Art/ShadowGodsMeshBuilder.h"
 #include "Characters/ShadowGodsCharacterBase.h"
 #include "Animation/AnimInstance.h"
@@ -230,6 +232,7 @@ UShadowGodsCharacterArtComponent* UShadowGodsCharacterArtComponent::AddTo(AShado
 	Component->TargetMesh = InCharacter->GetMesh();
 	Component->FigureHalfHeight = InCharacter->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 	Component->RegisterComponent();
+	InCharacter->OnHitFeedback.AddUObject(Component, &UShadowGodsCharacterArtComponent::HandleHitFeedback);
 	return Component;
 }
 
@@ -507,6 +510,8 @@ void UShadowGodsCharacterArtComponent::BuildGear(const FLook& Look)
 			Builder.AddBlob(TEXT("Metal_DarkSteel:Gold"), FVector(3.f, 0.f, 14.f), FVector(3.f, 7.f, 7.f), 1, 0.f, 1.f);
 			if (UProceduralMeshComponent* Shield = Mount(Builder, TEXT("hand_l"), Left.Wrist - Left.Finger * 12.f + Left.Back * 7.f, Left.Back, -Left.Finger, false))
 			{
+				ShieldPiece = Shield;
+				ShieldRest = Shield->GetRelativeTransform();
 				for (int32 Section = 0; Section < Shield->GetNumSections(); ++Section)
 				{
 					ShieldMaterials.Add(Shield->CreateDynamicMaterialInstance(Section));
@@ -522,6 +527,8 @@ void UShadowGodsCharacterArtComponent::BuildGear(const FLook& Look)
 			Builder.ResetTransform();
 			if (UProceduralMeshComponent* Shield = Mount(Builder, TEXT("hand_l"), Left.Wrist - Left.Finger * 8.f + Left.Back * 6.f, Left.Back, -Left.Finger, false))
 			{
+				ShieldPiece = Shield;
+				ShieldRest = Shield->GetRelativeTransform();
 				for (int32 Section = 0; Section < Shield->GetNumSections(); ++Section)
 				{
 					ShieldMaterials.Add(Shield->CreateDynamicMaterialInstance(Section));
@@ -687,14 +694,77 @@ void UShadowGodsCharacterArtComponent::BuildGear(const FLook& Look)
 	}
 }
 
-UAnimMontage* UShadowGodsCharacterArtComponent::PlayAnimation(UAnimSequenceBase* Animation, float PlayRate, float StartAt, float BlendIn)
+UAnimMontage* UShadowGodsCharacterArtComponent::PlayAnimation(UAnimSequenceBase* Animation, float PlayRate, float StartAt, float BlendIn, int32 LoopCount)
 {
 	UAnimInstance* Instance = TargetMesh ? TargetMesh->GetAnimInstance() : nullptr;
 	if (!Instance || !Animation)
 	{
 		return nullptr;
 	}
-	return Instance->PlaySlotAnimationAsDynamicMontage(Animation, SlotName, BlendIn, 0.2f, PlayRate, 1, -1.f, StartAt);
+	return Instance->PlaySlotAnimationAsDynamicMontage(Animation, SlotName, BlendIn, 0.2f, PlayRate, LoopCount, -1.f, StartAt);
+}
+
+void UShadowGodsCharacterArtComponent::UpdateGuard(float DeltaTime, bool bBlocking)
+{
+	AShadowGodsCharacterBase* Owner = Character.Get();
+	UShadowGodsArtSubsystem* Art = UShadowGodsArtSubsystem::Get(GetOwner());
+	UAnimInstance* Instance = TargetMesh ? TargetMesh->GetAnimInstance() : nullptr;
+	if (!Owner || !Art || !Instance)
+	{
+		return;
+	}
+
+	// The arms come up as an additive layer, so the legs keep walking under the guard.
+	if (bBlocking && !bWasBlocking)
+	{
+		GuardMontage = PlayAnimation(Art->GetAnimation(TEXT("Guard/MM_Guard_Additive")), 1.f, 0.f, 0.1f, 1000);
+	}
+	else if (!bBlocking && bWasBlocking && GuardMontage)
+	{
+		Instance->Montage_Stop(0.18f, GuardMontage);
+		GuardMontage = nullptr;
+	}
+	bWasBlocking = bBlocking;
+
+	// The shield swings upright and square to the front, just ahead of the raised fist - whatever
+	// angle the borrowed arm pose leaves the hand at.
+	GuardBlend = FMath::FInterpConstantTo(GuardBlend, bBlocking ? 1.f : 0.f, DeltaTime, 7.f);
+	if (!ShieldPiece || !TargetMesh)
+	{
+		return;
+	}
+	if (GuardBlend <= 0.f)
+	{
+		if (!ShieldPiece->GetRelativeTransform().Equals(ShieldRest))
+		{
+			ShieldPiece->SetRelativeTransform(ShieldRest);
+		}
+		return;
+	}
+	const FTransform RestWorld = ShieldRest * TargetMesh->GetSocketTransform(ShieldPiece->GetAttachSocketName());
+	const FVector Forward = Owner->GetActorForwardVector();
+	const FVector Left = -Owner->GetActorRightVector();
+	// Builder frame: +X is the shield's face, +Z its top. Turned a little outward, like a real guard.
+	const FVector Face = (Forward + Left * 0.18f).GetSafeNormal();
+	const FQuat GuardRotation = FRotationMatrix::MakeFromXZ(Face, FVector::UpVector).ToQuat();
+	const FVector GuardLocation = TargetMesh->GetSocketLocation(TEXT("hand_l")) + Forward * 14.f + FVector(0.f, 0.f, -12.f);
+	const float Alpha = FMath::SmoothStep(0.f, 1.f, GuardBlend);
+	ShieldPiece->SetWorldLocationAndRotation(FMath::Lerp(RestWorld.GetLocation(), GuardLocation, Alpha), FQuat::Slerp(RestWorld.GetRotation(), GuardRotation, Alpha));
+}
+
+void UShadowGodsCharacterArtComponent::HandleHitFeedback(AShadowGodsCharacterBase* Victim, EShadowGodsHitFeedback Kind, FVector From, AActor* Attacker)
+{
+	if (Kind == EShadowGodsHitFeedback::Hit || !TargetMesh || !GetWorld())
+	{
+		return;
+	}
+	const FVector Forward = Victim ? Victim->GetActorForwardVector() : FVector::ForwardVector;
+	const FVector Impact = ShieldPiece ? ShieldPiece->Bounds.Origin + Forward * 6.f : TargetMesh->GetSocketLocation(TEXT("hand_r")) + Forward * 25.f;
+	AShadowGodsImpactFlash::SpawnAt(GetWorld(), Impact, From - Impact, Kind);
+	if (Kind == EShadowGodsHitFeedback::PerfectBlock)
+	{
+		ShieldFlashUntil = GetWorld()->GetTimeSeconds() + 0.15;
+	}
 }
 
 void UShadowGodsCharacterArtComponent::SetBodyTint(const FLinearColor& Tint)
@@ -777,7 +847,8 @@ void UShadowGodsCharacterArtComponent::UpdateGlow(double Now)
 	{
 		Material->SetVectorParameterValue(EmissiveParameter, WeaponGlow);
 	}
-	const FLinearColor ShieldGlow = bBlocking ? FLinearColor(0.4f, 0.9f, 3.5f) : FLinearColor::Black;
+	// The raised pose shows the guard; the shield only flares on a perfect block.
+	const FLinearColor ShieldGlow = Now < ShieldFlashUntil ? FLinearColor(0.9f, 0.7f, 0.35f) : FLinearColor::Black;
 	for (UMaterialInstanceDynamic* Material : ShieldMaterials)
 	{
 		Material->SetVectorParameterValue(EmissiveParameter, ShieldGlow);
@@ -828,6 +899,18 @@ void UShadowGodsCharacterArtComponent::TickComponent(float DeltaTime, ELevelTick
 	{
 		if (bDead)
 		{
+			// Drop the guard and the sprint cadence before falling.
+			GuardMontage = nullptr;
+			bWasBlocking = false;
+			GuardBlend = 0.f;
+			if (ShieldPiece)
+			{
+				ShieldPiece->SetRelativeTransform(ShieldRest);
+			}
+			if (TargetMesh)
+			{
+				TargetMesh->GlobalAnimRateScale = 1.f;
+			}
 			static const TCHAR* const Deaths[] = { TEXT("Death/MM_Death_Front_01"), TEXT("Death/MM_Death_Front_02"), TEXT("Death/MM_Death_Back_01"), TEXT("Death/MM_Death_Left_01"), TEXT("Death/MM_Death_Right_01") };
 			if (UAnimMontage* Montage = PlayAnimation(Art->GetAnimation(Deaths[GetTypeHash(Owner->GetName()) % UE_ARRAY_COUNT(Deaths)]), 1.f, 0.f, 0.08f))
 			{
@@ -850,6 +933,16 @@ void UShadowGodsCharacterArtComponent::TickComponent(float DeltaTime, ELevelTick
 	{
 		bWasEnraged = Owner->IsEnraged();
 		SetBodyTint(bWasEnraged ? BaseBodyTint * FLinearColor(1.25f, 0.5f, 0.42f) : BaseBodyTint);
+	}
+
+	UpdateGuard(DeltaTime, Owner->HasGameplayTag(ShadowGodsGameplayTags::State_Blocking));
+
+	// Sprinting: play the run cycle faster so the feet keep up with the ground.
+	if (TargetMesh)
+	{
+		const UCharacterMovementComponent* Movement = Owner->GetCharacterMovement();
+		const bool bSprintRun = Owner->IsSprinting() && Movement && Movement->IsMovingOnGround();
+		TargetMesh->GlobalAnimRateScale = bSprintRun ? FMath::Clamp(Owner->GetVelocity().Size2D() / 520.f, 1.f, 1.6f) : 1.f;
 	}
 
 	const bool bDodging = Owner->HasGameplayTag(ShadowGodsGameplayTags::State_Dodging);

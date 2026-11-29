@@ -11,7 +11,8 @@ class ACameraActor;
  * road south of Millhaven, then flies a camera through the slice's locations, saving a screenshot
  * at each (Saved/Screenshots/<platform>/artreview_*.png) and quitting. Run it in a rendered session,
  * e.g. UnrealEditor.exe <project> -game -windowed -ResX=1280 -ResY=720 -skipmenu -SGArtReview.
- * -SGArtReview=<name> restricts the tour to shots whose name contains <name>.
+ * -SGArtReview=<name> restricts the tour to shots whose name contains <name>. The guard_* shots
+ * show the heroes with their guard raised; guard_sparks also fires each block outcome's sparks.
  */
 UCLASS()
 class SHADOWGODS_API AShadowGodsArtReviewDirector : public AActor
@@ -40,9 +41,13 @@ private:
 	int32 ShotIndex = -1;
 	double NextActionTime = 0.0;
 	bool bWaitingForCapture = false;
+	bool bSparksFired = false;
 	double FrameSeconds = 0.0;
 	int32 Frames = 0;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> Camera;
+
+	/** The four heroes of the lineup (guard shots raise their guard). */
+	TArray<TWeakObjectPtr<class AShadowGodsCharacterBase>> LineupHeroes;
 };

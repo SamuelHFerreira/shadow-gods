@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Characters/ShadowGodsCharacterBase.h"
 #include "ShadowGodsCharacterArtComponent.generated.h"
 
 class AShadowGodsCharacterBase;
@@ -17,7 +18,10 @@ class USkeletalMeshComponent;
  * entirely by replicated gameplay state, so it runs on every client:
  *  - an attack wind-up plays a swing time-stretched so its impact lands when the hit does
  *    (AShadowGodsCharacterBase::TelegraphDuration), and the weapon glows ember-red meanwhile;
- *  - blocking lights the shield blue, hits flash, staggers glow yellow;
+ *  - blocking raises the guard (MM_Guard_Additive over the walk, the shield brought upright in
+ *    front of the fist) and lights the shield blue; blocked hits throw sparks
+ *    (AShadowGodsImpactFlash); hits flash, staggers glow yellow;
+ *  - sprinting speeds up the run cycle to match the ground speed;
  *  - dodges play the mannequin's dash; death plays and holds a death animation.
  * Purely cosmetic: never created on dedicated servers, and the placeholder shapes return when the
  * art plugin is missing.
@@ -53,9 +57,11 @@ private:
 	bool TryDress();
 	void BuildGear(const FLook& Look);
 	UProceduralMeshComponent* AttachGear(class FShadowGodsMeshBuilder& Builder, FName Bone, const FTransform& Offset, bool bTracksGlow);
-	UAnimMontage* PlayAnimation(UAnimSequenceBase* Animation, float PlayRate, float StartAt = 0.f, float BlendIn = 0.12f);
+	UAnimMontage* PlayAnimation(UAnimSequenceBase* Animation, float PlayRate, float StartAt = 0.f, float BlendIn = 0.12f, int32 LoopCount = 1);
 	void UpdateAttack(bool bWindingUp);
+	void UpdateGuard(float DeltaTime, bool bBlocking);
 	void UpdateGlow(double Now);
+	void HandleHitFeedback(AShadowGodsCharacterBase* Victim, EShadowGodsHitFeedback Kind, FVector From, AActor* Attacker);
 
 	TWeakObjectPtr<AShadowGodsCharacterBase> Character;
 
@@ -79,6 +85,17 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> AttackMontage;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> GuardMontage;
+
+	/** The shield (kite or buckler), swung upright in front of the fist while guarding. */
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> ShieldPiece;
+	FTransform ShieldRest;
+	float GuardBlend = 0.f;
+	bool bWasBlocking = false;
+	double ShieldFlashUntil = 0.0;
 
 	bool bDressed = false;
 	bool bWasEnraged = false;

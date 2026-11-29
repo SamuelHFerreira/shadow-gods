@@ -21,7 +21,7 @@ stays as it is, so the playtest results in `playtest-report.md` still hold.
   Plugins\ShadowGodsArt\        the content plugin the game mounts
     Content\Textures\           imported textures (BC7 colour, BC5 normals, linear masks)
     Content\Materials\          M_SG_Surface, M_SG_Terrain and their instances
-    Content\Characters\Mannequins\  the UE5 mannequin, its anim blueprint and animations
+    Content\Characters\Mannequins\  the UE5 mannequin, its anim blueprint and animations, plus Anims\Guard\MM_Guard_Additive
   Builder\                      throwaway project the import runs in (safe to delete)
 ```
 
@@ -112,9 +112,14 @@ Art is skipped on dedicated servers and in `-nullrhi` runs.
   Animation follows replicated gameplay state:
   - attack swings are time-stretched so the impact lands when the hit does, while the weapon
     glows;
+  - a raised guard plays `MM_Guard_Additive` over the walk (arms only, so the legs keep moving)
+    and swings the shield upright in front of the fist; blocked hits throw sparks
+    (`AShadowGodsImpactFlash`: orange on a block, white-gold on a perfect block, a red spray on a
+    guard break), and a perfect block makes the shield flare;
+  - sprinting plays the run cycle faster, so the feet keep up;
   - dodges dash;
   - death plays and holds;
-  - a block lights the shield, a hit flashes the body, and a stagger glows yellow.
+  - a hit flashes the body, and a stagger glows yellow.
 
 ## Reviewing it
 
@@ -125,5 +130,6 @@ the slice and saves screenshots (`Saved/Screenshots/<platform>/artreview_*.png`)
 UnrealEditor.exe <path>\ShadowGods.uproject -game -windowed -ResX=1280 -ResY=720 -skipmenu -SGArtReview
 ```
 
-`-SGArtReview=<text>` keeps only the shots whose name contains the text, for example `lineup` or
-`barrow`. Add `-ArtGizmos` to draw bone axes on the characters, for tuning where gear attaches.
+`-SGArtReview=<text>` keeps only the shots whose name contains the text, for example `lineup`,
+`guard` (the heroes with their guard up, and one of each block outcome's sparks) or `barrow`.
+Add `-ArtGizmos` to draw bone axes on the characters, for tuning where gear attaches.

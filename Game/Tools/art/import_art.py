@@ -7,6 +7,10 @@ Run by build_art.bat, which mounts the plugin and starts:
 Environment:
     SHADOWGODS_ART_ROOT   art root (default J:/ShadowGodsArt). Source textures are read from
                           <root>/Source/Textures (generate_textures.py output, with manifest.json).
+    SHADOWGODS_ART_STEPS  optional comma list of the steps to run (default: all):
+                          mannequin, guard, textures ("textures" also builds the materials).
+                          "guard" only adds the guard animation, so it is safe while an editor with
+                          the plugin mounted is open.
     The plugin must be mounted (UE_ADDITIONAL_PLUGIN_PATHS=<root>/Plugins) so /ShadowGodsArt/ exists.
 
 What it builds under /ShadowGodsArt/:
@@ -23,6 +27,12 @@ What it builds under /ShadowGodsArt/:
     Characters/Mannequins/...           the UE5 mannequin, meshes and animations, moved here from
                                         /Game/Characters/Mannequins (build_art.bat copies it there from
                                         the engine's template resources) with references fixed up.
+    Characters/Mannequins/Anims/Guard/MM_Guard_Additive
+                                        a raised-guard pose for the arms only (an additive layer over
+                                        MM_Idle), taken from a frame of MM_ChargedAttack: both fists up
+                                        in front of the chest, the back of the left hand - where the
+                                        shield is mounted - facing forward. Played over locomotion, so
+                                        the legs keep walking while the guard is up.
 The game loads all of this by path and falls back to its blockout look when the plugin is missing.
 """
 
@@ -65,6 +75,20 @@ GLOW_MATERIALS = [
     ("Corona", "Bone_Aged", (40.0, 30.0, 18.0)),
     ("Rune", "Stone_Masonry", (0.22, 0.07, 0.8)),
 ]
+
+ANIM_DIR = MANNEQUIN_DST + "/Anims"
+GUARD_SOURCE = ANIM_DIR + "/Unarmed/Attack/MM_ChargedAttack"
+GUARD_SOURCE_SECONDS = 1.55
+GUARD_BASE = ANIM_DIR + "/Unarmed/MM_Idle"
+GUARD_ASSET = ANIM_DIR + "/Guard/MM_Guard_Additive"
+GUARD_BONE_PREFIXES = ("clavicle_", "upperarm_", "lowerarm_", "hand_", "weapon_", "thumb_", "index_", "middle_", "ring_", "pinky_")
+
+STEPS = {step.strip() for step in os.environ.get("SHADOWGODS_ART_STEPS", "").split(",") if step.strip()}
+
+
+def wants(step):
+    return not STEPS or step in STEPS
+
 
 AT = unreal.AssetToolsHelpers.get_asset_tools()
 EAL = unreal.EditorAssetLibrary
@@ -347,6 +371,43 @@ def move_mannequin():
     log("moved the mannequin into " + MANNEQUIN_DST)
 
 
+# --- guard pose ------------------------------------------------------------------------------
+
+def build_guard_pose():
+    """MM_Guard_Additive: MM_Idle with the arm tracks replaced by the guard frame, made additive
+    against MM_Idle itself (frame by frame), so every bone but the arms adds nothing."""
+    version = f"{GUARD_SOURCE}@{GUARD_SOURCE_SECONDS}"
+    if not EAL.does_asset_exist(GUARD_SOURCE) or not EAL.does_asset_exist(GUARD_BASE):
+        unreal.log_warning("[ShadowGodsArt] mannequin animations missing; guard pose skipped")
+        return
+    if EAL.does_asset_exist(GUARD_ASSET):
+        if EAL.get_metadata_tag(unreal.load_asset(GUARD_ASSET), "SGGuardSource") == version:
+            log("guard pose up to date")
+            return
+        EAL.delete_asset(GUARD_ASSET)
+    if not EAL.duplicate_asset(GUARD_BASE, GUARD_ASSET):
+        fail("duplicating MM_Idle for the guard pose failed")
+
+    library = unreal.AnimationLibrary
+    source = unreal.load_asset(GUARD_SOURCE)
+    base = unreal.load_asset(GUARD_BASE)
+    guard = unreal.load_asset(GUARD_ASSET)
+    keys = library.get_num_keys(guard)
+    bones = [str(name) for name in library.get_animation_track_names(guard) if str(name).startswith(GUARD_BONE_PREFIXES)]
+    controller = guard.controller
+    controller.open_bracket("Guard pose", False)
+    for bone in bones:
+        pose = library.get_bone_pose_for_time(source, bone, GUARD_SOURCE_SECONDS, False)
+        controller.set_bone_track_keys(bone, [pose.translation] * keys, [pose.rotation] * keys, [pose.scale3d] * keys, False)
+    controller.close_bracket(False)
+    library.set_additive_animation_type(guard, unreal.AdditiveAnimationType.AAT_LOCAL_SPACE_BASE)
+    library.set_additive_base_pose_type(guard, unreal.AdditiveBasePoseType.ABPT_ANIM_SCALED)
+    guard.set_editor_property("ref_pose_seq", base)
+    EAL.set_metadata_tag(guard, "SGGuardSource", version)
+    EAL.save_loaded_asset(guard, False)
+    log(f"built the guard pose ({len(bones)} arm bones, {keys} keys)")
+
+
 # --- main ------------------------------------------------------------------------------------
 
 def main():
@@ -356,7 +417,13 @@ def main():
     if not os.path.isdir(PLUGIN_CONTENT):
         fail(f"plugin content folder missing: {PLUGIN_CONTENT} (is UE_ADDITIONAL_PLUGIN_PATHS set to <root>/Plugins?)")
 
-    move_mannequin()
+    if wants("mannequin"):
+        move_mannequin()
+    if wants("guard"):
+        build_guard_pose()
+    if not wants("textures"):
+        log("done")
+        return
 
     # Defaults the material parameters compile against.
     defaults_dir = os.path.join(ROOT, "Source", "Defaults")

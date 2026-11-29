@@ -231,7 +231,7 @@ void UShadowGodsAutoPlayComponent::TickComponent(float DeltaTime, ELevelTick Tic
 			DamageBySource.FindOrAdd(Key) += Damage;
 			++HitsBySource.FindOrAdd(Key);
 		});
-		Character->OnHitFeedback.AddWeakLambda(this, [this](AShadowGodsCharacterBase*, EShadowGodsHitFeedback Kind, FVector)
+		Character->OnHitFeedback.AddWeakLambda(this, [this](AShadowGodsCharacterBase*, EShadowGodsHitFeedback Kind, FVector, AActor*)
 		{
 			BlocksLanded += Kind == EShadowGodsHitFeedback::Blocked ? 1 : 0;
 			PerfectBlocks += Kind == EShadowGodsHitFeedback::PerfectBlock ? 1 : 0;

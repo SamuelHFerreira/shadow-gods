@@ -6,6 +6,8 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Characters/ShadowGodsPlayerCharacter.h"
+#include "AbilitySystemComponent.h"
+#include "ShadowGodsGameplayTags.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -43,6 +45,10 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 		{ TEXT("lineup_heroes"), L + FVector(-380.f, -380.f, 150.f), L + FVector(0.f, -380.f, 100.f), 62.f },
 		{ TEXT("lineup_enemies"), L + FVector(-430.f, 420.f, 170.f), L + FVector(0.f, 420.f, 115.f), 66.f },
 		{ TEXT("lineup_back"), L + FVector(420.f, 150.f, 200.f), L + FVector(0.f, 0.f, 100.f), 70.f },
+		{ TEXT("guard_front"), L + FVector(-380.f, -380.f, 150.f), L + FVector(0.f, -380.f, 110.f), 62.f },
+		{ TEXT("guard_side"), L + FVector(-120.f, -900.f, 150.f), L + FVector(0.f, -560.f, 115.f), 50.f },
+		{ TEXT("guard_back"), L + FVector(330.f, -470.f, 190.f), L + FVector(0.f, -420.f, 120.f), 62.f },
+		{ TEXT("guard_sparks"), L + FVector(-300.f, -380.f, 140.f), L + FVector(0.f, -380.f, 120.f), 62.f },
 		{ TEXT("gizmo_hand"), L + FVector(-75.f, -680.f, 120.f), L + FVector(0.f, -625.f, 95.f), 55.f },
 		{ TEXT("gizmo_side"), L + FVector(-20.f, -760.f, 120.f), L + FVector(0.f, -600.f, 110.f), 60.f },
 		{ TEXT("village"), FVector(-1700.f, -1900.f, 650.f), FVector(300.f, 300.f, 120.f), 70.f },
@@ -99,6 +105,7 @@ void AShadowGodsArtReviewDirector::SpawnLineup()
 			Character->ArtRaceOverride = Hero.Race;
 			Character->AutoPossessPlayer = EAutoReceiveInput::Disabled;
 			Character->FinishSpawning(Spawn);
+			LineupHeroes.Add(Character);
 		}
 		Y += 150.f;
 	}
@@ -132,6 +139,15 @@ void AShadowGodsArtReviewDirector::FrameShot(const FShot& Shot)
 	Camera->SetActorLocationAndRotation(Shot.Camera, (Shot.Target - Shot.Camera).Rotation());
 	Camera->GetCameraComponent()->SetFieldOfView(Shot.FieldOfView);
 	Controller->SetViewTarget(Camera);
+
+	const bool bGuard = Shot.Name.StartsWith(TEXT("guard"));
+	for (const TWeakObjectPtr<AShadowGodsCharacterBase>& Hero : LineupHeroes)
+	{
+		if (UAbilitySystemComponent* ASC = Hero.IsValid() ? Hero->GetAbilitySystemComponent() : nullptr)
+		{
+			ASC->SetLooseGameplayTagCount(ShadowGodsGameplayTags::State_Blocking, bGuard ? 1 : 0);
+		}
+	}
 	if (Controller->GetHUD())
 	{
 		Controller->GetHUD()->bShowHUD = false;
@@ -163,6 +179,21 @@ void AShadowGodsArtReviewDirector::Tick(float DeltaSeconds)
 	if (bWaitingForCapture)
 	{
 		const FShot& Shot = Shots[ShotIndex];
+		if (Shot.Name == TEXT("guard_sparks") && !bSparksFired)
+		{
+			bSparksFired = true;
+			NextActionTime = Now + 0.07; // capture the bursts a few frames in, at full spread
+			// One of each outcome, from an attacker straight in front.
+			const EShadowGodsHitFeedback Kinds[] = { EShadowGodsHitFeedback::Blocked, EShadowGodsHitFeedback::PerfectBlock, EShadowGodsHitFeedback::GuardBreak, EShadowGodsHitFeedback::Blocked };
+			for (int32 Index = 0; Index < LineupHeroes.Num(); ++Index)
+			{
+				if (AShadowGodsCharacterBase* Hero = LineupHeroes[Index].Get())
+				{
+					Hero->OnHitFeedback.Broadcast(Hero, Kinds[Index % UE_ARRAY_COUNT(Kinds)], Hero->GetActorLocation() + Hero->GetActorForwardVector() * 200.f, nullptr);
+				}
+			}
+			return;
+		}
 		FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("artreview_%02d_%s.png"), ShotIndex, *Shot.Name), false, false);
 		UE_LOG(LogShadowGods, Display, TEXT("Art review: captured %s."), *Shot.Name);
 		bWaitingForCapture = false;
