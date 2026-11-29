@@ -1,4 +1,5 @@
 #include "Core/ShadowGodsPlayerController.h"
+#include "Audio/ShadowGodsMusicDirector.h"
 #include "Core/ShadowGodsGameMode.h"
 #include "Core/ShadowGodsPlayerState.h"
 #include "Characters/ShadowGodsCharacterBase.h"
@@ -216,6 +217,13 @@ void AShadowGodsPlayerController::HandleMenuBack()
 
 void AShadowGodsPlayerController::HandleMenuKey(int32 Index)
 {
+	if (CurrentMenu != EShadowGodsMenu::None)
+	{
+		if (UShadowGodsMusicDirector* Director = UShadowGodsMusicDirector::Get(this))
+		{
+			Director->PlayInterface(TEXT("UI_Click"));
+		}
+	}
 	switch (CurrentMenu)
 	{
 	case EShadowGodsMenu::Start:
@@ -317,6 +325,11 @@ void AShadowGodsPlayerController::AddLocalMessage(EShadowGodsMessageKind Kind, c
 	// Also in the log, so headless playtests leave a readable transcript. Speaker/Text are game
 	// content (quest and NPC lines), not player data.
 	UE_LOG(LogShadowGods, Log, TEXT("[HUD] %s: %s"), *Speaker, *Text);
+
+	if (UShadowGodsMusicDirector* Director = UShadowGodsMusicDirector::Get(this))
+	{
+		Director->OnMessage(Kind, Speaker, Text);
+	}
 }
 
 void AShadowGodsPlayerController::ServerSelectRaceAndClass_Implementation(FName RaceID, FName ClassID)

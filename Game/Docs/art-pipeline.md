@@ -5,8 +5,8 @@ The vertical slice's look is generated, not hand-modelled:
 - meshes built in code at load time;
 - Epic's UE5 mannequin, dressed per class and enemy.
 
-The heavy part (about 0.5 GB of textures plus the mannequin) lives **outside the repository** in a
-content plugin, `ShadowGodsArt`. The game finds that plugin through an environment variable. The
+The heavy part (about 0.5 GB of textures plus the mannequin, and about 0.1 GB of generated sound)
+lives **outside the repository** in a content plugin, `ShadowGodsArt`. The game finds that plugin through an environment variable. The
 repository holds only the scripts that build it and the code that uses it.
 
 Without the plugin, the game falls back to its blockout look (engine shapes and flat colours) and
@@ -18,9 +18,11 @@ stays as it is, so the playtest results in `playtest-report.md` still hold.
 ```text
 <art root>                      default J:\ShadowGodsArt (SHADOWGODS_ART_ROOT)
   Source\Textures\              generate_textures.py output: T_<Name>_BC/_N/_ORM.png (2048 px), manifest.json, _previews\
+  Source\Audio\                 generate_audio.py output: Music\, Ambience\, SFX\, UI\ (48 kHz WAV), manifest.json, _review\
   Plugins\ShadowGodsArt\        the content plugin the game mounts
     Content\Textures\           imported textures (BC7 colour, BC5 normals, linear masks)
     Content\Materials\          M_SG_Surface, M_SG_Terrain and their instances
+    Content\Audio\              the imported sounds (Music, Ambience, SFX, UI)
     Content\Characters\Mannequins\  the UE5 mannequin, its anim blueprint and animations, plus Anims\Guard\MM_Guard_Additive
   Builder\                      throwaway project the import runs in (safe to delete)
 ```
@@ -120,6 +122,70 @@ Art is skipped on dedicated servers and in `-nullrhi` runs.
   - dodges dash;
   - death plays and holds;
   - a hit flashes the body, and a stagger glows yellow.
+
+## Audio
+
+Every sound is synthesised by `Game/Tools/audio/generate_audio.py` (numpy and scipy only; no
+samples, nothing downloaded): 47 sounds in 87 files, about 105 MB of WAV.
+
+| Folder | Sounds |
+|---|---|
+| Music | exploration (128 s), combat (96 BPM, 80 s) and boss (112 BPM, 69 s) loops in D minor / Phrygian; death, victory, quest and level-up stingers |
+| Ambience | open-land wind, village, forest and barrow beds (60 s loops); a positional fire crackle |
+| SFX | light and heavy swings; flesh, armour and bone hits; shield, weapon and perfect blocks; guard break; dodge; dirt and stone footsteps; jump, land, body fall, stagger; beast roars and growls, undead groans, three deaths; spell charge, release and impact; heal, ward, shadow step; potion, shrine, coins |
+| UI | click, confirm, error, talent unlocked |
+
+Most effects come in 2 to 6 variants, and the game picks one at random with a little pitch
+variation.
+
+How the sounds are built:
+- **Synthesis:** anti-aliased oscillators, formant filters for the choir and creatures, and modal
+  synthesis for metal, bells and wood.
+- **Space:** synthetic convolution reverbs (stone hall, cave, open air).
+- **Loops:** rendered circularly, so they repeat without a seam.
+- **Mastering:**
+  - impacts are peak-normalised to keep natural transients;
+  - music, ambience and sustained sounds are loudness-normalised: exploration −23 LUFS, combat
+    −19, boss −18, ambience −28.
+
+Building and checking the sounds:
+1. **Generate them:**
+   `python3 Game/Tools/audio/generate_audio.py [--out <art root>/Source/Audio] [--only A,B] [--jobs N]`.
+   This takes about 2 minutes with 12 jobs and is deterministic for a given `--seed`.
+2. **Measure them:** `python3 Game/Tools/audio/review_audio.py` checks every file and writes
+   contact sheets (waveform and spectrogram per file) and `metrics.md` to `Source/Audio/_review`.
+   It exits non-zero if any check fails:
+   - sample and true peak;
+   - DC offset;
+   - BS.1770 loudness against each category's target;
+   - loop seams;
+   - leading silence and clean tails;
+   - stereo correlation;
+   - spectral balance.
+3. **Import them:** `build_art.bat` imports them into `/ShadowGodsArt/Audio/<Folder>/` and marks
+   the loops. `SHADOWGODS_ART_STEPS=audio` runs only that step, which is safe while an editor has
+   the plugin open.
+
+In the game (client-side, nothing on a dedicated server):
+- **`UShadowGodsAudioSubsystem`:** loads the library and plays sounds on four buses (music,
+  ambience, effects, interface), each with its own volume console variable.
+- **`UShadowGodsCharacterAudioComponent`:** voices each character from replicated state, so every
+  client hears the same fight.
+- **`UShadowGodsMusicDirector`:** switches between exploration, combat and boss music with
+  crossfades, follows the area with the ambience, plays stingers, and answers HUD messages and
+  menu keys.
+
+Without the sounds the game is simply silent. `playing-and-testing.md` ("Sound") covers the
+volume variables, `-SGAudioLog` and `-SGAudioCapture`.
+
+Limits:
+- It's synthesised: the choir is a synthetic choir, and the creature voices are the weakest
+  sounds.
+- Nobody has judged it by ear yet. Quality has been checked only with the measurements above, by
+  recording the in-game mix, and through rendered playthroughs:
+  - −22 LUFS integrated;
+  - peaks under −0.5 dBTP;
+  - nothing clipped.
 
 ## Reviewing it
 

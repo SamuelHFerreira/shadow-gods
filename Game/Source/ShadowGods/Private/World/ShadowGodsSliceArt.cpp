@@ -1,6 +1,7 @@
 #include "World/ShadowGodsSliceArt.h"
 #include "Art/ShadowGodsArtSubsystem.h"
 #include "Art/ShadowGodsLightFlickerComponent.h"
+#include "Audio/ShadowGodsAudioSubsystem.h"
 #include "Art/ShadowGodsMeshBuilder.h"
 #include "World/ShadowGodsSliceWorldSubsystem.h"
 #include "Components/PointLightComponent.h"
@@ -112,7 +113,7 @@ UMaterialInterface* FShadowGodsSliceArt::MaterialFor(FName Surface)
 	return Result;
 }
 
-void FShadowGodsSliceArt::SpawnLight(const FVector& Location, const FLinearColor& Color, float Intensity, float Radius, bool bFlicker)
+void FShadowGodsSliceArt::SpawnLight(const FVector& Location, const FLinearColor& Color, float Intensity, float Radius, bool bFlicker, float FireVolume)
 {
 	FActorSpawnParameters Params;
 	Params.ObjectFlags |= RF_Transient;
@@ -132,6 +133,13 @@ void FShadowGodsSliceArt::SpawnLight(const FVector& Location, const FLinearColor
 		UShadowGodsLightFlickerComponent* Flicker = NewObject<UShadowGodsLightFlickerComponent>(Point);
 		Flicker->RegisterComponent();
 		Flicker->Setup(Light);
+	}
+	if (FireVolume > 0.f)
+	{
+		if (UShadowGodsAudioSubsystem* Audio = UShadowGodsAudioSubsystem::Get(&World))
+		{
+			Audio->AttachLoop(Point->GetRootComponent(), TEXT("Loop_Fire"), FireVolume);
+		}
 	}
 }
 
@@ -534,7 +542,7 @@ void FShadowGodsSliceArt::BuildMillhaven()
 					Builder.AddBeam(Rust, Lantern + FVector(SX * 12.f, SY * 12.f, -16.f), Lantern + FVector(SX * 12.f, SY * 12.f, 16.f), 2.5f);
 				}
 			}
-			SpawnLight(Lantern, FLinearColor(1.f, 0.62f, 0.3f), 1500.f, 900.f, true);
+			SpawnLight(Lantern, FLinearColor(1.f, 0.62f, 0.3f), 1500.f, 900.f, true, 0.25f);
 		}
 		Spawn(Builder, TEXT("Lanterns"));
 	}
@@ -927,7 +935,7 @@ void FShadowGodsSliceArt::AddBrazier(FShadowGodsMeshBuilder& Builder, const FVec
 	}
 	Builder.AddCylinder(Rust, Base + FVector(0.f, 0.f, 80.f), 20.f, 40.f, 26.f, 12, true, false);
 	Builder.AddBlob(TEXT("Glow_Ember"), Base + FVector(0.f, 0.f, 104.f), FVector(32.f, 32.f, 12.f), 1, 0.4f, 3.f);
-	SpawnLight(Base + FVector(0.f, 0.f, 150.f), FLinearColor(1.f, 0.45f, 0.15f), 2600.f, 900.f, true);
+	SpawnLight(Base + FVector(0.f, 0.f, 150.f), FLinearColor(1.f, 0.45f, 0.15f), 2600.f, 900.f, true, 1.f);
 }
 
 void FShadowGodsSliceArt::BuildDuskwatch()
@@ -1034,7 +1042,7 @@ void FShadowGodsSliceArt::BuildDuskwatch()
 		Builder.AddBeam(DarkPlanks, Spot, Spot + FVector(0.f, 0.f, 380.f), 9.f);
 		AddBanner(Builder, Spot + FVector(0.f, 0.f, 360.f), Corner * 90.f + 45.f, 220.f, TEXT("Cloth_Rough:Violet"), false);
 	}
-	SpawnLight(Ritual + FVector(0.f, 0.f, 80.f), FLinearColor(0.45f, 1.f, 0.35f), 1800.f, 700.f, true);
+	SpawnLight(Ritual + FVector(0.f, 0.f, 80.f), FLinearColor(0.45f, 1.f, 0.35f), 1800.f, 700.f, true, 0.9f);
 	Spawn(Builder, TEXT("Duskwatch"));
 }
 
@@ -1102,7 +1110,7 @@ void FShadowGodsSliceArt::BuildBarrow()
 			Builder.AddCylinder(Bone, Spot, 4.f, 3.5f, Height, 8, false, true);
 			Builder.AddBlob(TEXT("Glow_Candle"), Spot + FVector(0.f, 0.f, Height + 3.f), FVector(1.8f, 1.8f, 3.4f), 1, 0.f, 1.f);
 		}
-		SpawnLight(P + FVector(0.f, 0.f, 160.f), FLinearColor(1.f, 0.6f, 0.3f), 1400.f, 650.f, true);
+		SpawnLight(P + FVector(0.f, 0.f, 160.f), FLinearColor(1.f, 0.6f, 0.3f), 1400.f, 650.f, true, 0.2f);
 	}
 
 	// Skull piles along the hall's walls, banners bearing Antiga Alexandria's sigil.

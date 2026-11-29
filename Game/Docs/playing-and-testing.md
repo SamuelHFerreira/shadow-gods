@@ -148,6 +148,21 @@ race and enemy, flies a camera through the slice's locations, saves screenshots 
 UnrealEditor.exe <path>\ShadowGods.uproject -game -windowed -ResX=1280 -ResY=720 -skipmenu -SGArtReview
 ```
 
+## Sound
+
+With the ShadowGodsArt plugin built with its sounds (`art-pipeline.md`, "Audio"), the game has
+music that follows the fight (exploration, combat, boss), ambience by area, and sounds for
+footsteps, swings, hits, blocks, creatures, spells, stingers and menus. Volumes are console
+variables: `sg.Audio.MusicVolume` (default 0.75), `sg.Audio.AmbienceVolume` (0.8),
+`sg.Audio.EffectsVolume` (1) and `sg.Audio.InterfaceVolume` (0.8).
+
+- `-SGAudioLog` logs every sound the game triggers (`[Audio] play Swing_Light at ...`), also in
+  `-nullrhi -nosound` autoplay runs, so a headless playthrough shows whether sounds fire when they
+  should.
+- `-SGAudioCapture=<seconds>` (rendered, with sound) records the game's whole audio output from
+  three seconds in to `Saved/AudioCaptures/<-SGAudioCaptureName, default capture>.wav`, for
+  checking the mix: loudness over time, clipping, music against effects.
+
 ## Debug console commands (development builds)
 
 `SGCompleteQuest <QuestID>`, `SGGiveXP <n>`, `SGTeleport <POI_*>`, `SGDifficulty easy|normal|hard`,

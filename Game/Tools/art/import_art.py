@@ -8,9 +8,9 @@ Environment:
     SHADOWGODS_ART_ROOT   art root (default J:/ShadowGodsArt). Source textures are read from
                           <root>/Source/Textures (generate_textures.py output, with manifest.json).
     SHADOWGODS_ART_STEPS  optional comma list of the steps to run (default: all):
-                          mannequin, guard, textures ("textures" also builds the materials).
-                          "guard" only adds the guard animation, so it is safe while an editor with
-                          the plugin mounted is open.
+                          mannequin, guard, audio, textures ("textures" also builds the materials).
+                          "guard" and "audio" only add or update their own assets, so they are safe
+                          while an editor with the plugin mounted is open.
     The plugin must be mounted (UE_ADDITIONAL_PLUGIN_PATHS=<root>/Plugins) so /ShadowGodsArt/ exists.
 
 What it builds under /ShadowGodsArt/:
@@ -27,6 +27,9 @@ What it builds under /ShadowGodsArt/:
     Characters/Mannequins/...           the UE5 mannequin, meshes and animations, moved here from
                                         /Game/Characters/Mannequins (build_art.bat copies it there from
                                         the engine's template resources) with references fixed up.
+    Audio/<Folder>/<Name>[_NN]          the generated sounds (Game/Tools/audio/generate_audio.py, read from
+                                        <root>/Source/Audio/<Folder>/*.wav); loops (manifest.json) loop.
+                                        Re-imported only when the WAV is newer.
     Characters/Mannequins/Anims/Guard/MM_Guard_Additive
                                         a raised-guard pose for the arms only (an additive layer over
                                         MM_Idle), taken from a frame of MM_ChargedAttack: both fists up
@@ -38,6 +41,7 @@ The game loads all of this by path and falls back to its blockout look when the 
 
 import json
 import os
+import re
 import struct
 import zlib
 
@@ -45,6 +49,7 @@ import unreal
 
 ROOT = os.environ.get("SHADOWGODS_ART_ROOT", "J:/ShadowGodsArt").replace("\\", "/")
 TEX_SRC = os.path.join(ROOT, "Source", "Textures")
+AUDIO_SRC = os.path.join(ROOT, "Source", "Audio")
 PLUGIN_CONTENT = os.path.join(ROOT, "Plugins", "ShadowGodsArt", "Content")
 MOUNT = "/ShadowGodsArt"
 TEX_DIR = MOUNT + "/Textures"
@@ -408,6 +413,53 @@ def build_guard_pose():
     log(f"built the guard pose ({len(bones)} arm bones, {keys} keys)")
 
 
+# --- audio -----------------------------------------------------------------------------------
+
+def import_audio():
+    if not os.path.isdir(AUDIO_SRC):
+        unreal.log_warning(f"[ShadowGodsArt] no sounds in {AUDIO_SRC}; audio skipped (run generate_audio.py)")
+        return
+    loops = set()
+    manifest_path = os.path.join(AUDIO_SRC, "manifest.json")
+    if os.path.exists(manifest_path):
+        with open(manifest_path, "r", encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        entries = manifest if isinstance(manifest, list) else manifest.get("sounds", [])
+        loops = {entry["name"] for entry in entries if entry.get("loop")}
+
+    pending = []
+    for folder in sorted(os.listdir(AUDIO_SRC)):
+        folder_path = os.path.join(AUDIO_SRC, folder)
+        if folder.startswith("_") or not os.path.isdir(folder_path):
+            continue
+        for file_name in sorted(os.listdir(folder_path)):
+            if not file_name.lower().endswith(".wav"):
+                continue
+            stem = file_name[:-4]
+            wav = os.path.join(folder_path, file_name)
+            package = f"{MOUNT}/Audio/{folder}/{stem}"
+            uasset = asset_file(package)
+            if os.path.exists(uasset) and os.path.getmtime(uasset) >= os.path.getmtime(wav):
+                continue
+            task = unreal.AssetImportTask()
+            task.filename = wav
+            task.destination_path = f"{MOUNT}/Audio/{folder}"
+            task.destination_name = stem
+            task.replace_existing = True
+            task.automated = True
+            task.save = False
+            pending.append((task, package, stem))
+    if pending:
+        AT.import_asset_tasks([task for task, _, _ in pending])
+    for _, package, stem in pending:
+        sound = unreal.load_asset(package)
+        if not sound:
+            fail(f"importing {package} failed")
+        sound.set_editor_property("looping", re.sub(r"_\d\d$", "", stem) in loops)
+        EAL.save_loaded_asset(sound, False)
+    log(f"imported {len(pending)} sounds ({len(loops)} looping sounds in the manifest)")
+
+
 # --- main ------------------------------------------------------------------------------------
 
 def main():
@@ -421,6 +473,8 @@ def main():
         move_mannequin()
     if wants("guard"):
         build_guard_pose()
+    if wants("audio"):
+        import_audio()
     if not wants("textures"):
         log("done")
         return

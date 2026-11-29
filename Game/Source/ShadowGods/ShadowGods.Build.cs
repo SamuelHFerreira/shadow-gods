@@ -27,6 +27,7 @@ public class ShadowGods : ModuleRules
 			"SlateCore",
 			"Json", // autoplay playtest reports
 			"ProceduralMeshComponent", // the art layer's generated meshes (Art/ShadowGodsMeshBuilder)
+			"AudioMixer", // -SGAudioCapture records the game's audio output (Audio/ShadowGodsMusicDirector)
 		});
 	}
 }

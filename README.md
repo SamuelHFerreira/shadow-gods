@@ -28,7 +28,7 @@ work).
    `Game/ShadowGods.uproject` and press Play. No editor setup is needed: DataTables load from
    `Game/Content/Data/*.csv`, effects/abilities/enemy AI are native C++, and the Emberfall Vale
    blockout is built at runtime. For the dressed look (textures, buildings, trees, armoured
-   characters), build the art plugin outside the repo and point `UE_ADDITIONAL_PLUGIN_PATHS` at
+   characters) and the sound (music, ambience, effects), build the art plugin outside the repo and point `UE_ADDITIONAL_PLUGIN_PATHS` at
    it - see `Game/Docs/art-pipeline.md`; without it the game shows the blockout and plays the
    same. `Game/Docs/playing-and-testing.md` has the controls, the
    difficulty table, the autoplay bot and the automated tests;
@@ -39,11 +39,12 @@ work).
 
 The Emberfall Vale vertical slice is playable start to finish (about 5-10 minutes) as any of the
 four classes, single-player or on a dedicated server, with Easy / Normal / Hard difficulty. It is
-tested by 14 automation tests and by an autoplay bot that plays through the real inputs:
+tested by 17 automation tests and by an autoplay bot that plays through the real inputs:
 in 144 simulated playthroughs every player profile - down to a button-masher - finished Easy with
 every class. See `Game/Docs/playtest-report.md` for the numbers, the bugs the playtests found, and
 the open items. The art - procedural dark-fantasy PBR textures, generated level meshes and the
-UE5 mannequin dressed per class and enemy - is a visual layer over that same blockout
+UE5 mannequin dressed per class and enemy - is a visual layer over that same blockout, and the
+synthesised music, ambience and sound effects come from the same plugin
 (`Game/Docs/art-pipeline.md`).
 
 ## Design docs

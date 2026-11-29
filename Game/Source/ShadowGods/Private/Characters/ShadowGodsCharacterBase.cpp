@@ -1,5 +1,6 @@
 #include "Characters/ShadowGodsCharacterBase.h"
 #include "Art/ShadowGodsCharacterArtComponent.h"
+#include "Audio/ShadowGodsCharacterAudioComponent.h"
 #include "AbilitySystemComponent.h"
 #include "Abilities/ShadowGodsCoreAttributeSet.h"
 #include "Abilities/GA_Dodge.h"
@@ -156,6 +157,7 @@ void AShadowGodsCharacterBase::BeginPlay()
 	{
 		SetupPlaceholderMaterials();
 		ArtComponent = UShadowGodsCharacterArtComponent::AddTo(this);
+		UShadowGodsCharacterAudioComponent::AddTo(this);
 	}
 }
 

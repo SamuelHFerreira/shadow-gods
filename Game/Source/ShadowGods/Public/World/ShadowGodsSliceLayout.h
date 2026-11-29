@@ -67,6 +67,48 @@ namespace ShadowGodsSliceLayout
 	inline const FVector EclipseCenter(60000.f, -15000.f, 30000.f);
 	inline constexpr float EclipseRadius = 2750.f;
 
+	/** The slice's regions, for ambience and footstep surfaces. */
+	enum class EArea : uint8
+	{
+		Open,
+		Village,
+		Forest,
+		Barrow,
+		Tower
+	};
+
+	inline EArea GetAreaAt(const FVector& Location)
+	{
+		if (Location.X < BarrowNorthX && FMath::Abs(Location.Y) < BarrowHalfWidth)
+		{
+			return EArea::Barrow;
+		}
+		if (FVector::Dist2D(Location, TowerPlatformCenter) < TowerPlatformHalfSize + 300.f)
+		{
+			return EArea::Tower;
+		}
+		if (Location.Y > 3700.f && FMath::Abs(Location.X) < 2800.f)
+		{
+			return EArea::Forest;
+		}
+		if (FVector2D(Location.X, Location.Y).Size() < 2300.f)
+		{
+			return EArea::Village;
+		}
+		return EArea::Open;
+	}
+
+	/** Stone underfoot: the barrow, the tower, and Millhaven's square and roads. */
+	inline bool IsStoneUnderfoot(const FVector& Location)
+	{
+		const EArea Area = GetAreaAt(Location);
+		if (Area == EArea::Barrow || Area == EArea::Tower)
+		{
+			return true;
+		}
+		return Area == EArea::Village && (FMath::Abs(Location.X) < RoadHalfWidth + 60.f || FMath::Abs(Location.Y) < RoadHalfWidth + 60.f || FVector2D(Location.X, Location.Y).Size() < 900.f);
+	}
+
 	// Blockout colours. Albedo kept well below 0.5: the low sun plus auto-exposure blew brighter
 	// values out to white.
 	inline const FLinearColor GroundColor(0.16f, 0.085f, 0.035f);

@@ -28,7 +28,8 @@ public:
 private:
 	AActor* Spawn(const FShadowGodsMeshBuilder& Builder, const TCHAR* Label, bool bMovable = false, bool bCastShadow = true);
 	UMaterialInterface* MaterialFor(FName Surface);
-	void SpawnLight(const FVector& Location, const FLinearColor& Color, float Intensity, float Radius, bool bFlicker);
+	/** A point light; flickering ones are flames, and FireVolume > 0 gives them a crackling loop. */
+	void SpawnLight(const FVector& Location, const FLinearColor& Color, float Intensity, float Radius, bool bFlicker, float FireVolume = 0.f);
 
 	void BuildTerrain();
 	void BuildBoundary();
