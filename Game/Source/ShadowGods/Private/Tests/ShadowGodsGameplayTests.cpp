@@ -516,6 +516,29 @@ bool FShadowGodsTownRouteTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("Some legs were checked"), Legs > 50);
 
+	// Into and out of the barrow's side chamber, through its own doorway: no leg crosses its wall.
+	{
+		const FVector Antechamber(BarrowNorthX - 300.f, -400.f, 100.f);
+		const FVector SideChamber(BarrowNorthX - 1050.f, 1000.f, 100.f);
+		const FVector Outside(BarrowNorthX + 1200.f, 0.f, 100.f);
+		for (const TPair<FVector, FVector>& Trip : TArray<TPair<FVector, FVector>>{ { Antechamber, SideChamber }, { SideChamber, Antechamber }, { Outside, SideChamber }, { SideChamber, Outside } })
+		{
+			TArray<FVector> Route;
+			Slice->GetRouteToLocation(Trip.Key, Trip.Value, Route);
+			FVector Previous = Trip.Key;
+			for (const FVector& Point : Route)
+			{
+				FHitResult Hit;
+				if (TestWorld.World->SweepSingleByObjectType(Hit, FVector(Previous.X, Previous.Y, 120.f), FVector(Point.X, Point.Y, 120.f), FQuat::Identity, Statics, FCollisionShape::MakeCapsule(34.f, 70.f), Params) && !Hit.bStartPenetrating)
+				{
+					AddError(FString::Printf(TEXT("Barrow route %s -> %s: leg %s -> %s runs into %s"), *Trip.Key.ToCompactString(), *Trip.Value.ToCompactString(), *Previous.ToCompactString(), *Point.ToCompactString(), *GetNameSafe(Hit.GetActor())));
+				}
+				Previous = Point;
+			}
+		}
+	}
+
+
 	// The autoplay bot replans every couple of seconds from wherever it has got to: walking each
 	// route that way must arrive, not go back and forth (a detour taken on every replan did).
 	for (const FVector& Start : Starts)

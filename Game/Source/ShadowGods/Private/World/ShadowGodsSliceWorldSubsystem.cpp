@@ -427,10 +427,23 @@ void UShadowGodsSliceWorldSubsystem::GetRouteToLocation(const FVector& From, con
 	const FVector BarrowDoorInside(BarrowNorthX - 300.f, 0.f, 100.f);
 	const FVector InnerDoorNorth(BarrowInnerX + 250.f, 0.f, 100.f);
 	const FVector InnerDoorSouth(BarrowInnerX - 250.f, 0.f, 100.f);
+	// The side chamber off the antechamber, behind its wall, with its own doorway.
+	auto InSideChamber = [&InsideBarrow](const FVector& Location)
+	{
+		return InsideBarrow(Location) && Location.X > BarrowInnerX && Location.Y > BarrowSideWallY;
+	};
+	const float SideDoorX = (BarrowSideChamberX.X + BarrowSideChamberX.Y) * 0.5f;
+	const FVector SideDoorInside(SideDoorX, BarrowSideWallY + 250.f, 100.f);
+	const FVector SideDoorOutside(SideDoorX, BarrowSideWallY - 250.f, 100.f);
 	const FVector RampBottom(RampStartX - 200.f, 0.f, 100.f);
 	const FVector RampTop(TowerPlatformCenter.X - TowerPlatformHalfSize + 150.f, 0.f, TowerPlatformHeight + 100.f);
 
-	// Leaving the barrow or tower first, through their single openings.
+	// Leaving the barrow or tower first, through their single openings (out of the side chamber first).
+	if (InSideChamber(From) && !InSideChamber(GoalLocation))
+	{
+		OutRoute.Add(SideDoorInside);
+		OutRoute.Add(SideDoorOutside);
+	}
 	if (InsideBarrow(From) && !InsideBarrow(GoalLocation))
 	{
 		if (From.X < BarrowInnerX)
@@ -462,6 +475,11 @@ void UShadowGodsSliceWorldSubsystem::GetRouteToLocation(const FVector& From, con
 	{
 		OutRoute.Add(From.X < BarrowInnerX ? InnerDoorSouth : InnerDoorNorth);
 		OutRoute.Add(From.X < BarrowInnerX ? InnerDoorNorth : InnerDoorSouth);
+	}
+	if (InSideChamber(GoalLocation) && !InSideChamber(From))
+	{
+		OutRoute.Add(SideDoorOutside);
+		OutRoute.Add(SideDoorInside);
 	}
 	if (OnTower(GoalLocation) && !OnTower(From))
 	{
