@@ -123,7 +123,15 @@ UMaterialInterface* UShadowGodsArtSubsystem::ResolveBuilderSurface(FName Surface
 		}
 		UMaterialInterface* Parent = ResolveBuilderSurface(FName(*Base));
 		UMaterialInstanceDynamic* Dynamic = Parent ? UMaterialInstanceDynamic::Create(Parent, this) : nullptr;
-		if (Dynamic)
+		// Glows take a brightness instead of a tint: "Glow_Candle:Dim" for big windows that would
+		// otherwise blaze, "Glow_Candle:Faint" for the farthest.
+		const float Dimming = Tint == TEXT("Dim") ? 0.3f : (Tint == TEXT("Faint") ? 0.1f : 1.f);
+		FLinearColor Emissive;
+		if (Dynamic && Base.StartsWith(TEXT("Glow_")) && Dimming < 1.f && Parent->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("EmissiveColor")), Emissive))
+		{
+			Dynamic->SetVectorParameterValue(TEXT("EmissiveColor"), Emissive * Dimming);
+		}
+		else if (Dynamic)
 		{
 			Dynamic->SetVectorParameterValue(TEXT("Color"), NamedTint(Tint));
 		}
