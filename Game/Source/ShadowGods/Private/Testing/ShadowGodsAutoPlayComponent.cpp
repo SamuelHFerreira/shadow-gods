@@ -567,6 +567,15 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 			}
 			return;
 		}
+		FVector ShrineLocation;
+		if (Slice && Slice->GetPointOfInterest(UShadowGodsSliceWorldSubsystem::POI_MillhavenShrine, ShrineLocation))
+		{
+			// Out of the shrine's relevancy range (a network client far from town): head for it.
+			Goal = EShadowGodsBotGoal::Rest;
+			GoalDescription = TEXT("going back to the shrine");
+			SetTravelGoal(ShrineLocation, 200.f);
+			return;
+		}
 	}
 
 	// Restock potions when in town (or when out entirely) and gold allows; buy gear upgrades
@@ -650,6 +659,8 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 	switch (Quest->ObjectiveType)
 	{
 	case EShadowGodsQuestObjectiveType::TalkToNpc:
+	{
+		FVector Location;
 		if (AActor* Npc = FindNpcByQuestId(Quest->ObjectiveTargetID))
 		{
 			SetTravelGoal(GetInteractionSpot(Npc), 60.f);
@@ -659,7 +670,14 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 				LogEvent(FString::Printf(TEXT("Talked to %s for '%s'."), *Quest->ObjectiveTargetID.ToString(), *Quest->DisplayName.ToString()));
 			}
 		}
+		else if (Slice && Slice->GetPointOfInterest(Quest->ObjectiveLocationID, Location))
+		{
+			// A network client far from the NPC doesn't have it (out of relevancy range): head for
+			// the quest's waypoint, as a player follows the marker, until it comes into view.
+			SetTravelGoal(Location, 200.f);
+		}
 		break;
+	}
 
 	case EShadowGodsQuestObjectiveType::KillEncounter:
 	case EShadowGodsQuestObjectiveType::KillEnemyType:
