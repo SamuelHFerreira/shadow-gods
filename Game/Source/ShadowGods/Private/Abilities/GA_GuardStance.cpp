@@ -1,10 +1,13 @@
 #include "Abilities/GA_GuardStance.h"
 #include "AbilitySystemComponent.h"
 #include "ShadowGodsGameplayTags.h"
+#include "Characters/ShadowGodsCharacterBase.h"
 
 UGA_GuardStance::UGA_GuardStance()
 {
 	InputID = EShadowGodsAbilityInputID::Block;
+	// Asset tag too, so UGA_Dodge's CancelAbilitiesWithTag(State.Blocking) drops the guard on a roll.
+	SetAssetTags(FGameplayTagContainer(ShadowGodsGameplayTags::State_Blocking));
 	ActivationOwnedTags.AddTag(ShadowGodsGameplayTags::State_Blocking);
 	ActivationBlockedTags.AddTag(ShadowGodsGameplayTags::State_Attacking);
 	ActivationBlockedTags.AddTag(ShadowGodsGameplayTags::State_Dodging);
@@ -16,6 +19,11 @@ void UGA_GuardStance::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
+	}
+
+	if (AShadowGodsCharacterBase* Character = GetShadowGodsAvatar(); Character && HasAuthority(&ActivationInfo))
+	{
+		Character->NotifyGuardRaised();
 	}
 
 	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
@@ -42,6 +50,11 @@ void UGA_GuardStance::InputReleased(const FGameplayAbilitySpecHandle Handle, con
 
 void UGA_GuardStance::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
+	if (AShadowGodsCharacterBase* Character = GetShadowGodsAvatar(); Character && HasAuthority(&ActivationInfo))
+	{
+		Character->NotifyGuardLowered();
+	}
+
 	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
 	{
 		if (ActiveGuardEffectHandle.IsValid())

@@ -31,7 +31,7 @@ Tier mirrors the original talent system's levels 01–05. Talents with no `Unloc
 | TalentID | Tier | Prerequisite | Gated by | Effect |
 |---|---|---|---|---|
 | `Talent_War_HeavySlash` | 1 | — | — | Heavy strike, bonus damage vs. poise |
-| `Talent_War_ShieldBlock` | 1 | — | — | Shield block |
+| `Talent_War_ShieldBlock` | 1 | — | — | Shield block (every class can guard; the shield blocks best) |
 | `Talent_War_ShieldBash` | 2 | ShieldBlock | — | Staggering shield charge |
 | `Talent_War_Acceleration` | 2 | — | — | +Dodge/initiative/move speed (source lore: "Aceleração") |
 | `Talent_War_AuraOfFire` | 3 | — | — | Combat aura: bonus damage on own attacks for N turns |
@@ -87,6 +87,7 @@ Tier mirrors the original talent system's levels 01–05. Talents with no `Unloc
 | `Item_ShortSword` | Weapon | — | 25 |
 | `Item_Longsword` | Weapon | `Class_Warrior` | 60 |
 | `Item_KiteShield` | Weapon (offhand) | `Class_Warrior` | 50 |
+| `Item_Buckler` | Weapon (offhand) | `Class_Cleric` | 30 |
 | `Item_ClericMace` | Weapon | `Class_Cleric` | 55 |
 | `Item_HolySymbol` | Armor (accessory) | `Class_Cleric` | 40 |
 | `Item_ApprenticeStaff` | Weapon | `Class_Sorcerer` | 55 |

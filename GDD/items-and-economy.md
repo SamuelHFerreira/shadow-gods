@@ -12,6 +12,7 @@ equip/purchase.
 | `Item_ShortSword` | Weapon | — | 25 |
 | `Item_Longsword` | Weapon | `Class_Warrior` | 60 |
 | `Item_KiteShield` | Weapon (offhand) | `Class_Warrior` | 50 |
+| `Item_Buckler` | Weapon (offhand) | `Class_Cleric` | 30 |
 | `Item_ClericMace` | Weapon | `Class_Cleric` | 55 |
 | `Item_HolySymbol` | Armor (accessory) | `Class_Cleric` | 40 |
 | `Item_ApprenticeStaff` | Weapon | `Class_Sorcerer` | 55 |
@@ -45,12 +46,28 @@ Sorcerer and Rogue).
 | `Item_ShortSword` | Main hand | +2 Attack Power |
 | `Item_Longsword`, `Item_ClericMace`, `Item_ApprenticeStaff`, `Item_RogueDaggers` | Main hand | +3 Attack Power |
 | `Item_KiteShield` | Off hand | +2 Defense, +10 Max Poise |
+| `Item_Buckler` | Off hand | +1 Defense, +5 Max Poise |
 | `Item_HolySymbol`, `Item_SpellbookTome` | Accessory | +20 Max Mana |
 | `Item_ClothArmor` | Body | +1 Defense |
 | `Item_LeatherArmor` | Body | +2 Defense |
 | `Item_ChainmailArmor` | Body | +3 Defense |
 | `Item_HealingPotion` | - | Drink (F): heals 50% / 40% / 35% of max health on Easy / Normal / Hard; topped up for free at the shrine and on respawn |
 | `Item_StaminaTonic` | - | Drink (G): refills stamina |
+
+**The off hand decides the guard.** Every class can raise a guard (hold right mouse), but how
+much of a blocked frontal hit gets through, and what it costs in stamina, depends on what the
+character holds (`UExecCalc_Damage::GetGuardValues`):
+
+| Guard | Who | Damage through | Poise through | Stamina per point of damage |
+|---|---|---|---|---|
+| Shield (`Item_KiteShield`) | Warrior | 15% | 25% | 1.2 |
+| Buckler (`Item_Buckler`) | Cleric | 30% | 40% | 1.3 |
+| Weapon or staff | Sorcerer, Rogue | 50% | 60% | 1.5 |
+
+A guard raised just before the hit lands (the perfect-block window: 0.35 / 0.25 / 0.2 s on
+Easy / Normal / Hard) stops the hit completely for a quarter of the stamina. The window only
+opens when the guard has been down for half a second, so tapping block repeatedly doesn't work.
+Too little stamina breaks the guard: the hit lands in full with double poise damage.
 
 ## Future legendary items and quest rewards (not built this phase)
 

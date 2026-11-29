@@ -77,7 +77,7 @@ fully playable classes this phase.
 | TalentID | Tier | Prerequisite | Gated by | Effect |
 |---|---|---|---|---|
 | `Talent_War_HeavySlash` | 1 | — | — | Heavy strike, bonus damage vs. poise |
-| `Talent_War_ShieldBlock` | 1 | — | — | Shield block |
+| `Talent_War_ShieldBlock` | 1 | — | — | Shield block (every class can guard; the shield blocks best) |
 | `Talent_War_ShieldBash` | 2 | ShieldBlock | — | Staggering shield charge |
 | `Talent_War_Acceleration` | 2 | — | — | +Dodge/initiative/move speed (source lore: "Aceleração") |
 | `Talent_War_AuraOfFire` | 3 | — | — | Combat aura: bonus damage on own attacks for N turns |

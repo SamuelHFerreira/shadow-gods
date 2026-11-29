@@ -193,6 +193,13 @@ public:
 	UGE_Item_KiteShield();
 };
 UCLASS()
+class SHADOWGODS_API UGE_Item_Buckler : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_Buckler();
+};
+UCLASS()
 class SHADOWGODS_API UGE_Item_ClericMace : public UGE_ShadowGodsNativeBase
 {
 	GENERATED_BODY()

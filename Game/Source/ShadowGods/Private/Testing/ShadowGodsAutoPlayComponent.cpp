@@ -231,6 +231,12 @@ void UShadowGodsAutoPlayComponent::TickComponent(float DeltaTime, ELevelTick Tic
 			DamageBySource.FindOrAdd(Key) += Damage;
 			++HitsBySource.FindOrAdd(Key);
 		});
+		Character->OnHitFeedback.AddWeakLambda(this, [this](AShadowGodsCharacterBase*, EShadowGodsHitFeedback Kind, FVector)
+		{
+			BlocksLanded += Kind == EShadowGodsHitFeedback::Blocked ? 1 : 0;
+			PerfectBlocks += Kind == EShadowGodsHitFeedback::PerfectBlock ? 1 : 0;
+			GuardBreaks += Kind == EShadowGodsHitFeedback::GuardBreak ? 1 : 0;
+		});
 		LogEvent(FString::Printf(TEXT("Playing %s %s on %s."), *PlayerState->RaceID.ToString(), *PlayerState->ClassID.ToString(),
 			World->GetGameState<AShadowGodsGameState>() ? *ShadowGodsDifficulty::ToString(World->GetGameState<AShadowGodsGameState>()->Difficulty) : TEXT("?")));
 	}
@@ -310,6 +316,27 @@ void UShadowGodsAutoPlayComponent::TickComponent(float DeltaTime, ELevelTick Tic
 		LogEvent(FString::Printf(TEXT("Status: %s at (%.0f, %.0f, %.0f), travel goal (%.0f, %.0f) %s, path %d/%d, combat %s."),
 			*GoalDescription, Location.X, Location.Y, Location.Z, TravelGoal.X, TravelGoal.Y, bHasTravelGoal ? TEXT("set") : TEXT("none"),
 			PathIndex, PathPoints.Num(), CombatTarget.IsValid() ? *CombatTarget->GetClass()->GetName() : TEXT("none")));
+	}
+
+	// Sprint between places like a player in a hurry: only out of combat, on long trips, with
+	// stamina to spare - and stop before it runs dry, so no fight starts exhausted.
+	const float StaminaFraction = Character->GetMaxStamina() > 0.f ? Character->GetStamina() / Character->GetMaxStamina() : 0.f;
+	const bool bLongTrip = bHasTravelGoal && FVector::Dist2D(Character->GetActorLocation(), TravelGoal) > 1500.f;
+	if (CombatTarget.IsValid() || !bLongTrip || StaminaFraction < 0.35f)
+	{
+		bWantSprint = false;
+	}
+	else if (StaminaFraction > 0.7f)
+	{
+		bWantSprint = true;
+	}
+	if (Character->WantsToSprint() != bWantSprint)
+	{
+		Character->SetWantsToSprint(bWantSprint);
+	}
+	if (Character->IsSprinting())
+	{
+		SprintSeconds += DeltaTime;
 	}
 
 	if (CombatTarget.IsValid())
@@ -733,7 +760,10 @@ void UShadowGodsAutoPlayComponent::TickPerception(double Now, AShadowGodsPlayerC
 			Reaction_.Enemy = Enemy;
 			Reaction_.ReactAt = Now + Delay;
 			const bool bCanBlock = Character->HasAbilityForInput(EShadowGodsAbilityInputID::Block) && Character->GetStamina() > 30.f;
-			Reaction_.bBlock = bCanBlock && Random.FRand() < Profile.BlockPreference;
+			// Players lean on the guard when they carry a shield, much less with only a weapon.
+			const EShadowGodsGuardTier GuardTier = Character->GetGuardTier();
+			const float GuardTrust = GuardTier == EShadowGodsGuardTier::Shield ? 1.f : (GuardTier == EShadowGodsGuardTier::Buckler ? 0.7f : 0.35f);
+			Reaction_.bBlock = bCanBlock && Random.FRand() < Profile.BlockPreference * GuardTrust;
 			Reaction_.bDodge = !Reaction_.bBlock;
 			PendingReactions.Add(Reaction_);
 		}
@@ -1373,6 +1403,10 @@ void UShadowGodsAutoPlayComponent::WriteReport(const FString& Result) const
 	Root->SetNumberField(TEXT("damageTaken"), DamageTaken);
 	Root->SetNumberField(TEXT("dodgesAttempted"), DodgesAttempted);
 	Root->SetNumberField(TEXT("blocksAttempted"), BlocksAttempted);
+	Root->SetNumberField(TEXT("blocksLanded"), BlocksLanded);
+	Root->SetNumberField(TEXT("perfectBlocks"), PerfectBlocks);
+	Root->SetNumberField(TEXT("guardBreaks"), GuardBreaks);
+	Root->SetNumberField(TEXT("sprintSeconds"), FMath::RoundToInt(SprintSeconds));
 	Root->SetNumberField(TEXT("telegraphsMissed"), TelegraphsMissed);
 	Root->SetNumberField(TEXT("attacksPressed"), AttacksPressed);
 	Root->SetNumberField(TEXT("stuckEvents"), StuckEvents);

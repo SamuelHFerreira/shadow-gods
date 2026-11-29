@@ -5,10 +5,13 @@
 #include "GA_GuardStance.generated.h"
 
 /**
- * Held guard stance (ShieldBlock talent). Stays active - owning State.Blocking, which
- * UExecCalc_Damage turns into stamina-for-health damage reduction against frontal hits - until
- * the bound input releases. GuardEffectClass (optional) is a defense-boost GE applied for the duration and
- * always cleaned up in EndAbility, regardless of how the ability ends.
+ * Held guard stance on the Block input. Every player has one: the Warrior's Shield Block talent,
+ * or this base class, granted at character creation to everyone else. Stays active - owning
+ * State.Blocking, which UExecCalc_Damage turns into stamina-for-health damage reduction against
+ * frontal hits, scaled by the character's guard tier (shield, buckler or weapon) - until the bound
+ * input releases. Raising it tells the character, which opens the perfect-block window.
+ * GuardEffectClass (optional) is a defense-boost GE applied for the duration and always cleaned up
+ * in EndAbility, regardless of how the ability ends.
  */
 UCLASS()
 class SHADOWGODS_API UGA_GuardStance : public UGA_ShadowGodsBase

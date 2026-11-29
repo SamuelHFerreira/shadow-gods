@@ -37,6 +37,9 @@ public:
 	virtual FName GetArtArchetype() const override;
 	virtual FName GetArtRace() const override;
 
+	/** Shield (Kite Shield), Buckler (Buckler) or Weapon, from the replicated equipment. */
+	virtual EShadowGodsGuardTier GetGuardTier() const override;
+
 	/**
 	 * Server-only. Equips the most valuable usable item per slot (DT_Items EquipSlot, class/race/
 	 * level restrictions) and applies its EquipEffect, removing the effect of whatever it replaces.
@@ -49,6 +52,14 @@ public:
 
 	void PressAbilityInput(EShadowGodsAbilityInputID InputID);
 	void ReleaseAbilityInput(EShadowGodsAbilityInputID InputID);
+
+	/**
+	 * Sprint while wanted and moving (locally controlled only): what holding the Dodge key does
+	 * after SprintHoldSeconds. Keeps re-trying while wanted, so a sprint interrupted by an attack
+	 * or an empty stamina bar resumes once possible; stops while standing still.
+	 */
+	void SetWantsToSprint(bool bWants);
+	bool WantsToSprint() const { return bWantsSprint; }
 
 	/** Interacts with the focused interactable (see GetFocusedInteractable). */
 	void TriggerInteract();
@@ -86,12 +97,21 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "ShadowGods|Combat")
 	float LockOnRange = 1600.f;
 
+	UPROPERTY(EditDefaultsOnly, Category = "ShadowGods|Input")
+	float SprintHoldSeconds = 0.22f;
+
+	/** The camera widens by this many degrees at full sprint speed. */
+	UPROPERTY(EditDefaultsOnly, Category = "ShadowGods|Camera")
+	float SprintFieldOfViewBoost = 8.f;
+
 	void MoveForward(float Value);
 	void MoveRight(float Value);
 	void TurnAtRate(float Rate);
 	void LookUpAtRate(float Rate);
 
+	/** Dodge key: a tap (released within SprintHoldSeconds) rolls, holding it sprints. */
 	void OnDodgePressed();
+	void OnDodgeReleased();
 	void OnLightAttackPressed();
 	void OnBlockPressed();
 	void OnBlockReleased();
@@ -128,6 +148,7 @@ protected:
 
 private:
 	void TickLockOn(float DeltaSeconds);
+	void TickSprint(float DeltaSeconds);
 	void ApplyClassColor();
 
 	UPROPERTY(Replicated)
@@ -145,4 +166,11 @@ private:
 	FDelegateHandle InventoryChangedHandle;
 
 	bool bClassColorApplied = false;
+
+	bool bDodgeKeyDown = false;
+	bool bDodgeKeyHeldForSprint = false;
+	double DodgeKeyDownTime = 0.0;
+	bool bWantsSprint = false;
+	double NextSprintAttemptTime = 0.0;
+	float BaseFieldOfView = -1.f;
 };

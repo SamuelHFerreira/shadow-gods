@@ -11,8 +11,9 @@
 |---|---|
 | WASD / mouse | Move / camera |
 | Left mouse | Attack (class light attack; costs stamina, has a short wind-up) |
-| Right mouse (hold) | Block - frontal hits cost stamina instead of health; an empty stamina bar means a guard break |
-| Left Shift | Dodge roll - brief invulnerability, costs stamina |
+| Right mouse (hold) | Block (every class) - frontal hits cost stamina instead of most of the health; a shield blocks best, a buckler less, a weapon or staff least. Raise it just before a hit for a perfect block (no damage); an empty stamina bar means a guard break |
+| Left Shift (tap) | Dodge roll - brief invulnerability, costs stamina |
+| Left Shift (hold) | Sprint - 1.6x speed, drains stamina while moving; any action ends it |
 | F | Drink a healing potion (takes a moment; a stagger interrupts it) |
 | G | Drink a stamina tonic (refills stamina; sold by the trader) |
 | E | Talk / trade / rest at the shrine |
@@ -42,6 +43,7 @@ fighting you also recover (Souls-like reset); anything you killed stays dead.
 | Punish window after enemy attacks | x1.4 | x1 | x0.9 |
 | Enemies attacking you at once | 1 | 2 | 3 |
 | Free potions at the shrine / on respawn | 5 | 3 | 3 |
+| Perfect-block window | 0.35 s | 0.25 s | 0.2 s |
 | Potion heal | 50% | 40% | 35% |
 | Experience | x1.5 | x1 | x1 |
 
@@ -76,8 +78,9 @@ UnrealEditor-Cmd.exe <path>\ShadowGods.uproject /Game/Maps/Continent_01/Continen
 `-benchmark -fps=30` runs a fixed 30 fps timestep as fast as the CPU allows (a 10-minute
 playthrough simulates in about 30 seconds). The JSON report lands in `Saved/AutoPlay/myrun.json`:
 result (`completed` / `timeout` / `stuck`), deaths and what caused them, damage taken per enemy
-type, potions, level, quest completion times, every dialogue line the HUD showed (`dialogue`) and
-an event log. `-AutoPlayDialogueWait=<seconds>` makes the bot wait at an NPC that's composing an
+type, potions, level, quest completion times, blocks (attempted, landed, perfect, guard breaks),
+seconds spent sprinting, every dialogue line the HUD showed (`dialogue`) and an event log. The bot
+sprints on long trips out of combat, and blocks more readily with a shield than with a weapon. `-AutoPlayDialogueWait=<seconds>` makes the bot wait at an NPC that's composing an
 LLM-voiced reply (real time), like a player reading it. To watch it play, use
 `UnrealEditor.exe ... -game -windowed` instead of `-nullrhi`; add `-AutoPlayScreenshotEvery=5` for
 periodic screenshots in `Saved/Screenshots`. In an interactive session, the console command
@@ -94,7 +97,8 @@ available in the editor under Tools > Session Frontend > Automation):
   every entry, cross references (talents, prerequisites, unlock conditions, quests, items, tags)
   exist, every class starts with an attack.
 - `ShadowGods.Combat.*` - damage formula and floor, difficulty multiplier, blocking / guard break
-  / attacks from behind, i-frames, stagger, death and revive, team hostility.
+  / attacks from behind, guard tiers per class, perfect blocks, sprint speed and stamina, i-frames,
+  stagger, death and revive, team hostility.
 - `ShadowGods.Enemies.*`, `ShadowGods.Progression.*`, `ShadowGods.Quests.*`,
   `ShadowGods.World.*` - archetype stats and AI-usable attacks, character creation and talent
   purchase rules, the XP curve, the main quest chain to the ending, the runtime slice build.

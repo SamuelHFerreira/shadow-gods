@@ -11,8 +11,10 @@ namespace ShadowGodsGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Casting, "State.Casting", "Applied while a channelled/cast-time ability is active.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Attacking_Windup, "State.Attacking.Windup", "Applied during an attack's telegraphed wind-up, before the hit lands - the window in which a player can react.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Stealth, "State.Stealth", "Applied while a character is hidden from AI perception (e.g. Shadow Step).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Sprinting, "State.Sprinting", "Applied while a sprint is held: faster movement, draining stamina.");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Interruptible, "Ability.Interruptible", "Asset tag on abilities that a stagger cancels (attacks, casts, heals).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Sprint, "Ability.Sprint", "Asset tag of the sprint ability; every other ability cancels it on activation.");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Combat_AggroState_Idle, "Combat.AggroState.Idle", "AI has not noticed any target.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Combat_AggroState_Suspicious, "Combat.AggroState.Suspicious", "AI has partially perceived a target.");

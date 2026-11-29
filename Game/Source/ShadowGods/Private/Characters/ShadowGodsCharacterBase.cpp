@@ -5,6 +5,8 @@
 #include "Abilities/GA_Dodge.h"
 #include "ShadowGodsGameplayTags.h"
 #include "Data/ShadowGodsCoreTypes.h"
+#include "Core/ShadowGodsGameState.h"
+#include "GameFramework/Controller.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -249,7 +251,75 @@ void AShadowGodsCharacterBase::Revive()
 
 void AShadowGodsCharacterBase::HandleDamageTaken(AActor* DamageInstigator, float Damage)
 {
+	// A blocked hit was already reported by UExecCalc_Damage in this same frame.
+	ReportHitFeedback(EShadowGodsHitFeedback::Hit, DamageInstigator);
 	OnDamaged.Broadcast(this, DamageInstigator, Damage);
+}
+
+namespace ShadowGodsGuard
+{
+	/** A guard lowered for less than this re-rises without a perfect-block window. */
+	constexpr double RearmSeconds = 0.5;
+}
+
+void AShadowGodsCharacterBase::NotifyGuardRaised()
+{
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const double Now = World->GetTimeSeconds();
+	PerfectBlockUntil = -1.0;
+	if (Now - GuardLoweredTime >= ShadowGodsGuard::RearmSeconds)
+	{
+		const AShadowGodsGameState* GameState = World->GetGameState<AShadowGodsGameState>();
+		const FShadowGodsDifficultySettings Settings = GameState ? GameState->GetDifficultySettings() : ShadowGodsDifficulty::GetSettings(EShadowGodsDifficulty::Normal);
+		PerfectBlockUntil = Now + Settings.PerfectBlockWindowSeconds;
+	}
+}
+
+void AShadowGodsCharacterBase::NotifyGuardLowered()
+{
+	if (const UWorld* World = GetWorld())
+	{
+		GuardLoweredTime = World->GetTimeSeconds();
+	}
+	PerfectBlockUntil = -1.0;
+}
+
+bool AShadowGodsCharacterBase::IsInPerfectBlockWindow() const
+{
+	const UWorld* World = GetWorld();
+	return World && World->GetTimeSeconds() <= PerfectBlockUntil;
+}
+
+void AShadowGodsCharacterBase::ReportHitFeedback(EShadowGodsHitFeedback Kind, const AActor* From)
+{
+	if (!HasAuthority() || LastHitFeedbackFrame == GFrameCounter)
+	{
+		return;
+	}
+	LastHitFeedbackFrame = GFrameCounter;
+
+	if (const AController* InstigatorController = Cast<AController>(From))
+	{
+		From = InstigatorController->GetPawn();
+	}
+	MulticastHitFeedback(Kind, From ? From->GetActorLocation() : GetActorLocation() + GetActorForwardVector() * 100.f);
+}
+
+void AShadowGodsCharacterBase::MulticastHitFeedback_Implementation(EShadowGodsHitFeedback Kind, FVector_NetQuantize From)
+{
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		OnHitFeedback.Broadcast(this, Kind, From);
+	}
+}
+
+bool AShadowGodsCharacterBase::IsSprinting() const
+{
+	return HasGameplayTag(ShadowGodsGameplayTags::State_Sprinting);
 }
 
 void AShadowGodsCharacterBase::HandleStaggered()
@@ -310,7 +380,20 @@ void AShadowGodsCharacterBase::TickRegeneration(float DeltaSeconds)
 		}
 	};
 
-	if (!bAttacking && !bDodging && Now - LastStaminaSpendTime >= StaminaRegenDelaySeconds)
+	// Sprinting drains stamina while actually moving (holding the key in place does not), and an
+	// empty bar ends the sprint. HandleStaminaChanged records the spend, so regen waits as usual.
+	const bool bSprintMoving = IsSprinting() && GetVelocity().SizeSquared2D() > FMath::Square(150.f);
+	if (bSprintMoving)
+	{
+		const float Stamina = FMath::Max(0.f, CoreAttributes->GetStamina() - SprintStaminaPerSecond * DeltaSeconds);
+		AbilitySystemComponent->SetNumericAttributeBase(UShadowGodsCoreAttributeSet::GetStaminaAttribute(), Stamina);
+		if (Stamina <= 0.f)
+		{
+			const FGameplayTagContainer SprintTags(ShadowGodsGameplayTags::Ability_Sprint);
+			AbilitySystemComponent->CancelAbilities(&SprintTags);
+		}
+	}
+	else if (!bAttacking && !bDodging && Now - LastStaminaSpendTime >= StaminaRegenDelaySeconds)
 	{
 		const float Rate = StaminaRegenPerSecond * (bBlocking ? 0.3f : 1.f);
 		Regen(UShadowGodsCoreAttributeSet::GetStaminaAttribute(), CoreAttributes->GetStamina(), CoreAttributes->GetMaxStamina(), Rate * DeltaSeconds);
@@ -344,6 +427,10 @@ void AShadowGodsCharacterBase::TickMovementSpeed()
 	else if (HasGameplayTag(ShadowGodsGameplayTags::State_Blocking))
 	{
 		Multiplier *= 0.5f;
+	}
+	else if (IsSprinting())
+	{
+		Multiplier *= SprintSpeedMultiplier;
 	}
 
 	Multiplier *= AISpeedMultiplier;

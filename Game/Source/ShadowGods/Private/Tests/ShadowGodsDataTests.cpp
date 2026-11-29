@@ -306,6 +306,7 @@ bool FShadowGodsDifficultyOrderingTest::RunTest(const FString& Parameters)
 	Ordered(TEXT("MaxSimultaneousAttackers"), Easy.MaxSimultaneousAttackers, Normal.MaxSimultaneousAttackers, Hard.MaxSimultaneousAttackers, false);
 	Ordered(TEXT("FreePotionRefill"), Easy.FreePotionRefill, Normal.FreePotionRefill, Hard.FreePotionRefill, true);
 	Ordered(TEXT("PotionHealFraction"), Easy.PotionHealFraction, Normal.PotionHealFraction, Hard.PotionHealFraction, true);
+	Ordered(TEXT("PerfectBlockWindowSeconds"), Easy.PerfectBlockWindowSeconds, Normal.PerfectBlockWindowSeconds, Hard.PerfectBlockWindowSeconds, true);
 
 	TestEqual(TEXT("'easy' parses"), ShadowGodsDifficulty::FromString(TEXT("EASY"), EShadowGodsDifficulty::Hard), EShadowGodsDifficulty::Easy);
 	TestEqual(TEXT("unknown falls back"), ShadowGodsDifficulty::FromString(TEXT("nightmare"), EShadowGodsDifficulty::Normal), EShadowGodsDifficulty::Normal);

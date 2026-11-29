@@ -23,7 +23,32 @@ enum class EShadowGodsTeam : uint8
 	Monsters
 };
 
+/** How well a raised guard protects: decided by what the character holds (GetGuardTier). */
+UENUM(BlueprintType)
+enum class EShadowGodsGuardTier : uint8
+{
+	/** Parrying with a weapon or staff: half the damage still gets through. */
+	Weapon,
+	/** A small shield. */
+	Buckler,
+	/** A full shield: the best guard. */
+	Shield
+};
+
+/** What happened when a hit reached a character, for sounds and impact effects on every client. */
+UENUM(BlueprintType)
+enum class EShadowGodsHitFeedback : uint8
+{
+	Hit,
+	Blocked,
+	/** The guard went up just before the hit: nothing gets through. */
+	PerfectBlock,
+	/** The guard was raised but stamina ran out: the hit lands in full. */
+	GuardBreak
+};
+
 DECLARE_MULTICAST_DELEGATE_TwoParams(FShadowGodsCharacterDiedSignature, AShadowGodsCharacterBase* /*Victim*/, AActor* /*Killer*/);
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FShadowGodsHitFeedbackSignature, AShadowGodsCharacterBase* /*Victim*/, EShadowGodsHitFeedback /*Kind*/, FVector /*From*/);
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FShadowGodsCharacterDamagedSignature, AShadowGodsCharacterBase* /*Victim*/, AActor* /*Instigator*/, float /*Damage*/);
 
 /**
@@ -88,6 +113,31 @@ public:
 
 	/** Server-only. Called by UShadowGodsCoreAttributeSet when poise breaks. */
 	virtual void HandleStaggered();
+
+	/** The guard this character raises (players: by the off-hand item they carry). */
+	virtual EShadowGodsGuardTier GetGuardTier() const { return EShadowGodsGuardTier::Weapon; }
+
+	/**
+	 * Server-only, called by the guard ability. A guard raised after it has been down for a moment
+	 * opens a perfect-block window (difficulty-dependent); re-raising it at once does not, so
+	 * tapping block repeatedly is no substitute for timing.
+	 */
+	void NotifyGuardRaised();
+	void NotifyGuardLowered();
+
+	/** Server-only: true while a hit landing now would be a perfect block. */
+	bool IsInPerfectBlockWindow() const;
+
+	/**
+	 * Server-only: tells every client how a hit from From resolved (block, perfect block, guard
+	 * break, plain hit) so they can play the matching sound and spark. At most one report per frame.
+	 */
+	void ReportHitFeedback(EShadowGodsHitFeedback Kind, const AActor* From);
+
+	/** Client-side (and listen server / standalone): fired for every ReportHitFeedback. */
+	FShadowGodsHitFeedbackSignature OnHitFeedback;
+
+	bool IsSprinting() const;
 
 	/** Multiplies the final damage of every hit this character deals (difficulty scaling for enemies). */
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Combat")
@@ -173,6 +223,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "ShadowGods|Regen")
 	float ManaRegenPerSecond = 3.f;
 
+	/** Sprinting (State.Sprinting) multiplies the walk speed by this and drains stamina while moving. */
+	UPROPERTY(EditDefaultsOnly, Category = "ShadowGods|Movement")
+	float SprintSpeedMultiplier = 1.6f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "ShadowGods|Movement")
+	float SprintStaminaPerSecond = 16.f;
+
 	/** Placeholder visuals (engine basic shapes) until character art exists - see GDD non-goals. */
 	UPROPERTY(VisibleAnywhere, Category = "ShadowGods|Visual")
 	TObjectPtr<UStaticMeshComponent> BodyMesh;
@@ -205,6 +262,12 @@ private:
 
 	bool bAbilitiesInitialized = false;
 	double LastStaminaSpendTime = -1000.0;
+	double GuardLoweredTime = -1000.0;
+	double PerfectBlockUntil = -1.0;
+	uint64 LastHitFeedbackFrame = 0;
+
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastHitFeedback(EShadowGodsHitFeedback Kind, FVector_NetQuantize From);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UShadowGodsCharacterArtComponent> ArtComponent;

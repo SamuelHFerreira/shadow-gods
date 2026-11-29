@@ -56,6 +56,10 @@ struct SHADOWGODS_API FShadowGodsDifficultySettings
 
 	UPROPERTY(BlueprintReadOnly, Category = "Difficulty")
 	float ExperienceMultiplier = 1.f;
+
+	/** How soon before a hit a raised guard still counts as a perfect block (no damage). */
+	UPROPERTY(BlueprintReadOnly, Category = "Difficulty")
+	float PerfectBlockWindowSeconds = 0.25f;
 };
 
 namespace ShadowGodsDifficulty

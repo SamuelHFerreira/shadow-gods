@@ -5,6 +5,9 @@
 #include "Misc/AutomationTest.h"
 #include "Tests/ShadowGodsTestWorld.h"
 #include "Abilities/ShadowGodsCoreAttributeSet.h"
+#include "Abilities/ExecCalc_Damage.h"
+#include "Abilities/GA_Sprint.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Abilities/ShadowGodsNativeAbilities.h"
 #include "Abilities/ShadowGodsNativeEffects.h"
 #include "AI/Enemies/ShadowGodsEnemy_Undead.h"
@@ -107,14 +110,18 @@ bool FShadowGodsBlockingTest::RunTest(const FString& Parameters)
 	UAbilitySystemComponent* PlayerASC = Duel.Player->GetAbilitySystemComponent();
 	PlayerASC->AddLooseGameplayTag(ShadowGodsGameplayTags::State_Blocking);
 
-	// Blocked frontal hit: 15% of 23 health, 1.2 stamina per point of (unblocked) damage.
+	// No off-hand: a weapon guard. A blocked frontal hit lets its damage fraction of the 23
+	// health and its poise fraction through, and costs stamina per point of (unblocked) damage.
+	TestEqual(TEXT("Bare player guards with the weapon"), Duel.Player->GetGuardTier(), EShadowGodsGuardTier::Weapon);
+	const FShadowGodsGuardValues Guard = UExecCalc_Damage::GetGuardValues(EShadowGodsGuardTier::Weapon);
 	Hit(Duel.Wight, Duel.Player, 18.f, 40.f);
-	TestEqual(TEXT("Blocked hit deals 15% damage"), Duel.Player->GetHealth(), 100.f - 23.f * 0.15f, 0.01f);
-	TestEqual(TEXT("Blocked hit costs stamina"), Duel.Player->GetStamina(), 100.f - 23.f * 1.2f, 0.01f);
-	TestEqual(TEXT("Blocked hit deals 25% poise damage"), Duel.Player->GetPoise(), 50.f - 10.f, 0.01f);
+	TestEqual(TEXT("Blocked hit lets the guard's damage fraction through"), Duel.Player->GetHealth(), 100.f - 23.f * Guard.DamageFraction, 0.01f);
+	TestEqual(TEXT("Blocked hit costs stamina"), Duel.Player->GetStamina(), 100.f - 23.f * Guard.StaminaPerDamage, 0.01f);
+	TestEqual(TEXT("Blocked hit lets the guard's poise fraction through"), Duel.Player->GetPoise(), 50.f - 40.f * Guard.PoiseFraction, 0.01f);
 
 	// Not enough stamina: guard break, full damage, double poise damage (which staggers here).
 	SetAttribute(Duel.Player, UShadowGodsCoreAttributeSet::GetStaminaAttribute(), 5.f);
+	SetAttribute(Duel.Player, UShadowGodsCoreAttributeSet::GetPoiseAttribute(), 50.f);
 	const float Before = Duel.Player->GetHealth();
 	Hit(Duel.Wight, Duel.Player, 18.f, 40.f);
 	TestEqual(TEXT("Guard break takes full damage"), Before - Duel.Player->GetHealth(), 23.f, 0.01f);
@@ -128,6 +135,121 @@ bool FShadowGodsBlockingTest::RunTest(const FString& Parameters)
 	const float BeforeBack = Duel.Player->GetHealth();
 	Hit(Duel.Wight, Duel.Player, 18.f, 0.f);
 	TestEqual(TEXT("A hit from behind is not blocked"), BeforeBack - Duel.Player->GetHealth(), 23.f, 0.01f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsPerfectBlockTest, "ShadowGods.Combat.PerfectBlock", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsPerfectBlockTest::RunTest(const FString& Parameters)
+{
+	using namespace ShadowGodsGameplayTests;
+	FDuel Duel;
+	UAbilitySystemComponent* PlayerASC = Duel.Player->GetAbilitySystemComponent();
+	const FShadowGodsGuardValues Guard = UExecCalc_Damage::GetGuardValues(EShadowGodsGuardTier::Weapon);
+
+	// A guard raised fresh (it has been down for a while) is in its perfect-block window.
+	Duel.Player->NotifyGuardRaised();
+	PlayerASC->AddLooseGameplayTag(ShadowGodsGameplayTags::State_Blocking);
+	TestTrue(TEXT("Fresh guard: perfect-block window open"), Duel.Player->IsInPerfectBlockWindow());
+	Hit(Duel.Wight, Duel.Player, 18.f, 40.f);
+	TestEqual(TEXT("Perfect block: no health lost"), Duel.Player->GetHealth(), 100.f, 0.01f);
+	TestEqual(TEXT("Perfect block: no poise lost"), Duel.Player->GetPoise(), 50.f, 0.01f);
+	TestEqual(TEXT("Perfect block: a quarter of the stamina"), Duel.Player->GetStamina(), 100.f - 23.f * Guard.StaminaPerDamage * UExecCalc_Damage::PerfectBlockStaminaFraction, 0.01f);
+
+	// Lowering and at once re-raising the guard (block spam) gets no window.
+	Duel.Player->NotifyGuardLowered();
+	Duel.Player->NotifyGuardRaised();
+	TestFalse(TEXT("Re-raised at once: no perfect-block window"), Duel.Player->IsInPerfectBlockWindow());
+	Hit(Duel.Wight, Duel.Player, 18.f, 0.f);
+	TestEqual(TEXT("Re-raised guard blocks normally"), Duel.Player->GetHealth(), 100.f - 23.f * Guard.DamageFraction, 0.01f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsGuardTiersTest, "ShadowGods.Combat.EveryClassBlocksShieldBest", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsGuardTiersTest::RunTest(const FString& Parameters)
+{
+	using namespace ShadowGodsGameplayTests;
+	struct FCase { const TCHAR* ClassID; EShadowGodsGuardTier Tier; };
+	const FCase Cases[] = {
+		{ TEXT("Class_Warrior"), EShadowGodsGuardTier::Shield },
+		{ TEXT("Class_Cleric"), EShadowGodsGuardTier::Buckler },
+		{ TEXT("Class_Sorcerer"), EShadowGodsGuardTier::Weapon },
+		{ TEXT("Class_Rogue"), EShadowGodsGuardTier::Weapon },
+	};
+
+	float PreviousFraction = 0.f;
+	for (const FCase& Case : Cases)
+	{
+		FShadowGodsTestWorld TestWorld;
+		UShadowGodsProgressionSubsystem* Progression = TestWorld.GameInstance->GetSubsystem<UShadowGodsProgressionSubsystem>();
+		AShadowGodsPlayerCharacter* Pawn = TestWorld.Spawn<AShadowGodsPlayerCharacter>(FVector(0.f, 0.f, 100.f));
+		AShadowGodsPlayerState* PlayerState = TestWorld.Spawn<AShadowGodsPlayerState>();
+		AShadowGodsEnemy_Undead* Wight = TestWorld.Spawn<AShadowGodsEnemy_Undead>(FVector(200.f, 0.f, 100.f), FRotator(0.f, 180.f, 0.f));
+		if (!Progression || !Pawn || !PlayerState || !Wight)
+		{
+			AddError(TEXT("Test world setup failed"));
+			return false;
+		}
+		Pawn->SetPlayerState(PlayerState);
+		Progression->InitializeCharacter(PlayerState, Pawn, TEXT("Race_Human"), Case.ClassID);
+		Pawn->SetActorRotation(FRotator::ZeroRotator);
+
+		TestTrue(FString::Printf(TEXT("%s can block"), Case.ClassID), Pawn->HasAbilityForInput(EShadowGodsAbilityInputID::Block));
+		TestTrue(FString::Printf(TEXT("%s can sprint"), Case.ClassID), Pawn->HasAbilityForInput(EShadowGodsAbilityInputID::Sprint));
+		TestEqual(FString::Printf(TEXT("%s guard tier"), Case.ClassID), Pawn->GetGuardTier(), Case.Tier);
+
+		// The same hit unblocked, then blocked: the fraction that gets through is the tier's.
+		const float Full = Pawn->GetHealth();
+		Hit(Wight, Pawn, 18.f, 0.f);
+		const float Unblocked = Full - Pawn->GetHealth();
+		Pawn->RestoreVitals();
+		Pawn->GetAbilitySystemComponent()->AddLooseGameplayTag(ShadowGodsGameplayTags::State_Blocking);
+		Hit(Wight, Pawn, 18.f, 0.f);
+		const float Blocked = Full - Pawn->GetHealth();
+		const float Fraction = Unblocked > 0.f ? Blocked / Unblocked : 1.f;
+		TestEqual(FString::Printf(TEXT("%s blocked fraction"), Case.ClassID), Fraction, UExecCalc_Damage::GetGuardValues(Case.Tier).DamageFraction, 0.01f);
+		TestTrue(FString::Printf(TEXT("%s blocks no better than the class before it"), Case.ClassID), Fraction >= PreviousFraction);
+		PreviousFraction = Fraction;
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsSprintTest, "ShadowGods.Combat.SprintCostsStamina", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsSprintTest::RunTest(const FString& Parameters)
+{
+	using namespace ShadowGodsGameplayTests;
+	FDuel Duel;
+	AShadowGodsPlayerCharacter* Player = Duel.Player;
+	UAbilitySystemComponent* ASC = Player->GetAbilitySystemComponent();
+	UCharacterMovementComponent* Movement = Player->GetCharacterMovement();
+	ASC->GiveAbility(FGameplayAbilitySpec(UGA_Sprint::StaticClass(), 1, static_cast<int32>(EShadowGodsAbilityInputID::Sprint), Player));
+	ASC->GiveAbility(FGameplayAbilitySpec(UGA_GuardStance::StaticClass(), 1, static_cast<int32>(EShadowGodsAbilityInputID::Block), Player));
+
+	Player->Tick(0.f);
+	const float WalkSpeed = Movement->MaxWalkSpeed;
+	TestTrue(TEXT("Sprint starts"), ASC->TryActivateAbilityByClass(UGA_Sprint::StaticClass()));
+	TestTrue(TEXT("Sprinting"), Player->IsSprinting());
+	Player->Tick(0.f);
+	TestEqual(TEXT("Sprint is faster"), Movement->MaxWalkSpeed, WalkSpeed * 1.6f, 0.5f);
+
+	// Standing still costs nothing; running drains 16 stamina a second.
+	Player->Tick(1.f);
+	TestEqual(TEXT("No drain standing still"), Player->GetStamina(), 100.f, 0.01f);
+	Movement->Velocity = FVector(700.f, 0.f, 0.f);
+	Player->Tick(1.f);
+	TestEqual(TEXT("Running drains stamina"), Player->GetStamina(), 84.f, 0.5f);
+
+	// An empty bar ends the sprint, and an exhausted character can't start one.
+	SetAttribute(Player, UShadowGodsCoreAttributeSet::GetStaminaAttribute(), 5.f);
+	Player->Tick(1.f);
+	TestFalse(TEXT("Out of stamina: sprint ends"), Player->IsSprinting());
+	TestFalse(TEXT("Too little stamina to start"), ASC->TryActivateAbilityByClass(UGA_Sprint::StaticClass()));
+
+	// Any other action ends a sprint.
+	SetAttribute(Player, UShadowGodsCoreAttributeSet::GetStaminaAttribute(), 100.f);
+	TestTrue(TEXT("Sprint restarts"), ASC->TryActivateAbilityByClass(UGA_Sprint::StaticClass()));
+	TestTrue(TEXT("Guard goes up"), ASC->TryActivateAbilityByClass(UGA_GuardStance::StaticClass()));
+	TestFalse(TEXT("Raising the guard ends the sprint"), Player->IsSprinting());
+	TestTrue(TEXT("Guarding"), Player->HasGameplayTag(ShadowGodsGameplayTags::State_Blocking));
 	return true;
 }
 

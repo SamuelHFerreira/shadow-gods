@@ -31,6 +31,9 @@ UGA_ShadowGodsBase::UGA_ShadowGodsBase()
 	// Nothing can be started while dead or reeling from a stagger.
 	ActivationBlockedTags.AddTag(ShadowGodsGameplayTags::State_Dead);
 	ActivationBlockedTags.AddTag(ShadowGodsGameplayTags::State_Staggered);
+
+	// Any action (attack, block, roll, potion, spell) ends a sprint.
+	CancelAbilitiesWithTag.AddTag(ShadowGodsGameplayTags::Ability_Sprint);
 }
 
 float UGA_ShadowGodsBase::GetCooldownRemaining(const AShadowGodsCharacterBase* Character, TSubclassOf<UGameplayAbility> AbilityClass)

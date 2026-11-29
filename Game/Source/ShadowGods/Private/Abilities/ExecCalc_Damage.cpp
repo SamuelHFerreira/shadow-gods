@@ -1,6 +1,7 @@
 #include "Abilities/ExecCalc_Damage.h"
 #include "AbilitySystemComponent.h"
 #include "Abilities/ShadowGodsCoreAttributeSet.h"
+#include "Characters/ShadowGodsCharacterBase.h"
 #include "ShadowGodsGameplayTags.h"
 
 struct FShadowGodsDamageCaptures
@@ -25,6 +26,17 @@ UExecCalc_Damage::UExecCalc_Damage()
 {
 	RelevantAttributesToCapture.Add(GetShadowGodsDamageCaptures().AttackPowerDef);
 	RelevantAttributesToCapture.Add(GetShadowGodsDamageCaptures().DefenseDef);
+}
+
+FShadowGodsGuardValues UExecCalc_Damage::GetGuardValues(EShadowGodsGuardTier Tier)
+{
+	switch (Tier)
+	{
+	case EShadowGodsGuardTier::Shield: return { 0.15f, 0.25f, 1.2f };
+	case EShadowGodsGuardTier::Buckler: return { 0.3f, 0.4f, 1.3f };
+	case EShadowGodsGuardTier::Weapon:
+	default: return { 0.5f, 0.6f, 1.5f };
+	}
 }
 
 void UExecCalc_Damage::Execute_Implementation(const FGameplayEffectCustomExecutionParameters& ExecutionParams, FGameplayEffectCustomExecutionOutput& OutExecutionOutput) const
@@ -60,40 +72,53 @@ void UExecCalc_Damage::Execute_Implementation(const FGameplayEffectCustomExecuti
 	float FinalPoiseDamage = BasePoiseDamage;
 
 	// Blocking: only hits from the front are blocked. A blocked hit costs stamina instead of most
-	// of the health and poise; if stamina can't cover it the guard breaks and the hit lands in full.
+	// of the health and poise - how much gets through depends on what the guard is raised with (a
+	// shield best, a weapon worst). If stamina can't cover it the guard breaks and the hit lands in
+	// full. A guard raised just before the hit (the perfect-block window) stops it completely.
 	if (TargetASC && TargetASC->HasMatchingGameplayTag(ShadowGodsGameplayTags::State_Blocking) && FinalDamage > 0.f)
 	{
-		const AActor* TargetActor = TargetASC->GetAvatarActor();
+		AShadowGodsCharacterBase* TargetCharacter = Cast<AShadowGodsCharacterBase>(TargetASC->GetAvatarActor());
 		const UAbilitySystemComponent* SourceASC = ExecutionParams.GetSourceAbilitySystemComponent();
 		const AActor* SourceActor = SourceASC ? SourceASC->GetAvatarActor() : nullptr;
 
 		bool bFromFront = true;
-		if (TargetActor && SourceActor)
+		if (TargetCharacter && SourceActor)
 		{
-			const FVector ToSource = (SourceActor->GetActorLocation() - TargetActor->GetActorLocation()).GetSafeNormal2D();
-			bFromFront = FVector::DotProduct(TargetActor->GetActorForwardVector().GetSafeNormal2D(), ToSource) > 0.f;
+			const FVector ToSource = (SourceActor->GetActorLocation() - TargetCharacter->GetActorLocation()).GetSafeNormal2D();
+			bFromFront = FVector::DotProduct(TargetCharacter->GetActorForwardVector().GetSafeNormal2D(), ToSource) > 0.f;
 		}
 
 		if (bFromFront)
 		{
-			constexpr float BlockedDamageFraction = 0.15f;
-			constexpr float BlockedPoiseFraction = 0.25f;
-			constexpr float StaminaPerBlockedDamage = 1.2f;
+			const FShadowGodsGuardValues Guard = UExecCalc_Damage::GetGuardValues(TargetCharacter ? TargetCharacter->GetGuardTier() : EShadowGodsGuardTier::Weapon);
+			const bool bPerfect = TargetCharacter && TargetCharacter->IsInPerfectBlockWindow();
 
-			const float StaminaCost = FinalDamage * StaminaPerBlockedDamage;
+			const float StaminaCost = FinalDamage * Guard.StaminaPerDamage * (bPerfect ? PerfectBlockStaminaFraction : 1.f);
 			const float CurrentStamina = TargetASC->GetNumericAttribute(UShadowGodsCoreAttributeSet::GetStaminaAttribute());
-			if (CurrentStamina >= StaminaCost)
+			EShadowGodsHitFeedback Feedback = EShadowGodsHitFeedback::Blocked;
+			if (bPerfect)
 			{
-				FinalDamage *= BlockedDamageFraction;
-				FinalPoiseDamage *= BlockedPoiseFraction;
+				FinalDamage = 0.f;
+				FinalPoiseDamage = 0.f;
+				Feedback = EShadowGodsHitFeedback::PerfectBlock;
+			}
+			else if (CurrentStamina >= StaminaCost)
+			{
+				FinalDamage *= Guard.DamageFraction;
+				FinalPoiseDamage *= Guard.PoiseFraction;
 			}
 			else
 			{
-				// Guard break: the shield is knocked aside and the poise hit is doubled.
+				// Guard break: the guard is knocked aside and the poise hit is doubled.
 				FinalPoiseDamage *= 2.f;
+				Feedback = EShadowGodsHitFeedback::GuardBreak;
 			}
 
 			OutExecutionOutput.AddOutputModifier(FGameplayModifierEvaluatedData(UShadowGodsCoreAttributeSet::GetStaminaAttribute(), EGameplayModOp::Additive, -FMath::Min(StaminaCost, CurrentStamina)));
+			if (TargetCharacter)
+			{
+				TargetCharacter->ReportHitFeedback(Feedback, SourceActor);
+			}
 		}
 	}
 

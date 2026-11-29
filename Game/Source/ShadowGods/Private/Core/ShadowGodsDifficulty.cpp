@@ -19,6 +19,7 @@ namespace ShadowGodsDifficulty
 			Settings.FreePotionRefill = 5;
 			Settings.PotionHealFraction = 0.5f;
 			Settings.ExperienceMultiplier = 1.5f;
+			Settings.PerfectBlockWindowSeconds = 0.35f;
 			break;
 
 		case EShadowGodsDifficulty::Hard:
@@ -32,6 +33,7 @@ namespace ShadowGodsDifficulty
 			Settings.FreePotionRefill = 3;
 			Settings.PotionHealFraction = 0.35f;
 			Settings.ExperienceMultiplier = 1.f;
+			Settings.PerfectBlockWindowSeconds = 0.2f;
 			break;
 
 		case EShadowGodsDifficulty::Normal:

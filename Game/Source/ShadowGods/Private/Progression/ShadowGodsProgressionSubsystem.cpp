@@ -10,6 +10,7 @@
 #include "Data/ShadowGodsDataSubsystem.h"
 #include "Abilities/ShadowGodsCoreAttributeSet.h"
 #include "Abilities/ShadowGodsNativeAbilities.h"
+#include "Abilities/GA_Sprint.h"
 #include "Core/ShadowGodsMessages.h"
 #include "ShadowGods.h"
 
@@ -126,6 +127,19 @@ void UShadowGodsProgressionSubsystem::InitializeCharacter(AShadowGodsPlayerState
 	// Every player can drink potions; it is not a talent.
 	ASC->GiveAbility(FGameplayAbilitySpec(UGA_DrinkPotion::StaticClass(), 1, static_cast<int32>(EShadowGodsAbilityInputID::UseItem), Pawn));
 	ASC->GiveAbility(FGameplayAbilitySpec(UGA_DrinkTonic::StaticClass(), 1, static_cast<int32>(EShadowGodsAbilityInputID::UseTonic), Pawn));
+	ASC->GiveAbility(FGameplayAbilitySpec(UGA_Sprint::StaticClass(), 1, static_cast<int32>(EShadowGodsAbilityInputID::Sprint), Pawn));
+
+	// Everyone can raise a guard; a class whose starting talents bring their own (the Warrior's
+	// Shield Block) keeps that one. How well it blocks depends on the off-hand (GetGuardTier).
+	bool bHasGuard = false;
+	for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
+	{
+		bHasGuard |= Spec.InputID == static_cast<int32>(EShadowGodsAbilityInputID::Block);
+	}
+	if (!bHasGuard)
+	{
+		ASC->GiveAbility(FGameplayAbilitySpec(UGA_GuardStance::StaticClass(), 1, static_cast<int32>(EShadowGodsAbilityInputID::Block), Pawn));
+	}
 
 	bool bHasLightAttack = false;
 	for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())

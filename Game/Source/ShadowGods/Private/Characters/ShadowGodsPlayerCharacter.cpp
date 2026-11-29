@@ -65,6 +65,7 @@ void AShadowGodsPlayerCharacter::SetupPlayerInputComponent(UInputComponent* Play
 	PlayerInputComponent->BindAction("Jump", IE_Released, this, &ACharacter::StopJumping);
 
 	PlayerInputComponent->BindAction("Dodge", IE_Pressed, this, &AShadowGodsPlayerCharacter::OnDodgePressed);
+	PlayerInputComponent->BindAction("Dodge", IE_Released, this, &AShadowGodsPlayerCharacter::OnDodgeReleased);
 	PlayerInputComponent->BindAction("LightAttack", IE_Pressed, this, &AShadowGodsPlayerCharacter::OnLightAttackPressed);
 	PlayerInputComponent->BindAction("Block", IE_Pressed, this, &AShadowGodsPlayerCharacter::OnBlockPressed);
 	PlayerInputComponent->BindAction("Block", IE_Released, this, &AShadowGodsPlayerCharacter::OnBlockReleased);
@@ -106,6 +107,53 @@ void AShadowGodsPlayerCharacter::Tick(float DeltaSeconds)
 	if (IsLocallyControlled())
 	{
 		TickLockOn(DeltaSeconds);
+		TickSprint(DeltaSeconds);
+	}
+}
+
+void AShadowGodsPlayerCharacter::SetWantsToSprint(bool bWants)
+{
+	bWantsSprint = bWants;
+	if (!bWants && IsSprinting())
+	{
+		ReleaseAbilityInput(EShadowGodsAbilityInputID::Sprint);
+	}
+}
+
+void AShadowGodsPlayerCharacter::TickSprint(float DeltaSeconds)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (bDodgeKeyDown && !bDodgeKeyHeldForSprint && Now - DodgeKeyDownTime >= SprintHoldSeconds)
+	{
+		bDodgeKeyHeldForSprint = true;
+		SetWantsToSprint(true);
+	}
+
+	const UCharacterMovementComponent* Movement = GetCharacterMovement();
+	const bool bMoving = Movement && Movement->GetCurrentAcceleration().SizeSquared() > 1.f && Movement->IsMovingOnGround();
+	if (bWantsSprint)
+	{
+		if (IsSprinting() && !bMoving)
+		{
+			// Standing still with the key held: no sprint, so stamina regenerates.
+			ReleaseAbilityInput(EShadowGodsAbilityInputID::Sprint);
+		}
+		else if (!IsSprinting() && bMoving && Now >= NextSprintAttemptTime)
+		{
+			NextSprintAttemptTime = Now + 0.25;
+			PressAbilityInput(EShadowGodsAbilityInputID::Sprint);
+		}
+	}
+
+	if (FollowCamera)
+	{
+		if (BaseFieldOfView < 0.f)
+		{
+			BaseFieldOfView = FollowCamera->FieldOfView;
+		}
+		const float SpeedFraction = FMath::Clamp((GetVelocity().Size2D() - BaseWalkSpeed) / (BaseWalkSpeed * (SprintSpeedMultiplier - 1.f)), 0.f, 1.f);
+		const float Target = BaseFieldOfView + (IsSprinting() ? SprintFieldOfViewBoost * SpeedFraction : 0.f);
+		FollowCamera->SetFieldOfView(FMath::FInterpTo(FollowCamera->FieldOfView, Target, DeltaSeconds, 5.f));
 	}
 }
 
@@ -191,6 +239,20 @@ void AShadowGodsPlayerCharacter::ReleaseAbilityInput(EShadowGodsAbilityInputID I
 	}
 }
 
+EShadowGodsGuardTier AShadowGodsPlayerCharacter::GetGuardTier() const
+{
+	// The off-hand decides the guard (GDD/items-and-economy.md).
+	if (EquippedItemIDs.Contains(FName(TEXT("Item_KiteShield"))))
+	{
+		return EShadowGodsGuardTier::Shield;
+	}
+	if (EquippedItemIDs.Contains(FName(TEXT("Item_Buckler"))))
+	{
+		return EShadowGodsGuardTier::Buckler;
+	}
+	return EShadowGodsGuardTier::Weapon;
+}
+
 bool AShadowGodsPlayerCharacter::HasAbilityForInput(EShadowGodsAbilityInputID InputID) const
 {
 	return GetAbilityClassForInput(InputID) != nullptr;
@@ -212,7 +274,31 @@ TSubclassOf<UGameplayAbility> AShadowGodsPlayerCharacter::GetAbilityClassForInpu
 	return nullptr;
 }
 
-void AShadowGodsPlayerCharacter::OnDodgePressed() { PressAbilityInput(EShadowGodsAbilityInputID::Dodge); }
+void AShadowGodsPlayerCharacter::OnDodgePressed()
+{
+	// Decided on release (a roll) or after SprintHoldSeconds (a sprint), like most Souls-likes.
+	bDodgeKeyDown = true;
+	bDodgeKeyHeldForSprint = false;
+	DodgeKeyDownTime = GetWorld()->GetTimeSeconds();
+}
+
+void AShadowGodsPlayerCharacter::OnDodgeReleased()
+{
+	if (!bDodgeKeyDown)
+	{
+		return;
+	}
+	bDodgeKeyDown = false;
+	if (bDodgeKeyHeldForSprint)
+	{
+		SetWantsToSprint(false);
+	}
+	else
+	{
+		PressAbilityInput(EShadowGodsAbilityInputID::Dodge);
+	}
+}
+
 void AShadowGodsPlayerCharacter::OnLightAttackPressed() { PressAbilityInput(EShadowGodsAbilityInputID::LightAttack); }
 void AShadowGodsPlayerCharacter::OnBlockPressed() { PressAbilityInput(EShadowGodsAbilityInputID::Block); }
 void AShadowGodsPlayerCharacter::OnBlockReleased() { ReleaseAbilityInput(EShadowGodsAbilityInputID::Block); }

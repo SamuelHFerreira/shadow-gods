@@ -41,7 +41,9 @@ enum class EShadowGodsAbilityInputID : uint8
 	/** Drink a healing potion (UGA_DrinkPotion, granted to every player). */
 	UseItem,
 	/** Drink a stamina tonic (UGA_DrinkTonic, granted to every player). */
-	UseTonic
+	UseTonic,
+	/** Sprint while held (UGA_Sprint, granted to every player; the Dodge key held down). */
+	Sprint
 };
 
 /** Row of DT_UnlockConditions.csv. Referenced by FST_TalentDefinition::UnlockConditionID. */

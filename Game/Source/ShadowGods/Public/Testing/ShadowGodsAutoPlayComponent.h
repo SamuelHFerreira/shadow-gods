@@ -218,6 +218,11 @@ private:
 	float DamageTaken = 0.f;
 	int32 DodgesAttempted = 0;
 	int32 BlocksAttempted = 0;
+	int32 BlocksLanded = 0;
+	int32 PerfectBlocks = 0;
+	int32 GuardBreaks = 0;
+	bool bWantSprint = false;
+	float SprintSeconds = 0.f;
 	int32 TelegraphsMissed = 0;
 	int32 AttacksPressed = 0;
 	int32 LastSeenDeaths = 0;

@@ -172,6 +172,13 @@ UGE_Item_KiteShield::UGE_Item_KiteShield()
 	AddModifier(UAttrs::GetMaxPoiseAttribute(), EGameplayModOp::Additive, 10.f);
 }
 
+UGE_Item_Buckler::UGE_Item_Buckler()
+{
+	MakeInfinite();
+	AddModifier(UAttrs::GetDefenseAttribute(), EGameplayModOp::Additive, 1.f);
+	AddModifier(UAttrs::GetMaxPoiseAttribute(), EGameplayModOp::Additive, 5.f);
+}
+
 UGE_Item_HolySymbol::UGE_Item_HolySymbol() { MakeInfinite(); AddModifier(UAttrs::GetMaxManaAttribute(), EGameplayModOp::Additive, 20.f); }
 UGE_Item_SpellbookTome::UGE_Item_SpellbookTome() { MakeInfinite(); AddModifier(UAttrs::GetMaxManaAttribute(), EGameplayModOp::Additive, 20.f); }
 
