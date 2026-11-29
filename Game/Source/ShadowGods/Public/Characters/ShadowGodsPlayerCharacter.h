@@ -171,6 +171,9 @@ private:
 	bool bDodgeKeyHeldForSprint = false;
 	double DodgeKeyDownTime = 0.0;
 	bool bWantsSprint = false;
+	bool bWasSprinting = false;
+	/** The last sprint ran the stamina bar dry: don't resume until it has refilled somewhat. */
+	bool bSprintExhausted = false;
 	double NextSprintAttemptTime = 0.0;
 	float BaseFieldOfView = -1.f;
 };

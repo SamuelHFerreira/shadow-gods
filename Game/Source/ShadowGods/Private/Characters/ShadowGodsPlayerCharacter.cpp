@@ -113,6 +113,10 @@ void AShadowGodsPlayerCharacter::Tick(float DeltaSeconds)
 
 void AShadowGodsPlayerCharacter::SetWantsToSprint(bool bWants)
 {
+	if (bWants && !bWantsSprint)
+	{
+		bSprintExhausted = false; // a fresh press may try straight away
+	}
 	bWantsSprint = bWants;
 	if (!bWants && IsSprinting())
 	{
@@ -129,9 +133,21 @@ void AShadowGodsPlayerCharacter::TickSprint(float DeltaSeconds)
 		SetWantsToSprint(true);
 	}
 
+	// Ran dry: keep running at normal speed instead of stuttering in and out of a sprint.
+	const bool bSprinting = IsSprinting();
+	if (bWasSprinting && !bSprinting && GetStamina() < 1.f)
+	{
+		bSprintExhausted = true;
+	}
+	if (bSprintExhausted && GetStamina() >= GetMaxStamina() * 0.4f)
+	{
+		bSprintExhausted = false;
+	}
+	bWasSprinting = bSprinting;
+
 	const UCharacterMovementComponent* Movement = GetCharacterMovement();
 	const bool bMoving = Movement && Movement->GetCurrentAcceleration().SizeSquared() > 1.f && Movement->IsMovingOnGround();
-	if (bWantsSprint)
+	if (bWantsSprint && !bSprintExhausted)
 	{
 		if (IsSprinting() && !bMoving)
 		{
