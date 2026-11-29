@@ -546,8 +546,13 @@ void UShadowGodsSliceWorldSubsystem::GetRouteToLocation(const FVector& From, con
 
 	// An agent replanning on the way may already be past the first waypoints (a street's end, a
 	// gate): drop those it has passed when the way on is clear, so it never turns back for them.
+	// The tower's ramp is only climbed from its foot: beside it, the ramp's side is a wall.
+	auto BesideRamp = [&RampTop](const FVector& Location, const FVector& Next)
+	{
+		return FVector::Dist2D(Next, RampTop) < 1.f && FMath::Abs(Location.Y) > RampHalfWidth - 40.f;
+	};
 	while (OutRoute.Num() > 1 && FVector::Dist2D(From, OutRoute[1]) < FVector::Dist2D(OutRoute[0], OutRoute[1])
-		&& !ShadowGodsSliceRoutes::HitsCrag(From, OutRoute[1]) && !Blocked(From, OutRoute[1]))
+		&& !ShadowGodsSliceRoutes::HitsCrag(From, OutRoute[1]) && !Blocked(From, OutRoute[1]) && !BesideRamp(From, OutRoute[1]))
 	{
 		OutRoute.RemoveAt(0);
 	}

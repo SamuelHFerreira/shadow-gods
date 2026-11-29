@@ -539,6 +539,13 @@ bool FShadowGodsTownRouteTest::RunTest(const FString& Parameters)
 	}
 
 
+	// Up Duskwatch's platform only by its ramp: from beside the ramp, back to its foot first.
+	{
+		TArray<FVector> Route;
+		Slice->GetRoute(FVector(TowerPlatformCenter.X - TowerPlatformHalfSize - 40.f, RampHalfWidth + 40.f, 100.f), UShadowGodsSliceWorldSubsystem::POI_DuskwatchTop, Route);
+		TestTrue(TEXT("From beside the ramp, the way up starts at its foot"), Route.Num() > 0 && Route[0].X < RampStartX);
+	}
+
 	// The autoplay bot replans every couple of seconds from wherever it has got to: walking each
 	// route that way must arrive, not go back and forth (a detour taken on every replan did).
 	for (const FVector& Start : Starts)
