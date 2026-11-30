@@ -483,7 +483,8 @@ void AShadowGodsPlayerCharacter::TickLockOn(float DeltaSeconds)
 		return;
 	}
 
-	if (!Target || Target->IsDead() || FVector::Dist(Target->GetActorLocation(), GetActorLocation()) > LockOnRange * 1.3f)
+	// Dead or yielded: no longer hostile, so the lock lets go.
+	if (!Target || !IsHostileTo(Target) || FVector::Dist(Target->GetActorLocation(), GetActorLocation()) > LockOnRange * 1.3f)
 	{
 		LockOnTarget = nullptr;
 		ServerSetLockOnTarget(nullptr);

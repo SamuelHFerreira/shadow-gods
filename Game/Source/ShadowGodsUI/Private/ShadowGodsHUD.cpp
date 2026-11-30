@@ -431,7 +431,7 @@ void AShadowGodsHUD::DrawEnemyInfo(const AShadowGodsPlayerCharacter& Character)
 	for (TActorIterator<AShadowGodsEnemyCharacterBase> It(GetWorld()); It; ++It)
 	{
 		const AShadowGodsEnemyCharacterBase* Enemy = *It;
-		if (Enemy->IsDead())
+		if (Enemy->IsDead() || Enemy->IsYielded())
 		{
 			continue;
 		}
@@ -474,6 +474,11 @@ void AShadowGodsHUD::DrawEnemyInfo(const AShadowGodsPlayerCharacter& Character)
 		const float Y = Canvas->ClipY - 140.f * S;
 		DrawTextLine(Boss->EnemyDisplayName.ToString(), X, Y - 30.f * S, ShadowGodsHUDStyle::Text, 1.f);
 		DrawBar(X, Y, Width, 16.f * S, Boss->GetHealthFraction(), ShadowGodsHUDStyle::Health, FString());
+		if (Boss->YieldHealthFraction > 0.f)
+		{
+			// A gold notch where the boss will yield.
+			DrawRect(ShadowGodsHUDStyle::Gold, X + Width * Boss->YieldHealthFraction - 1.5f * S, Y - 4.f * S, 3.f * S, 24.f * S);
+		}
 	}
 }
 

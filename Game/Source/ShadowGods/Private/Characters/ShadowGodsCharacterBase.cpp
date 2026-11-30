@@ -122,6 +122,12 @@ bool AShadowGodsCharacterBase::IsHostileTo(const AActor* Other) const
 		return false;
 	}
 
+	// A yielded enemy is out of the fight for good, on every machine (the tag replicates; Team does not).
+	if (HasGameplayTag(ShadowGodsGameplayTags::State_Yielded) || OtherCharacter->HasGameplayTag(ShadowGodsGameplayTags::State_Yielded))
+	{
+		return false;
+	}
+
 	return Team != EShadowGodsTeam::Neutral
 		&& OtherCharacter->Team != EShadowGodsTeam::Neutral
 		&& Team != OtherCharacter->Team;

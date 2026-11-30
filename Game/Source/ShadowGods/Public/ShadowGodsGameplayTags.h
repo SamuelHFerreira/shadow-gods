@@ -22,6 +22,7 @@ namespace ShadowGodsGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Attacking_Windup);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Stealth);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Sprinting);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Yielded);
 
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Interruptible);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Sprint);
