@@ -235,6 +235,14 @@ materials sample ORM with a Linear Color sampler, which a BC7 texture requires.
     (bone, transform, per body and side) and what every look wears come from one generated table,
     `Private/Art/ShadowGodsGearKitTable.inl` (`python3 -m sgde.generators.gear_table`, from the
     SGDE manifest and `specs/gear/_looks.json`).
+  - **Looks** (`Public/Art/ShadowGodsCharacterLook.h`). Each archetype (a `ClassID`, an `EnemyID`
+    or an NPC's `ArtLook`) registers its look with `ShadowGodsLooks::Register` from its own
+    content's file, `Private/Art/Looks/ShadowGodsLooks_<Continent>.cpp`
+    (`ShadowGodsLooks_Classes.cpp` holds the playable classes), so a continent never edits a
+    shared file. A look holds the procedural fallback (surfaces, weapons, headgear, scale) and, in
+    `KitLook`, the gear-kit look it dresses in (by default its own archetype's). A new NPC can
+    therefore wear an existing kit look, scaled as a dwarf, until its own is generated.
+    `ShadowGods.Art.LookRegistryResolves` checks that every class, enemy and kit look resolves.
   - **Races** choose the head (a dwarf's broad face and braided beard, an elf's pointed ears, a
     halfling's rounder face) and keep its true proportions whatever the body's race scale.
   - **Fallbacks.** Without the garments the plain mannequin is dressed in the garments' cloth

@@ -13,6 +13,7 @@ class UPrimitiveComponent;
 class UProceduralMeshComponent;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
+namespace ShadowGodsCharacterArt { struct FLook; }
 
 /**
  * Dresses a character with the ShadowGodsArt plugin's mannequin (Game/Docs/art-pipeline.md): a
@@ -29,6 +30,7 @@ class UStaticMeshComponent;
  * Purely cosmetic: never created on dedicated servers, and the placeholder shapes return when the
  * art plugin is missing.
  *
+ * Each archetype's look is registered per continent (ShadowGodsCharacterLook.h, ShadowGodsLooks).
  * Looks come from the generated gear kit first (ShadowGodsGearKit, built by the SGDE toolkit): the
  * mannequin split into body regions, skinned undersuit garments that follow it through
  * SetLeaderPoseComponent (the regions they cover are hidden), stylised heads, and rigid pieces
@@ -60,16 +62,13 @@ public:
 	void SetBodyTint(const FLinearColor& Tint);
 
 private:
-	struct FLook;
-	static FLook MakeLook(FName Archetype, FName Race);
-
 	bool TryDress();
 	/** Dresses the figure from the gear kit; false (nothing changed) when the kit can't dress it. */
-	bool TryDressKit(const FLook& Look, FName Archetype, FName Race);
+	bool TryDressKit(const ShadowGodsCharacterArt::FLook& Look, FName Archetype, FName Race);
 	void SetKitEnraged(bool bEnraged);
 	/** Removes the gear and outfit so the next tick dresses the figure afresh. */
 	void Undress();
-	void BuildGear(const FLook& Look);
+	void BuildGear(const ShadowGodsCharacterArt::FLook& Look);
 	UProceduralMeshComponent* AttachGear(class FShadowGodsMeshBuilder& Builder, FName Bone, const FTransform& Offset, bool bTracksGlow);
 	UAnimMontage* PlayAnimation(UAnimSequenceBase* Animation, float PlayRate, float StartAt = 0.f, float BlendIn = 0.12f, int32 LoopCount = 1);
 	void UpdateAttack(bool bWindingUp);
