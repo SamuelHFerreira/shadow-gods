@@ -1,4 +1,5 @@
 #include "Art/ShadowGodsBerthComponent.h"
+#include "Art/ShadowGodsAirshipComponent.h"
 #include "Art/ShadowGodsArtSubsystem.h"
 #include "Art/ShadowGodsMeshBuilder.h"
 #include "Core/ShadowGodsPlayerState.h"
@@ -57,6 +58,11 @@ void UShadowGodsBerthComponent::BeginPlay()
 #endif
 }
 
+void UShadowGodsBerthComponent::SetPreview(const TArray<FName>& Vessels)
+{
+	Preview = Vessels;
+}
+
 TArray<FName> UShadowGodsBerthComponent::GetWantedVessels() const
 {
 	const int32 Count = ShadowGodsGaleport::GetPlan().Berths.Num();
@@ -105,6 +111,13 @@ void UShadowGodsBerthComponent::Show(int32 SlotIndex, FName VesselID)
 	FSlot& Slot = Slots[SlotIndex];
 	if (UPrimitiveComponent* Old = Visuals[SlotIndex])
 	{
+		// With her screws.
+		TArray<USceneComponent*> Children;
+		Old->GetChildrenComponents(true, Children);
+		for (USceneComponent* Child : Children)
+		{
+			Child->DestroyComponent();
+		}
 		Old->DestroyComponent();
 	}
 	Visuals[SlotIndex] = nullptr;
@@ -139,18 +152,12 @@ UPrimitiveComponent* UShadowGodsBerthComponent::MakeVisual(const FShadowGodsVess
 		return nullptr;
 	}
 
-	// The class's kit mesh (bow along +X, deck edge amidships at the origin), when the plugin has it.
+	// The class's kit mesh (bow along +X, deck edge amidships at the origin) and her idling screws,
+	// when the plugin has it; tagged with her item ID for the art review.
 	if (UStaticMesh* Kit = Art->GetStaticMesh(ShadowGodsVessels::GetKitMeshPath(Vessel)))
 	{
-		UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(Owner);
-		Mesh->SetMobility(EComponentMobility::Movable);
-		Mesh->SetStaticMesh(Kit);
-		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Mesh->SetCanEverAffectNavigation(false);
-		Mesh->SetupAttachment(Owner->GetRootComponent());
-		Mesh->RegisterComponent();
 		OutBounds = Kit->GetBoundingBox();
-		return Mesh;
+		return UShadowGodsAirshipComponent::Create(*Owner, *Kit, Owner->GetActorTransform(), UShadowGodsAirshipComponent::MooredRevolutionsPerSecond, true, Vessel.ItemID);
 	}
 
 	// Until then, the harbour's ship design her class maps to, at her size.

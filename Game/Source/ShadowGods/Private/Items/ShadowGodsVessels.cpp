@@ -1,6 +1,7 @@
 #include "Items/ShadowGodsVessels.h"
 #include "Items/ShadowGodsInventoryComponent.h"
 #include "Items/ShadowGodsItemTypes.h"
+#include "Art/ShadowGodsAirshipComponent.h"
 #include "Art/ShadowGodsArtSubsystem.h"
 #include "Data/ShadowGodsDataSubsystem.h"
 #include "Engine/DataTable.h"
@@ -47,7 +48,7 @@ namespace ShadowGodsVessels
 			// The Captain's first command (Quest_Cap_FirstCommand): never sold.
 			{ TEXT("Vessel_WrensLantern"), TEXT("Tern"), TEXT("Courier Cutter"), TEXT("Wren's Lantern"), 21.f, TEXT("3-4"),
 				TEXT("Seventy feet of ironwood and two aether cells, and the crew already salutes the coat."),
-				TEXT("Courier"), nullptr, nullptr, TEXT("Cloth_Rough:Crimson") },
+				TEXT("Courier"), nullptr, nullptr, TEXT("Cloth_Rough:Crimson"), TEXT("WrensLantern") },
 		};
 		return Catalogue;
 	}
@@ -64,7 +65,7 @@ namespace ShadowGodsVessels
 
 	FString GetKitMeshPath(const FShadowGodsVesselInfo& Vessel)
 	{
-		return FString::Printf(TEXT("%s/Meshes/Airships/SM_Airship_%s.SM_Airship_%s"), UShadowGodsArtSubsystem::MountRoot, Vessel.ClassName, Vessel.ClassName);
+		return UShadowGodsAirshipComponent::GetKitPath(Vessel.KitLivery ? FString::Printf(TEXT("%s_%s"), Vessel.ClassName, Vessel.KitLivery) : FString(Vessel.ClassName));
 	}
 
 	int32 GetPrice(int32 ListPrice, FName BuyerClassID)

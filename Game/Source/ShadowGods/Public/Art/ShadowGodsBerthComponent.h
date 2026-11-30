@@ -16,7 +16,8 @@ struct FShadowGodsVesselInfo;
  * stand-in - fitted to the berth. The harbour's own ship moored at a player's berth is hidden
  * while the player's ship is there.
  *
- * -SGBerthPreview=<ItemID,...> fills the berths with those vessels instead (art review).
+ * -SGBerthPreview=<ItemID,...> fills the berths with those vessels instead (art review). A kit ship
+ * is a UShadowGodsAirshipComponent (her screws idling), tagged with her item ID.
  */
 UCLASS(ClassGroup = (ShadowGods))
 class SHADOWGODS_API UShadowGodsBerthComponent : public UActorComponent
@@ -28,6 +29,9 @@ public:
 
 	/** A berth of the Galeport plan to draw, and the harbour's own ship moored there (or null). Before registering. */
 	void AddBerth(int32 BerthIndex, AActor* MooredShip);
+
+	/** Fills the berths with these vessels (berth order) instead of the players' flagships; empty: the players' again (art review). */
+	void SetPreview(const TArray<FName>& Vessels);
 
 	/** The vessel drawn at each added berth (None: empty). */
 	TArray<FName> GetShownVessels() const;

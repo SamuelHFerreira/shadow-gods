@@ -347,8 +347,11 @@ bool FShadowGodsVesselsResolveTest::RunTest(const FString& Parameters)
 		TestEqual(FString::Printf(TEXT("%s's DisplayName in DT_Items.csv reads as the catalogue names her"), *ID), Item->DisplayName.ToString(), ShadowGodsVessels::GetDisplayName(Vessel));
 		TestTrue(FString::Printf(TEXT("%s has a value"), *ID), Item->BaseValue > 0);
 		TestTrue(FString::Printf(TEXT("%s has her facts"), *ID), Vessel.ClassName && Vessel.Kind && Vessel.Crew && Vessel.RoleLine && Vessel.FallbackDesign && Vessel.LengthMeters > 0.f);
+		// A named ship wears her own livery of her class's kit mesh (SGDE: Airship_Tern_WrensLantern).
+		const FString Kit = Vessel.KitLivery ? FString::Printf(TEXT("%s_%s"), Vessel.ClassName, Vessel.KitLivery) : FString(Vessel.ClassName);
 		TestEqual(FString::Printf(TEXT("%s's kit mesh"), *ID), ShadowGodsVessels::GetKitMeshPath(Vessel),
-			FString::Printf(TEXT("/ShadowGodsArt/Meshes/Airships/SM_Airship_%s.SM_Airship_%s"), Vessel.ClassName, Vessel.ClassName));
+			FString::Printf(TEXT("/ShadowGodsArt/Meshes/Airships/SM_Airship_%s.SM_Airship_%s"), *Kit, *Kit));
+		TestTrue(FString::Printf(TEXT("%s: only a named ship has a livery of her own"), *ID), (Vessel.KitLivery != nullptr) == (Vessel.ShipName != nullptr));
 		const bool bWarship = Vessel.ItemID == TEXT("Vessel_Skua") || Vessel.ItemID == TEXT("Vessel_Albatross");
 		TestTrue(FString::Printf(TEXT("%s: %s"), *ID, bWarship ? TEXT("Captains only") : TEXT("anyone may buy her")),
 			bWarship ? Item->RestrictedToClassIDs == TArray<FName>({ TEXT("Class_Captain") }) : Item->RestrictedToClassIDs.Num() == 0);

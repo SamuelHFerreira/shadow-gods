@@ -37,6 +37,9 @@ struct FShadowGodsVesselInfo
 	const TCHAR* FallbackHull = nullptr;
 	const TCHAR* FallbackEnvelope = nullptr;
 	const TCHAR* FallbackBands = nullptr;
+
+	/** A named ship's own livery of her class's kit mesh (SM_Airship_<ClassName>_<KitLivery>); nullptr: the class's. */
+	const TCHAR* KitLivery = nullptr;
 };
 
 namespace ShadowGodsVessels
@@ -51,7 +54,10 @@ namespace ShadowGodsVessels
 	/** "Tern-class Courier Cutter", or a named ship's name ("Wren's Lantern"). */
 	SHADOWGODS_API FString GetDisplayName(const FShadowGodsVesselInfo& Vessel);
 
-	/** The kit mesh's object path: /ShadowGodsArt/Meshes/Airships/SM_Airship_<ClassName>. Bow along +X, deck edge amidships at the origin. */
+	/**
+	 * The kit mesh's object path: /ShadowGodsArt/Meshes/Airships/SM_Airship_<ClassName>[_<KitLivery>]
+	 * (UShadowGodsAirshipComponent). Bow along +X, deck edge amidships at the origin.
+	 */
 	SHADOWGODS_API FString GetKitMeshPath(const FShadowGodsVesselInfo& Vessel);
 
 	/** What a ship listed at ListPrice costs a buyer of this class: Captains get CaptainDiscountPercent off. */
