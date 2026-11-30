@@ -13,6 +13,7 @@
 #include "Misc/Paths.h"
 #include "ShadowGods.h"
 #include "ShadowGodsGameplayTags.h"
+#include "World/ShadowGodsSliceWorldSubsystem.h"
 
 namespace ShadowGodsMusic
 {
@@ -108,27 +109,17 @@ void UShadowGodsMusicDirector::SetMood(EMood NewMood)
 	UE_LOG(LogShadowGods, Log, TEXT("Music: %s"), Track.IsNone() ? TEXT("silence") : *Track.ToString());
 }
 
-void UShadowGodsMusicDirector::SetAmbience(ShadowGodsSliceLayout::EArea NewArea)
+void UShadowGodsMusicDirector::SetAmbience(FName Bed)
 {
-	if (bHasArea && NewArea == Area)
+	if (Bed == AmbienceBed)
 	{
 		return;
 	}
-	bHasArea = true;
-	Area = NewArea;
+	AmbienceBed = Bed;
 	UShadowGodsAudioSubsystem* Audio = UShadowGodsAudioSubsystem::Get(GetWorld());
 	if (!Audio)
 	{
 		return;
-	}
-	using ShadowGodsSliceLayout::EArea;
-	FName Bed = TEXT("Amb_Wind");
-	switch (NewArea)
-	{
-	case EArea::Village: Bed = TEXT("Amb_Village"); break;
-	case EArea::Forest: Bed = TEXT("Amb_Forest"); break;
-	case EArea::Barrow: Bed = TEXT("Amb_Barrow"); break;
-	default: break;
 	}
 	if (Ambience)
 	{
@@ -277,7 +268,9 @@ void UShadowGodsMusicDirector::Tick(float DeltaTime)
 	const AShadowGodsCharacterBase* Pawn = Controller ? Cast<AShadowGodsCharacterBase>(Controller->GetPawn()) : nullptr;
 	if (Pawn)
 	{
-		SetAmbience(ShadowGodsSliceLayout::GetAreaAt(Pawn->GetActorLocation()));
+		// The bed of the site the pawn stands on (IShadowGodsContinentSite::GetAmbienceAt).
+		const UShadowGodsSliceWorldSubsystem* Sites = UShadowGodsSliceWorldSubsystem::Get(World);
+		SetAmbience(Sites ? Sites->GetAmbienceAt(Pawn->GetActorLocation()) : FName(TEXT("Amb_Wind")));
 
 		const bool bDead = Pawn->IsDead();
 		if (bDead && !bLocalDead)

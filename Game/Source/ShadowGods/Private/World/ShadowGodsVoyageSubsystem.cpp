@@ -1,6 +1,5 @@
 #include "World/ShadowGodsVoyageSubsystem.h"
-#include "World/ShadowGodsGaleportLayout.h"
-#include "World/ShadowGodsSliceLayout.h"
+#include "World/ShadowGodsContinentSite.h"
 #include "World/ShadowGodsSliceWorldSubsystem.h"
 #include "Core/ShadowGodsMessages.h"
 #include "Core/ShadowGodsPlayerController.h"
@@ -49,15 +48,15 @@ void UShadowGodsVoyageSubsystem::Deinitialize()
 
 const TArray<FShadowGodsMooring>& UShadowGodsVoyageSubsystem::GetMoorings()
 {
+	// Every site's moorings, in site order (the home site's first; see FShadowGodsSiteRegistrar).
 	static const TArray<FShadowGodsMooring> Moorings = []
 	{
-		using namespace ShadowGodsSliceLayout;
-		return TArray<FShadowGodsMooring>{
-			{ UShadowGodsSliceWorldSubsystem::POI_GaleportFerry, TEXT("Galeport's Grand Pier"), TEXT("npc_ferry_galeport"), ShadowGodsGaleport::ToWorldYaw(180.f) },
-			{ UShadowGodsSliceWorldSubsystem::POI_FerryVale, TEXT("Millhaven's mooring mast"), TEXT("npc_ferry_vale"), GetFerryMast().FrontYaw() },
-			{ UShadowGodsSliceWorldSubsystem::POI_DuskwatchMast, TEXT("the Duskwatch mast"), TEXT("npc_dockhand_duskwatch"), GetDuskwatchMast().FrontYaw() },
-			{ UShadowGodsSliceWorldSubsystem::POI_AshgraveMast, TEXT("the Ashgrave mast"), TEXT("npc_dockhand_ashgrave"), GetAshgraveMast().FrontYaw() },
-		};
+		TArray<FShadowGodsMooring> All;
+		for (const TUniquePtr<IShadowGodsContinentSite>& Site : FShadowGodsSiteRegistrar::GetPrototypes())
+		{
+			Site->GetMoorings(All);
+		}
+		return All;
 	}();
 	return Moorings;
 }

@@ -69,7 +69,13 @@ public:
 	 * without a navmesh. Always ends at the goal itself.
 	 */
 	void GetRoute(const FVector& From, FName Goal, TArray<FVector>& OutRoute) const;
+	/** Within a site, the site's route; across sites, to a transfer's landing and on from where it arrives. */
 	void GetRouteToLocation(const FVector& From, const FVector& GoalLocation, TArray<FVector>& OutRoute) const;
+
+	/** The ambience bed to play at Location (its site's). */
+	FName GetAmbienceAt(const FVector& Location) const;
+	/** Footsteps on stone rather than earth at Location (its site's). */
+	bool IsStoneUnderfoot(const FVector& Location) const;
 
 	// Point-of-interest IDs used by the quest table, respawning and the autoplay bot.
 	static const FName POI_PlayerStart;

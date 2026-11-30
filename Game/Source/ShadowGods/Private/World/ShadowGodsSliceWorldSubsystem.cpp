@@ -161,14 +161,54 @@ void UShadowGodsSliceWorldSubsystem::GetRoute(const FVector& From, FName Goal, T
 void UShadowGodsSliceWorldSubsystem::GetRouteToLocation(const FVector& From, const FVector& GoalLocation, TArray<FVector>& OutRoute) const
 {
 	OutRoute.Reset();
-	if (const IShadowGodsContinentSite* Home = GetSite(ShadowGodsSites::Valcrest))
-	{
-		Home->GetRoute(From, GoalLocation, OutRoute);
-	}
-	else
+	const IShadowGodsContinentSite* Here = GetSiteAt(From);
+	const IShadowGodsContinentSite* There = GetSiteAt(GoalLocation);
+	if (!Here || !There)
 	{
 		OutRoute.Add(GoalLocation);
+		return;
 	}
+	if (Here == There)
+	{
+		Here->GetRoute(From, GoalLocation, OutRoute);
+		return;
+	}
+
+	// Across sites: to the landing of a transfer that leads there (a ferry, a lane), then on from
+	// where it arrives - the agent takes the transfer in between.
+	for (const FSiteState& State : Sites)
+	{
+		TArray<FShadowGodsTransfer> Transfers;
+		State.Site->GetTransfers(Transfers);
+		for (const FShadowGodsTransfer& Transfer : Transfers)
+		{
+			FVector Board, Arrive;
+			if (GetPointOfInterest(Transfer.FromLandingID, Board) && GetPointOfInterest(Transfer.ToLandingID, Arrive)
+				&& GetSiteAt(Board) == Here && GetSiteAt(Arrive) == There)
+			{
+				Here->GetRoute(From, Board, OutRoute);
+				OutRoute.Add(Arrive);
+				TArray<FVector> Rest;
+				There->GetRoute(Arrive, GoalLocation, Rest);
+				OutRoute.Append(Rest);
+				return;
+			}
+		}
+	}
+	// No way across known here (P0-E's lanes chain transfers): head straight for it.
+	OutRoute.Add(GoalLocation);
+}
+
+FName UShadowGodsSliceWorldSubsystem::GetAmbienceAt(const FVector& Location) const
+{
+	const IShadowGodsContinentSite* Site = GetSiteAt(Location);
+	return Site ? Site->GetAmbienceAt(Location) : FName(TEXT("Amb_Wind"));
+}
+
+bool UShadowGodsSliceWorldSubsystem::IsStoneUnderfoot(const FVector& Location) const
+{
+	const IShadowGodsContinentSite* Site = GetSiteAt(Location);
+	return Site && Site->IsStoneUnderfoot(Location);
 }
 
 // --- Sites ----------------------------------------------------------------------------------------
@@ -326,10 +366,10 @@ void UShadowGodsSliceWorldSubsystem::BuildSiteCollision(FSiteState& State)
 		UE_LOG(LogShadowGods, Log, TEXT("Site %s: blockout built (%d blocks) in %.2f s."), *ContinentID.ToString(), State.Blockout->GetActors().Num(), FPlatformTime::Seconds() - StartSeconds);
 	}
 
-	// The navmesh covers the site's playable area (see UShadowGodsNavigationSystem).
+	// The navmesh covers the site's playable area, one box per site (see UShadowGodsNavigationSystem).
 	if (UShadowGodsNavigationSystem* Navigation = Cast<UShadowGodsNavigationSystem>(FNavigationSystem::GetCurrent<UNavigationSystemV1>(World)))
 	{
-		Navigation->RegisterRuntimeBounds(State.Site->GetBounds());
+		Navigation->RegisterRuntimeBounds(ContinentID, State.Site->GetBounds());
 	}
 	else if (World->GetNetMode() != NM_Client)
 	{

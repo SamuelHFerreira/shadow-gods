@@ -37,11 +37,15 @@ public:
 	virtual FName GetContinentID() const override { return ShadowGodsSites::Valcrest; }
 	virtual FBox GetBounds() const override;
 	virtual void GetPointsOfInterest(TMap<FName, FVector>& Out) const override { Out.Append(PointsOfInterest); }
+	virtual void GetMoorings(TArray<FShadowGodsMooring>& Out) const override;
+	virtual void GetTransfers(TArray<FShadowGodsTransfer>& Out) const override;
 	virtual void BuildCollision(FShadowGodsSiteContext& Context) override;
 	virtual void SpawnGameplay(FShadowGodsSiteContext& Context) override;
 	virtual void BuildLighting(FShadowGodsSiteContext& Context) override;
 	virtual int32 BuildArt(FShadowGodsSiteContext& Context, UShadowGodsArtSubsystem& Art) override;
 	virtual void GetRoute(const FVector& From, const FVector& GoalLocation, TArray<FVector>& OutRoute) const override;
+	virtual FName GetAmbienceAt(const FVector& Location) const override;
+	virtual bool IsStoneUnderfoot(const FVector& Location) const override { return ShadowGodsSliceLayout::IsStoneUnderfoot(Location); }
 
 private:
 	UWorld* GetWorld() const { return CurrentWorld; }
@@ -429,6 +433,37 @@ FBox FShadowGodsSite_Valcrest::GetBounds() const
 	// The walled playable area, up to Greyspire's summit (Galeport) and its crag.
 	const float Extent = ShadowGodsSliceLayout::GroundHalfExtent;
 	return FBox(FVector(-Extent, -Extent, -200.f), FVector(Extent, Extent, ShadowGodsSliceLayout::GaleportHeight + 3000.f));
+}
+
+void FShadowGodsSite_Valcrest::GetMoorings(TArray<FShadowGodsMooring>& Out) const
+{
+	// The Grand Pier, the ferry's mast below Millhaven, and the Vale's two masts for ships of one's own.
+	using namespace ShadowGodsSliceLayout;
+	Out.Append({
+		{ POI_GaleportFerry, TEXT("Galeport's Grand Pier"), TEXT("npc_ferry_galeport"), ShadowGodsGaleport::ToWorldYaw(180.f) },
+		{ POI_FerryVale, TEXT("Millhaven's mooring mast"), TEXT("npc_ferry_vale"), GetFerryMast().FrontYaw() },
+		{ POI_DuskwatchMast, TEXT("the Duskwatch mast"), TEXT("npc_dockhand_duskwatch"), GetDuskwatchMast().FrontYaw() },
+		{ POI_AshgraveMast, TEXT("the Ashgrave mast"), TEXT("npc_dockhand_ashgrave"), GetAshgraveMast().FrontYaw() },
+	});
+}
+
+void FShadowGodsSite_Valcrest::GetTransfers(TArray<FShadowGodsTransfer>& Out) const
+{
+	// The ferry up the Greyspire and back down (GetRoute already routes through it within the site).
+	Out.Add({ POI_FerryVale, POI_GaleportFerry, TEXT("npc_ferry_vale"), FShadowGodsTransfer::EKind::Ferry, NAME_None });
+	Out.Add({ POI_GaleportFerry, POI_FerryVale, TEXT("npc_ferry_galeport"), FShadowGodsTransfer::EKind::Ferry, NAME_None });
+}
+
+FName FShadowGodsSite_Valcrest::GetAmbienceAt(const FVector& Location) const
+{
+	using ShadowGodsSliceLayout::EArea;
+	switch (ShadowGodsSliceLayout::GetAreaAt(Location))
+	{
+	case EArea::Village: return TEXT("Amb_Village");
+	case EArea::Forest: return TEXT("Amb_Forest");
+	case EArea::Barrow: return TEXT("Amb_Barrow");
+	default: return TEXT("Amb_Wind");
+	}
 }
 
 void FShadowGodsSite_Valcrest::Bind(FShadowGodsSiteContext& Context)
