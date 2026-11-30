@@ -11,6 +11,9 @@ Tidemarch, the Sunwound) become playable. Written from a read of the code on 202
 4. `integration` merges into main before Phase 0 starts.
 5. Per-site budget target: 60 fps at 1280x720 on the development machine (RTX 4070 Ti SUPER, Ryzen 7
    2700), so a render thread of at most 12 ms on the review tour.
+6. One-way closing (found by `gdd_to_csv.py` on Ashveil's Weighing): besides the symmetric
+   `ExclusiveWithQuestIDs`, P0-B adds `ClosesQuestIDs`: completing the quest closes the listed
+   quests, but completing those does not close it.
 
 Abbreviations used below for paths:
 - `REPO` = <repo> (branch main)
