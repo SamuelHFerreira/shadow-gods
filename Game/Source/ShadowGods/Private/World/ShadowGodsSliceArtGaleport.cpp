@@ -6,6 +6,7 @@
 #include "Art/ShadowGodsArtSubsystem.h"
 #include "Art/ShadowGodsBerthComponent.h"
 #include "Items/ShadowGodsVessels.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshSocket.h"
 #include "Components/PointLightComponent.h"
@@ -15,6 +16,7 @@
 #include "GameFramework/RotatingMovementComponent.h"
 #include "GameplayTagContainer.h"
 #include "ProceduralMeshComponent.h"
+#include "ShadowGods.h"
 
 // Greyspire and Galeport: the mountain's cliffs and crag, the sky-harbour on its summit - pale
 // limestone and whitewash under verdigris copper, brass and aether light - its piers and the
@@ -128,6 +130,19 @@ void FShadowGodsSliceArt::AddPorthole(FShadowGodsMeshBuilder& Builder, const FVe
 
 void FShadowGodsSliceArt::AddAetherLamp(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Height, bool bLight)
 {
+	if (const UStaticMesh* Lamp = GetHarbourProp(TEXT("LampPost")))
+	{
+		// The kit's lamp, scaled whole so its globe stands where this one's would.
+		const FTransform& Space = Builder.GetTransform();
+		const UStaticMeshSocket* Light = Lamp->FindSocket(TEXT("light"));
+		const float Scale = (Height - 20.f) / FMath::Max(Light ? static_cast<float>(Light->RelativeLocation.Z) : 384.5f, 1.f);
+		KitLamps.Add(FTransform(Space.GetRotation(), Space.TransformPosition(Base), FVector(Scale)));
+		if (bLight)
+		{
+			SpawnLight(Base + FVector(0.f, 0.f, Height - 20.f), FLinearColor(0.35f, 1.f, 0.9f), 900.f, 1100.f, false);
+		}
+		return;
+	}
 	Builder.AddCylinder(Granite, Base, 22.f, 18.f, 30.f, 8, false, true);
 	Builder.AddCylinder(Iron, Base + FVector(0.f, 0.f, 30.f), 7.f, 5.f, Height - 70.f, 8, false, false);
 	for (float Z : { 60.f, Height * 0.6f })
@@ -147,6 +162,43 @@ void FShadowGodsSliceArt::AddAetherLamp(FShadowGodsMeshBuilder& Builder, const F
 	{
 		SpawnLight(Globe, FLinearColor(0.35f, 1.f, 0.9f), 900.f, 1100.f, false);
 	}
+}
+
+void FShadowGodsSliceArt::SpawnKitLamps()
+{
+	UStaticMesh* Lamp = GetHarbourProp(TEXT("LampPost"));
+	if (!Lamp || KitLamps.Num() == 0)
+	{
+		return;
+	}
+	FActorSpawnParameters Params;
+	Params.ObjectFlags |= RF_Transient;
+	Params.Name = MakeUniqueObjectName(World.PersistentLevel, AActor::StaticClass(), TEXT("Art_GaleportLamps"));
+	AActor* Actor = World.SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params);
+	if (!Actor)
+	{
+		return;
+	}
+	// One component per lamp, not an instanced mesh: the kit's material (M_SG_Kit) isn't flagged for
+	// instanced static meshes, and a game build would draw them with the default material.
+	USceneComponent* Root = NewObject<USceneComponent>(Actor, TEXT("Root"));
+	Root->SetMobility(EComponentMobility::Static);
+	Actor->SetRootComponent(Root);
+	Root->RegisterComponent();
+	for (const FTransform& Transform : KitLamps)
+	{
+		UStaticMeshComponent* Post = NewObject<UStaticMeshComponent>(Actor);
+		Post->SetMobility(EComponentMobility::Static);
+		Post->SetStaticMesh(Lamp);
+		Post->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Post->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+		Post->SetCanEverAffectNavigation(false);
+		Post->SetupAttachment(Root);
+		Post->SetWorldTransform(Transform);
+		Post->RegisterComponent();
+	}
+	UE_LOG(LogShadowGods, Log, TEXT("Art: %d kit lamps in Galeport."), KitLamps.Num());
+	KitLamps.Reset();
 }
 
 // --- houses --------------------------------------------------------------------------------------
@@ -1126,6 +1178,7 @@ void FShadowGodsSliceArt::BuildGaleport()
 		}
 		Spawn(Builder, TEXT("GaleportHouses"));
 	}
+	SpawnKitLamps();
 }
 
 void FShadowGodsSliceArt::BuildGreyspire()
@@ -1642,18 +1695,45 @@ void FShadowGodsSliceArt::BuildGaleportDecks()
 		{
 			// A crane at mid-pier on the side the ships moor, cargo at the root, a mooring mast at the end.
 			const float ShipSide = (Deck.Name == TEXT("GrandPier") || Deck.Name == TEXT("WestPier")) ? -1.f : 1.f;
-			const FVector Crane(L * 0.55f, ShipSide * (HW - 70.f), 0.f);
-			Builder.AddCylinder(Granite, Crane, 60.f, 55.f, 50.f, 10, false, true);
-			Builder.AddCylinder(Iron, Crane + FVector(0.f, 0.f, 50.f), 18.f, 14.f, 640.f, 10, false, true);
-			const FVector JibTip = Crane + FVector(120.f, ShipSide * 520.f, 760.f);
-			Builder.AddBeam(Iron, Crane + FVector(0.f, 0.f, 260.f), JibTip, 16.f);
-			Builder.AddBeam(Iron, Crane + FVector(0.f, 0.f, 690.f), JibTip, 7.f);
-			Builder.AddBeam(Rope, JibTip, JibTip - FVector(0.f, 0.f, 380.f), 2.5f);
-			Builder.AddBlob(Iron, JibTip - FVector(0.f, 0.f, 390.f), FVector(14.f, 14.f, 22.f), 1, 0.f, 1.f);
-			Builder.AddRoughBox(Planks, JibTip - FVector(0.f, 0.f, 470.f), FVector(60.f, 60.f, 55.f), 2.f);
+			if (UStaticMesh* KitCrane = GetHarbourProp(TEXT("CargoCrane")))
+			{
+				// The kit's slewing crane, its jib swung in along the pier towards the root (clear of
+				// the ship's envelope), lowering a cargo net onto the deck by the rail.
+				const FTransform CraneFrame = FTransform(FRotator(0.f, 180.f, 0.f), FVector(L * 0.55f, ShipSide * (HW - 110.f), 0.f)) * Frame;
+				SpawnKitProp(*KitCrane, CraneFrame, TEXT("GaleportCrane"));
+				const UStaticMeshSocket* Hook = KitCrane->FindSocket(TEXT("hook"));
+				const FVector HookAt = CraneFrame.TransformPosition(Hook ? Hook->RelativeLocation : FVector(767.f, 0.f, 382.f));
+				const FVector NetAt = Frame.InverseTransformPosition(HookAt) * FVector(1.f, 0.f, 0.f) + FVector(0.f, ShipSide * (HW - 140.f), 0.f);
+				if (UStaticMesh* Net = GetHarbourProp(TEXT("CargoNet")))
+				{
+					SpawnKitProp(*Net, FTransform(FRotator(0.f, 25.f, 0.f), NetAt) * Frame, TEXT("GaleportCargo"));
+					const UStaticMeshSocket* Ring = Net->FindSocket(TEXT("hook_ring"));
+					Builder.AddBeam(Rope, Frame.InverseTransformPosition(HookAt), NetAt + FVector(0.f, 0.f, Ring ? static_cast<float>(Ring->RelativeLocation.Z) : 261.f), 2.5f);
+				}
+			}
+			else
+			{
+				const FVector Crane(L * 0.55f, ShipSide * (HW - 70.f), 0.f);
+				Builder.AddCylinder(Granite, Crane, 60.f, 55.f, 50.f, 10, false, true);
+				Builder.AddCylinder(Iron, Crane + FVector(0.f, 0.f, 50.f), 18.f, 14.f, 640.f, 10, false, true);
+				const FVector JibTip = Crane + FVector(120.f, ShipSide * 520.f, 760.f);
+				Builder.AddBeam(Iron, Crane + FVector(0.f, 0.f, 260.f), JibTip, 16.f);
+				Builder.AddBeam(Iron, Crane + FVector(0.f, 0.f, 690.f), JibTip, 7.f);
+				Builder.AddBeam(Rope, JibTip, JibTip - FVector(0.f, 0.f, 380.f), 2.5f);
+				Builder.AddBlob(Iron, JibTip - FVector(0.f, 0.f, 390.f), FVector(14.f, 14.f, 22.f), 1, 0.f, 1.f);
+				Builder.AddRoughBox(Planks, JibTip - FVector(0.f, 0.f, 470.f), FVector(60.f, 60.f, 55.f), 2.f);
+			}
+			UStaticMesh* CellRack = GetHarbourProp(TEXT("CellRack"));
 			for (int32 Pile = 0; Pile < 3; ++Pile)
 			{
-				AddClutterPile(Builder, FVector(RimAlong + 280.f + Pile * 220.f, -ShipSide * (HW - 80.f), 0.f), Builder.GetRandom().FRandRange(0.f, 360.f), Pile);
+				const FVector At(RimAlong + 280.f + Pile * 220.f, -ShipSide * (HW - 80.f), 0.f);
+				if (Pile == 1 && CellRack)
+				{
+					// A rack of charged aether cells waiting to be loaded, against the rail.
+					SpawnKitProp(*CellRack, FTransform(FRotator(0.f, ShipSide > 0.f ? 0.f : 180.f, 0.f), At + FVector(0.f, -ShipSide * 15.f, 0.f)) * Frame, TEXT("GaleportCells"));
+					continue;
+				}
+				AddClutterPile(Builder, At, Builder.GetRandom().FRandRange(0.f, 360.f), Pile);
 			}
 			if (!GetHarbourProp(TEXT("MooringMast")))
 			{

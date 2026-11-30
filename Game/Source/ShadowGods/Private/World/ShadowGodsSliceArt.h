@@ -180,8 +180,12 @@ private:
 	void AddGaleportLandmark(FShadowGodsMeshBuilder& Builder, const FShadowGodsSliceArtLayout::FBuilding& Building);
 	/** A round window (a porthole) on a wall facing Out: a brass ring and the glass. */
 	void AddPorthole(FShadowGodsMeshBuilder& Builder, const FVector& Center, const FVector& Out, float Radius, bool bLit);
-	/** Galeport's street lamp: an iron post and a glass globe of aether light. */
+	/**
+	 * Galeport's street lamp: an iron post and a glass globe of aether light (the kit's harbour lamp,
+	 * gathered onto one actor by SpawnKitLamps, when the art plugin has it).
+	 */
 	void AddAetherLamp(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Height = 340.f, bool bLight = false);
+	void SpawnKitLamps();
 	/** The pier's mooring mast, its cone turned towards the ship moored there (whose nose bridle runs to it). */
 	void BuildPierMasts(const TArray<FMooredShip>& Ships);
 	struct FAirship;
@@ -219,6 +223,8 @@ private:
 	const TMap<FName, FVector>& PointsOfInterest;
 	TMap<FName, UMaterialInterface*> Materials;
 	int32 Triangles = 0;
+	/** Galeport's lamps (world), when drawn with the kit's lamp. */
+	TArray<FTransform> KitLamps;
 	/** Where each pier's mooring mast's cone is (world), by deck name. */
 	TMap<FName, FVector> MastCones;
 };
