@@ -222,6 +222,15 @@ e.g. `-SGArtReview=berths -SGBerthPreview=Vessel_Albatross,Vessel_Skua,Vessel_Pe
 A ship's kit mesh is used once the art plugin has it; until then the log says which stand-in
 was drawn.
 
+`ships_` shows the fleet, one shot per class and named ship, each from her own bow quarter:
+`ships_Petrel`, `ships_Tern` and `ships_WrensLantern` (put in the Grand Pier's berth for the shot),
+`ships_Kittiwake` (the ferry at the Grand Pier), `ships_Cormorant` (the East Pier's merchant),
+`ships_CrimsonTrader` (circling the Vale), `ships_Skua` (the patrol circling the summit),
+`ships_BlackGannet`, `ships_Albatross`, `ships_SlipwayFrame` and `ships_FerryAtMast`. The camera
+keeps pace with the circling ships. `ships_harbour_golden` and `ships_harbour_night` take in the
+whole harbour at 17:48 and 22:00; `ships_night_Kittiwake` and `ships_night_BlackGannet` show the
+windows and aether cells close by at 22:00. For 1920x1080 captures run the game with `-ResX=1920 -ResY=1080`.
+
 The tour runs on a clear afternoon (16:00) with the clock stopped, so every reviewer sees the same
 light. `sky_` shots set their own time and weather: `sky_<vista>_<mood>`, with vistas `square`
 (the town square towards the citadel), `vale` (the Vale towards the Greyspire and Galeport) and

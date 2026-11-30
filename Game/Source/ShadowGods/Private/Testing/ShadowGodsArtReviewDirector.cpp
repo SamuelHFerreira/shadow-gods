@@ -1,4 +1,6 @@
 #include "Testing/ShadowGodsArtReviewDirector.h"
+#include "Art/ShadowGodsAirshipComponent.h"
+#include "Art/ShadowGodsBerthComponent.h"
 #include "AI/Enemies/ShadowGodsEnemy_BarrowWarden.h"
 #include "AI/Enemies/ShadowGodsEnemy_Beastkin.h"
 #include "AI/Enemies/ShadowGodsEnemy_CultistCaster.h"
@@ -25,6 +27,7 @@
 #include "World/ShadowGodsSkyDirector.h"
 #include "Core/ShadowGodsGameState.h"
 #include "EngineUtils.h"
+#include "UObject/UObjectIterator.h"
 #include "ShadowGods.h"
 #if WITH_EDITOR
 #include "ShaderCompiler.h"
@@ -171,6 +174,56 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 			{ TEXT("galeport_lineup_heroes"), GL - Front * 450.f - Across * 305.f + FVector(0.f, 0.f, 50.f), GL - Across * 305.f, 55.f },
 			{ TEXT("galeport_lineup_foes"), GL - Front * 650.f + Across * 425.f + FVector(0.f, 0.f, 60.f), GL + Across * 425.f, 62.f },
 		});
+	}
+
+	// The fleet (the kit's SGDE ships): every class and named ship from her own bow quarter, in her
+	// space - Yaw from the bow towards starboard, Pitch up, Distance from Target. Moored and circling
+	// ships as the harbour has them; the rest put in the Grand Pier's berth (berth 0) for the shot.
+	{
+		using namespace ShadowGodsGaleport;
+		auto ShipShot = [](const TCHAR* Name, const TCHAR* Ship, float Yaw, float Pitch, float Distance, const FVector& Target, float FieldOfView)
+		{
+			FShot Shot{ Name, Target + FRotator(Pitch, Yaw, 0.f).Vector() * Distance, Target, FieldOfView };
+			Shot.Ship = Ship;
+			// The berths empty (nothing between the camera and the harbour's own ships).
+			Shot.Berths = { NAME_None };
+			return Shot;
+		};
+		auto BerthShot = [&ShipShot](const TCHAR* Name, const TCHAR* Vessel, float Yaw, float Pitch, float Distance, const FVector& Target, float FieldOfView)
+		{
+			FShot Shot = ShipShot(Name, Vessel, Yaw, Pitch, Distance, Target, FieldOfView);
+			Shot.Berths = { Vessel };
+			return Shot;
+		};
+		Shots.Append({
+			BerthShot(TEXT("ships_Petrel"), TEXT("Vessel_Petrel"), 40.f, 12.f, 1700.f, FVector(0.f, 0.f, 120.f), 50.f),
+			BerthShot(TEXT("ships_Tern"), TEXT("Vessel_Tern"), 40.f, 12.f, 3300.f, FVector(0.f, 0.f, 350.f), 50.f),
+			BerthShot(TEXT("ships_WrensLantern"), TEXT("Vessel_WrensLantern"), 40.f, 12.f, 3300.f, FVector(0.f, 0.f, 350.f), 50.f),
+			ShipShot(TEXT("ships_Kittiwake"), TEXT("Ship_Ferry"), 50.f, 14.f, 5400.f, FVector(200.f, 0.f, 300.f), 52.f),
+			ShipShot(TEXT("ships_Cormorant"), TEXT("Ship_Merchant"), -60.f, 18.f, 6400.f, FVector(0.f, 0.f, 250.f), 52.f),
+			ShipShot(TEXT("ships_CrimsonTrader"), TEXT("Ship_Trader"), -35.f, 3.f, 6400.f, FVector(0.f, 0.f, 300.f), 52.f),
+			ShipShot(TEXT("ships_Skua"), TEXT("Ship_Patrol"), -32.f, -4.f, 7600.f, FVector(0.f, 0.f, 500.f), 52.f),
+			ShipShot(TEXT("ships_BlackGannet"), TEXT("Ship_Gannet"), 40.f, 10.f, 7600.f, FVector(0.f, 0.f, 450.f), 52.f),
+			ShipShot(TEXT("ships_Albatross"), TEXT("Ship_Hauler"), -40.f, 12.f, 9500.f, FVector(200.f, 0.f, 150.f), 52.f),
+			ShipShot(TEXT("ships_SlipwayFrame"), TEXT("Ship_Slipway"), -40.f, 18.f, 2300.f, FVector(0.f, 0.f, -20.f), 52.f),
+			ShipShot(TEXT("ships_FerryAtMast"), TEXT("Ship_FerryAtMast"), -50.f, 14.f, 6600.f, FVector(-200.f, 0.f, 300.f), 52.f),
+		});
+		// The whole harbour from out over the Vale: the four piers and their ships, the lighthouse.
+		FShot Golden{ TEXT("ships_harbour_golden"), ToWorld(Polar(5.f, 27000.f), 5500.f), ToWorld(Polar(5.f, 6000.f), 1400.f), 64.f };
+		Golden.Hour = 17.8f;
+		Golden.Berths = { NAME_None };
+		Shots.Add(Golden);
+		FShot Night = Golden;
+		Night.Name = TEXT("ships_harbour_night");
+		Night.Hour = 22.f;
+		Shots.Add(Night);
+		// Close by night: the ferry's saloon windows and cell house, the Gannet's ember cells.
+		for (FShot Close : { ShipShot(TEXT("ships_night_Kittiwake"), TEXT("Ship_Ferry"), 50.f, 14.f, 5400.f, FVector(200.f, 0.f, 300.f), 52.f),
+			ShipShot(TEXT("ships_night_BlackGannet"), TEXT("Ship_Gannet"), 40.f, 10.f, 7600.f, FVector(0.f, 0.f, 450.f), 52.f) })
+		{
+			Close.Hour = 22.f;
+			Shots.Add(Close);
+		}
 	}
 
 	// The sky through the day and the weathers, from three vistas: the town square towards the
@@ -343,10 +396,27 @@ void AShadowGodsArtReviewDirector::FrameShot(const FShot& Shot)
 		}
 	}
 
+	if (Shot.Berths.Num() > 0)
+	{
+		for (TObjectIterator<UShadowGodsBerthComponent> It; It; ++It)
+		{
+			if (It->GetWorld() == GetWorld())
+			{
+				It->SetPreview(Shot.Berths);
+			}
+		}
+	}
+
 	const bool bHud = Shot.Name.StartsWith(TEXT("hud"));
 	if (bHud && Controller->GetPawn())
 	{
 		Controller->SetViewTarget(Controller->GetPawn());
+	}
+	else if (!Shot.Ship.IsNone())
+	{
+		Camera->GetCameraComponent()->SetFieldOfView(Shot.FieldOfView);
+		Controller->SetViewTarget(Camera);
+		FrameShip(Shot);
 	}
 	else
 	{
@@ -369,6 +439,21 @@ void AShadowGodsArtReviewDirector::FrameShot(const FShot& Shot)
 	}
 }
 
+bool AShadowGodsArtReviewDirector::FrameShip(const FShot& Shot)
+{
+	for (TObjectIterator<UShadowGodsAirshipComponent> It; It; ++It)
+	{
+		if (It->GetWorld() == GetWorld() && It->IsRegistered() && It->ComponentHasTag(Shot.Ship))
+		{
+			const FTransform Space = It->GetComponentTransform();
+			const FVector From = Space.TransformPosition(Shot.Camera);
+			Camera->SetActorLocationAndRotation(From, (Space.TransformPosition(Shot.Target) - From).Rotation());
+			return true;
+		}
+	}
+	return false;
+}
+
 void AShadowGodsArtReviewDirector::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -386,6 +471,12 @@ void AShadowGodsArtReviewDirector::Tick(float DeltaSeconds)
 		ShotRenderThreadSeconds += FPlatformTime::ToSeconds(GRenderThreadTime);
 		++ShotFrames;
 	}
+	// A ship shot keeps pace with her (the circling ships move; a berth's ship appears late).
+	bool bShipFramed = true;
+	if (bWaitingForCapture && Shots.IsValidIndex(ShotIndex) && !Shots[ShotIndex].Ship.IsNone())
+	{
+		bShipFramed = FrameShip(Shots[ShotIndex]);
+	}
 	if (Now < NextActionTime)
 	{
 		return;
@@ -399,6 +490,10 @@ void AShadowGodsArtReviewDirector::Tick(float DeltaSeconds)
 	}
 #endif
 
+	if (bWaitingForCapture && !bShipFramed)
+	{
+		UE_LOG(LogShadowGods, Warning, TEXT("Art review: no ship tagged %s for %s."), *Shots[ShotIndex].Ship.ToString(), *Shots[ShotIndex].Name);
+	}
 	if (bWaitingForCapture)
 	{
 		const FShot& Shot = Shots[ShotIndex];
@@ -502,5 +597,7 @@ void AShadowGodsArtReviewDirector::Tick(float DeltaSeconds)
 	{
 		GEngine->Exec(GetWorld(), TEXT("stat dumpave -num=40 -ms=0.4"));
 	}
-	NextActionTime = Now + (ShotIndex == 0 ? 5.0 : (bSkyChanged ? 6.0 : 2.5));
+	// A ship put in a berth for the shot loads, then streams her Nanite pages in: give her time.
+	const bool bBerthSwap = Shots[ShotIndex].Berths.Num() > 0 && !Shots[ShotIndex].Berths[0].IsNone();
+	NextActionTime = Now + (ShotIndex == 0 ? 5.0 : ((bSkyChanged || bBerthSwap) ? 6.0 : 2.5));
 }
