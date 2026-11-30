@@ -13,7 +13,7 @@ enum class EShadowGodsQuestObjectiveType : uint8
 	KillEncounter,
 	/** Kill ObjectiveCount enemies whose EnemyID == ObjectiveTargetID. */
 	KillEnemyType,
-	/** Walk within range of the point of interest ObjectiveTargetID. */
+	/** Walk within range of the point of interest ObjectiveTargetID (see UShadowGodsQuestSubsystem::IsWithinReach). */
 	ReachLocation,
 	/**
 	 * Reserved for P1-F: escort the NPC ObjectiveTargetID to ObjectiveLocationID. Nothing handles

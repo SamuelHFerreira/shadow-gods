@@ -62,6 +62,16 @@ public:
 	/** Server-only. Completes QuestID if active (debug console / tests). */
 	void ForceCompleteQuest(AShadowGodsPlayerState* PlayerState, FName QuestID);
 
+	/**
+	 * Whether a player at Location has reached the point of interest at Point for a ReachLocation
+	 * objective: within ReachLocationRadius across the ground and ReachLocationHeightTolerance up
+	 * or down, so a point on a higher tier or ledge is not reached from the street below it.
+	 */
+	static bool IsWithinReach(const FVector& Point, const FVector& Location);
+
+	static constexpr float ReachLocationRadius = 600.f;
+	static constexpr float ReachLocationHeightTolerance = 400.f;
+
 	/** Tests: drive this world's quests from Table instead of the data subsystem's DT_Quests (nullptr restores it). */
 	void SetQuestTableOverride(UDataTable* Table) { QuestTableOverride = Table; }
 

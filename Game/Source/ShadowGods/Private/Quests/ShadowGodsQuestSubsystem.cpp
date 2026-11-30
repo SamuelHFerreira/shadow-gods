@@ -21,9 +21,12 @@ namespace ShadowGodsQuests
 {
 	/** Players this close to a kill share the credit (co-op: everyone in the fight progresses). */
 	static constexpr float SharedKillCreditRadius = 4000.f;
+}
 
-	/** How close a player must get to a ReachLocation objective's point of interest. */
-	static constexpr float ReachLocationRadius = 600.f;
+bool UShadowGodsQuestSubsystem::IsWithinReach(const FVector& Point, const FVector& Location)
+{
+	const FVector Delta = Location - Point;
+	return FVector2D(Delta.X, Delta.Y).SizeSquared() <= FMath::Square(ReachLocationRadius) && FMath::Abs(Delta.Z) < ReachLocationHeightTolerance;
 }
 
 UShadowGodsQuestSubsystem* UShadowGodsQuestSubsystem::Get(const UObject* WorldContextObject)
@@ -582,7 +585,7 @@ void UShadowGodsQuestSubsystem::TickLocationObjectives()
 			if (Live && Live->State == EShadowGodsQuestState::Active && Quest
 				&& Quest->ObjectiveType == EShadowGodsQuestObjectiveType::ReachLocation
 				&& Slice->GetPointOfInterest(Quest->ObjectiveTargetID, Location)
-				&& FVector::Dist2D(Location, Pawn->GetActorLocation()) <= ShadowGodsQuests::ReachLocationRadius)
+				&& IsWithinReach(Location, Pawn->GetActorLocation()))
 			{
 				CompleteQuest(PlayerState, Entry.QuestID);
 			}
