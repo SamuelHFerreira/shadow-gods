@@ -137,7 +137,9 @@ sprints on long trips out of combat, and blocks more readily with a shield than 
 LLM-voiced reply (real time), like a player reading it. To watch it play, use
 `UnrealEditor.exe ... -game -windowed` instead of `-nullrhi`; add `-AutoPlayScreenshotEvery=5` for
 periodic screenshots in `Saved/Screenshots`. In an interactive session, the console command
-`SGAutoPlay average` hands your character to the bot.
+`SGAutoPlay average` hands your character to the bot. Where a quest is a choice
+(`ExclusiveWithQuestIDs`), the bot takes the first one in table order; `-AutoPlayChoose=Quest_A,Quest_B`
+makes it take those instead (each as soon as it opens) and pass over their rivals.
 
 Batch runs and a summary table: `python Tools/run_playtests.py --engine <UE_5.8 root> --difficulty easy normal --profile novice average --class Class_Warrior Class_Cleric --seeds 1 2 3`.
 
@@ -154,7 +156,8 @@ available in the editor under Tools > Session Frontend > Automation):
   stagger, death and revive, team hostility.
 - `ShadowGods.Enemies.*`, `ShadowGods.Progression.*`, `ShadowGods.Quests.*`,
   `ShadowGods.World.*` - archetype stats and AI-usable attacks, character creation and talent
-  purchase rules, the XP curve, the main quest chain to the ending, the Sailor's promotion to
+  purchase rules, the XP curve to the level cap of 20, the main quest chain to the ending, any-of
+  prerequisites, choices and one-way closing, reach-location checks in 3D, the Sailor's promotion to
   Captain (and kills counting for quests opened later, and the Wren's Lantern), the runtime slice
   build (Galeport's people and encounters too, every mooring's keeper) and its fallback routes
   through Millhaven and Galeport and round the mooring masts, the berths' clearance, and voyages
