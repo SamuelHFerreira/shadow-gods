@@ -36,15 +36,21 @@ Cells:
            their prerequisites (their number must match the notes' "three ... rows" or "the other
            two" when given). Groups found in the notes are listed in the report for review; notes
            that fit no single group are a warning.
+           One-way closing -> ClosesQuestIDs on one row: notes that say `needs: Choice` and
+           "Completing <row> closes <rows>", where <row> is one of the table's rows by QuestID or
+           DisplayName ("Completing the Weighing closes the Voice rows ..."), and <rows> are the
+           QuestIDs named after "closes", or else the rows whose DisplayName the notes quote
+           ("The Weight of a Voice") and that share a word with <rows>. "Completing one closes the
+           other two" names no row, so it stays a symmetric choice.
   AnyOf    "`A` or `B`" prerequisites -> AnyPrerequisiteQuestIDs.
   Escort, Timer
            The GDD writes these rows in their fallback form (the ambush as a KillEncounter, the
            crossing as a ReachLocation), so they are converted as written and listed in the
            report, to be switched to EscortNpc and ObjectiveTimeLimitSeconds after P1-F. An
            ObjectiveType that does not exist yet (EscortNpc) is an error.
-  ExclusiveWithQuestIDs and AnyPrerequisiteQuestIDs are not in DT_Quests.csv until P0-B adds them.
-  They are written with --new-columns (appended after the header's columns), or when the header
-  already has them. Without them, Choice rows lose their exclusion (a warning) and AnyOf rows are
+  AnyPrerequisiteQuestIDs, ExclusiveWithQuestIDs, ClosesQuestIDs and ObjectiveTimeLimitSeconds are
+  DT_Quests.csv's columns since P0-B. For an older header (--header-from), --new-columns appends
+  them. Without them, Choice rows lose their exclusion or closing (a warning) and AnyOf rows are
   dropped (an error), since with no prerequisite they would be active from the start.
 
 Exit status: 0; 1 when a row was dropped, or with --strict on any warning; 2 for bad arguments.
@@ -60,12 +66,15 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 DT_QUESTS = REPO / "Game" / "Content" / "Data" / "DT_Quests.csv"
+# DT_Quests.csv's header before P0-B.
+BASE_HEADER = ("Name", "QuestID", "DisplayName", "ObjectiveText", "PrerequisiteQuestIDs", "ObjectiveType",
+               "ObjectiveTargetID", "ObjectiveCount", "ObjectiveLocationID", "RestrictedToClassIDs", "bOptional",
+               "RewardExperience", "RewardCurrency", "RewardTalentPoints", "RewardItemID", "RewardItemCount",
+               "RewardTalentID", "RewardClassID", "CompletionWorldEventID", "CompletionText", "bEndsVerticalSlice")
+# The columns P0-B added; --new-columns appends them to a header that lacks them.
+NEW_COLUMNS = ("AnyPrerequisiteQuestIDs", "ExclusiveWithQuestIDs", "ClosesQuestIDs", "ObjectiveTimeLimitSeconds")
 # DT_Quests.csv's header today; used when --header-from cannot be read.
-DEFAULT_HEADER = ("Name", "QuestID", "DisplayName", "ObjectiveText", "PrerequisiteQuestIDs", "ObjectiveType",
-                  "ObjectiveTargetID", "ObjectiveCount", "ObjectiveLocationID", "RestrictedToClassIDs", "bOptional",
-                  "RewardExperience", "RewardCurrency", "RewardTalentPoints", "RewardItemID", "RewardItemCount",
-                  "RewardTalentID", "RewardClassID", "CompletionWorldEventID", "CompletionText", "bEndsVerticalSlice")
-NEW_COLUMNS = ("ExclusiveWithQuestIDs", "AnyPrerequisiteQuestIDs")
+DEFAULT_HEADER = BASE_HEADER + NEW_COLUMNS
 OBJECTIVE_TYPES = ("TalkToNpc", "KillEncounter", "KillEnemyType", "ReachLocation")
 TARGET_PREFIX = {"TalkToNpc": "npc_", "KillEncounter": "Encounter_", "KillEnemyType": "Enemy_", "ReachLocation": "POI_"}
 DEFAULT_MAIN = r"main thread|world thread"
@@ -83,6 +92,7 @@ REQUIRED = ("QuestID", "DisplayName", "ObjectiveText", "Prereqs", "ObjectiveType
 ID = r"[A-Za-z_][A-Za-z0-9_.]*"
 TICKED_ID = re.compile(r"`(" + ID + r")`")
 NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8}
+CLOSING = re.compile(r"\bcompleting\s+(.+?)\s+closes\s+(.+?)(?:\(|[.;]\s|[.;]?$)", re.I)
 NEEDS_GROUP = re.compile(r"\(([^()]*needs:[^()]*)\)")
 NEEDS_ITEM = re.compile(r"`?needs:\s*([A-Za-z]+)`?(?:\s*:\s*([^;()]*))?")
 REWARDS = (
@@ -131,6 +141,7 @@ class Quest:
     any_prereqs: list
     needs: list                                      # [(kind, detail)] from the cells
     excludes: list = field(default_factory=list)     # filled by resolve()
+    closes: list = field(default_factory=list)       # filled by resolve(): one-way
 
 
 @dataclass
@@ -140,6 +151,7 @@ class Result:
     issues: list
     choice_groups: list                              # (quest IDs, how it was found, where)
     fallbacks: list                                  # (quest IDs, needs kinds, where, "row" | "storyline")
+    closings: list = field(default_factory=list)     # (closer, [closed quest IDs], how it was found, where)
 
 
 # ------------------------------------------------------------------------------------- cells
@@ -415,14 +427,66 @@ def sibling_groups(quests):
     return [group for group in groups.values() if len(group) > 1]
 
 
-def choice_groups_from_notes(table, issues):
+def _title(text):
+    """A display name compared loosely: lower case, no leading article, no quotes or emphasis."""
+    text = clean_text(text).strip(" \"'“”‘’.").lower()
+    return re.sub(r"^(?:the|a|an)\s+", "", text)
+
+
+def closings_from_notes(table, quests, issues):
+    """One-way closings the notes under a table describe: "Completing <quest> closes <rows> (`needs: Choice`)".
+
+    The closer is one of the table's rows, named by its QuestID or its DisplayName ("the Weighing").
+    The rows it closes are the QuestIDs named after "closes", or else the rows whose shared
+    DisplayName the notes quote ("The Weight of a Voice") and that share a word with the words
+    after "closes" ("the Voice rows"). Returns [(closer, [closed], how, where)] and the note
+    windows used, so the symmetric reading leaves them alone.
+    """
+    found, used = [], set()
+    by_title = {}
+    for quest in quests:
+        by_title.setdefault(_title(quest.values["DisplayName"]), []).append(quest)
+    for number, text in note_windows(table):
+        if not re.search(r"needs:\s*Choice", text):
+            continue
+        match = CLOSING.search(text)
+        if not match:
+            continue
+        closer_text, closed_text = match.group(1), match.group(2)
+        named = TICKED_ID.findall(closer_text)
+        closers = [q for q in table.quests if q.quest_id in named] if named else \
+            [q for q in table.quests if _title(q.values["DisplayName"]) == _title(closer_text)]
+        if len(closers) != 1:
+            continue                                 # "completing one closes the other two": a symmetric choice
+        closer, where = closers[0], f"{table.source}:{number}"
+        used.add(number)
+        named = [q for q in TICKED_ID.findall(closed_text) if q.startswith("Quest_") and q != closer.quest_id]
+        if named:
+            found.append((closer, named, "named in the notes", where))
+            continue
+        words = {w.lower() for w in re.findall(r"[A-Za-z]{4,}", closed_text)} - {"rows", "player", "never", "took", "quests", "other", "that"}
+        groups = []
+        for title in re.findall(r"[\"“]([^\"”]+)[\"”]", text):
+            rows = [q for q in by_title.get(_title(title), []) if q is not closer]
+            if rows and words & {w.lower() for w in re.findall(r"[A-Za-z]{4,}", title)}:
+                groups.append((title, rows))
+        if len(groups) == 1:
+            title, rows = groups[0]
+            found.append((closer, [q.quest_id for q in rows], f"the rows titled \"{title}\"", where))
+        else:
+            issues.append(Issue("warning", where, f"the notes say completing {closer.quest_id} closes {closed_text.strip()!r}, "
+                                f"but {len(groups)} groups of rows fit; set ClosesQuestIDs by hand"))
+    return found, used
+
+
+def choice_groups_from_notes(table, issues, skip=()):
     """Exclusive groups that the notes under a table describe with `needs: Choice`."""
     if any(kind == "Choice" for quest in table.quests for kind, _ in quest.needs):
         return []                                    # the cells already say who excludes whom
     found = []
     words = "|".join(NUMBERS) + r"|\d+"
     for number, text in note_windows(table):
-        if not re.search(r"needs:\s*Choice", text):
+        if not re.search(r"needs:\s*Choice", text) or number in skip:
             continue
         where = f"{table.source}:{number}"
         named = set(TICKED_ID.findall(text))
@@ -496,8 +560,16 @@ def resolve(tables, known_ids, issues):
                              key=lambda q: order.get(q, len(order)))
         if len(cell_choice) > 1 and not any(set(cell_choice) == set(g) for g, _, _ in choice_groups):
             choice_groups.append((cell_choice, "the cells' 'excludes'", quest.where))
+    closings = []
     for table in tables:
-        for rows, how, where in choice_groups_from_notes(table, issues):
+        found, used = closings_from_notes(table, quests, issues)
+        for closer, closed, how, where in found:
+            closer.closes = sorted(set(closer.closes) | set(closed), key=lambda q: (order.get(q, len(order)), q))
+            closings.append((closer.quest_id, closer.closes, how, where))
+            for other in closed:
+                if other not in by_id:
+                    issues.append(Issue("warning", where, f"{closer.quest_id} closes {other}, which is not in this input"))
+        for rows, how, where in choice_groups_from_notes(table, issues, used):
             ids = [quest.quest_id for quest in rows]
             for a in ids:
                 for b in ids:
@@ -533,7 +605,7 @@ def resolve(tables, known_ids, issues):
         if quest.values["ObjectiveLocationID"] and not quest.values["ObjectiveLocationID"].startswith("POI_"):
             issues.append(Issue("warning", quest.where, f"{quest.quest_id}: ObjectiveLocationID is not a POI_: "
                                 f"{quest.values['ObjectiveLocationID']}"))
-    return quests, choice_groups, fallbacks
+    return quests, choice_groups, fallbacks, closings
 
 
 # ----------------------------------------------------------------------------------- output
@@ -564,7 +636,7 @@ def convert(documents, new_columns=False, header_from=DT_QUESTS, main_pattern=DE
         if not found:
             issues.append(Issue("warning", Path(document).name, "no QuestID table"))
         tables += found
-    quests, choice_groups, fallbacks = resolve(tables, read_known_ids(header_from), issues)
+    quests, choice_groups, fallbacks, closings = resolve(tables, read_known_ids(header_from), issues)
     header = read_header(header_from, issues)
     if new_columns:
         header += [name for name in NEW_COLUMNS if name not in header]
@@ -574,6 +646,7 @@ def convert(documents, new_columns=False, header_from=DT_QUESTS, main_pattern=DE
     kept = []
     for quest in quests:
         quest.values["ExclusiveWithQuestIDs"] = array(quest.excludes)
+        quest.values["ClosesQuestIDs"] = array(quest.closes)
         quest.values["AnyPrerequisiteQuestIDs"] = array(quest.any_prereqs)
         if quest.any_prereqs and "AnyPrerequisiteQuestIDs" not in header:
             issues.append(Issue("error", quest.where, f"{quest.quest_id} needs any one of {', '.join(quest.any_prereqs)}, "
@@ -582,12 +655,15 @@ def convert(documents, new_columns=False, header_from=DT_QUESTS, main_pattern=DE
         if quest.excludes and "ExclusiveWithQuestIDs" not in header:
             issues.append(Issue("warning", quest.where, f"{quest.quest_id} excludes {', '.join(quest.excludes)}; written "
                                 "without ExclusiveWithQuestIDs (--new-columns)"))
+        if quest.closes and "ClosesQuestIDs" not in header:
+            issues.append(Issue("warning", quest.where, f"{quest.quest_id} closes {', '.join(quest.closes)}; written "
+                                "without ClosesQuestIDs (--new-columns)"))
         kept.append(quest)
-    return Result(header, kept, issues, choice_groups, fallbacks)
+    return Result(header, kept, issues, choice_groups, fallbacks, closings)
 
 
 def quests_columns():
-    return set(DEFAULT_HEADER) | set(NEW_COLUMNS) | {"ObjectiveTimeLimitSeconds"}
+    return set(DEFAULT_HEADER)
 
 
 def to_csv(result, header=True):
@@ -610,6 +686,8 @@ def report(result, documents, destination, out=None):
         print(f"{name}: {len(rows)} rows from {len(tables)} tables ({main} main, {len(rows) - main} optional)", file=out)
     for ids, how, where in result.choice_groups:
         print(f"choice: {', '.join(ids)} ({how}; {where})", file=out)
+    for closer, closed, how, where in result.closings:
+        print(f"closes: {closer} closes {', '.join(closed)} ({how}; {where})", file=out)
     for quest in result.quests:
         if quest.any_prereqs:
             print(f"any-of: {quest.quest_id} after any of {', '.join(quest.any_prereqs)} ({quest.where})", file=out)
@@ -628,7 +706,7 @@ def main(argv=None):
     parser.add_argument("documents", nargs="+", help="GDD markdown files with quest tables")
     parser.add_argument("--out", help="CSV file to write (default: stdout); its folder is created")
     parser.add_argument("--new-columns", action="store_true",
-                        help=f"append {' and '.join(NEW_COLUMNS)} (the columns P0-B adds) when the header lacks them")
+                        help=f"append {', '.join(NEW_COLUMNS)} (the columns P0-B added) when the header lacks them")
     parser.add_argument("--no-header", action="store_true", help="write the rows only")
     parser.add_argument("--header-from", default=str(DT_QUESTS), help="CSV whose first row is the header (default DT_Quests.csv)")
     parser.add_argument("--main-sections", default=DEFAULT_MAIN,
@@ -653,7 +731,7 @@ def main(argv=None):
         sys.stdout.write(text)
     if args.quiet:
         result.issues = [i for i in result.issues if i.level != "info"]
-        result.choice_groups, result.fallbacks = [], []
+        result.choice_groups, result.fallbacks, result.closings = [], [], []
     report(result, args.documents, args.out or "stdout")
     errors = any(i.level == "error" for i in result.issues)
     warnings = any(i.level == "warning" for i in result.issues)
