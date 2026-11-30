@@ -8,6 +8,7 @@ class FShadowGodsMeshBuilder;
 class UMaterialInterface;
 class UShadowGodsArtSubsystem;
 class UWorld;
+struct FShadowGodsVesselInfo;
 
 /** Surface names (see Game/Tools/art/generate_textures.py; ":Tint" picks a named tint). */
 namespace ShadowGodsSliceArtPrivate
@@ -87,6 +88,24 @@ public:
 	/** Builds everything; returns the number of triangles generated. */
 	int32 Build();
 
+	/**
+	 * A player's ship until her kit mesh exists (ShadowGodsVessels.h): the harbour ship design her
+	 * class maps to, in her livery, scaled to her length overall - in the builder's current space,
+	 * bow along +X, deck edge amidships at the origin.
+	 */
+	static void AddVesselFallback(FShadowGodsMeshBuilder& Builder, const FShadowGodsVesselInfo& Vessel);
+
+	/** One of the harbour's own ships moored at a pier: which side, where (world), her mesh's box (ship space). */
+	struct FMooredShip
+	{
+		FName Deck;
+		float Side = 1.f;
+		FName Design;
+		FTransform Frame;
+		FBox Bounds = FBox(ForceInit);
+	};
+	static TArray<FMooredShip> GetMooredShips();
+
 private:
 	/** Spawns the builder's mesh; Offset moves it, CullDistance > 0 hides it beyond that range. */
 	AActor* Spawn(const FShadowGodsMeshBuilder& Builder, const TCHAR* Label, bool bMovable = false, bool bCastShadow = true, const FVector& Offset = FVector::ZeroVector, float CullDistance = 0.f);
@@ -131,7 +150,7 @@ private:
 	void BuildGaleportDecks();
 	/** The Wind Monument, the lighthouse and its beacon, the Wind Shrine, the crag stair and ledge. */
 	void BuildGaleportRounds();
-	/** Airships: moored at the piers, the pirates' flagship, the hull on the slip, those circling the mountain and the Vale. */
+	/** Airships: moored at the piers, the pirates' flagship, the hull on the slip, those circling the mountain and the Vale; the players' berths. */
 	void BuildAirships();
 	/** The ferry's mooring mast in the Vale, the ferry moored at its head. */
 	void BuildFerryMast();
@@ -143,7 +162,11 @@ private:
 	void AddAetherLamp(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Height = 340.f, bool bLight = false);
 	struct FAirship;
 	/** An airship in the builder's current space: bow along +X, deck at Z = 0. */
-	void AddAirship(FShadowGodsMeshBuilder& Builder, const FAirship& Ship);
+	static void AddAirship(FShadowGodsMeshBuilder& Builder, const FAirship& Ship);
+	/** The harbour's ship designs by name: Ferry, Courier, Merchant, Trader, Hauler, Gannet (the pirates' frigate), Patrol. */
+	static FAirship GetShipDesign(FName Name);
+	/** Length overall (bowsprit to rudder or envelope's end to end), the measure the classes are sized by. */
+	static float GetLengthOverall(const FAirship& Ship);
 
 	// The citadel and the wild (ShadowGodsSliceArt.cpp).
 	/** Millhaven's citadel: the crag and its stair, curtain wall, towers and gatehouse, and the gothic keep within. */

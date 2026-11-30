@@ -72,6 +72,9 @@ public:
 	bool IsEmpty() const { return Sections.Num() == 0; }
 	int32 NumTriangles() const;
 
+	/** The box round everything added so far (in the space the vertices were added to). */
+	FBox GetBounds() const;
+
 	/** Creates one section per surface on Mesh, computing tangents from the UVs; bCollision gives the sections collision. */
 	void Commit(UProceduralMeshComponent* Mesh, TFunctionRef<UMaterialInterface*(FName)> MaterialFor, bool bCollision = false) const;
 

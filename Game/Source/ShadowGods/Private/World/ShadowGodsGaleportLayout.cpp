@@ -198,6 +198,29 @@ namespace
 		AddDeck(TEXT("OverlookNorth"), EDeck::Balcony, -150.f, 650.f, 380.f);
 		AddDeck(TEXT("OverlookEast"), EDeck::Balcony, -60.f, 650.f, 380.f);
 
+		// --- The players' berths --------------------------------------------------------------------
+		// Off the free sides of the Grand, East and West Piers (their cranes and moored ships are on
+		// the other), sterns 3 m clear of the cliff's edge; then the East Pier merchant's place, its
+		// near side out past the crane's jib and its stern past the east overlook. A ship moored there
+		// stands in for the merchant.
+		auto AddBerth = [&Plan](FName DeckName, float Side, float Clearance, float AlongStart)
+		{
+			const FDeck* Deck = Plan.FindDeck(DeckName);
+			FBerth& Berth = Plan.Berths.AddDefaulted_GetRef();
+			Berth.Deck = DeckName;
+			Berth.Side = Side;
+			Berth.AlongStart = AlongStart;
+			Berth.AlongEnd = AlongStart + BerthLength;
+			Berth.LateralNear = Deck->HalfWidth + Clearance;
+			Berth.LateralFar = Berth.LateralNear + BerthWidth;
+			Berth.BowAlong = Deck->Length() - 70.f;
+		};
+		const float RimAlong = GaleportRimInset + 120.f;
+		AddBerth(TEXT("GrandPier"), 1.f, 70.f, RimAlong + 300.f);
+		AddBerth(TEXT("EastPier"), -1.f, 70.f, RimAlong + 300.f);
+		AddBerth(TEXT("WestPier"), 1.f, 70.f, RimAlong + 300.f);
+		AddBerth(TEXT("EastPier"), 1.f, 600.f, 1500.f);
+
 		// --- Spurs to the destinations ---------------------------------------------------------------
 		auto DeckEnd = [&Plan](FName Name, float FromTip)
 		{
@@ -501,6 +524,26 @@ const FPlan& GetPlan()
 {
 	static const FPlan Plan = BuildPlan();
 	return Plan;
+}
+
+FTransform GetDeckFrame(const FDeck& Deck)
+{
+	return FTransform(FRotator(0.f, ToWorldYaw(Deck.Angle), 0.f), ToWorld(Polar(Deck.Angle, Deck.RootRadius)));
+}
+
+FTransform PlaceInBerth(const FBerth& Berth, const FBox& ShipBounds)
+{
+	const float SizeX = static_cast<float>(ShipBounds.Max.X - ShipBounds.Min.X);
+	const float SizeY = static_cast<float>(ShipBounds.Max.Y - ShipBounds.Min.Y);
+	if (!ShipBounds.IsValid || SizeX <= 0.f || SizeY <= 0.f)
+	{
+		return FTransform(FVector((Berth.AlongStart + Berth.AlongEnd) * 0.5f, Berth.Side * (Berth.LateralNear + Berth.LateralFar) * 0.5f, Berth.DeckHeight));
+	}
+	const float Scale = FMath::Min3(1.f, (Berth.AlongEnd - Berth.AlongStart) / SizeX, (Berth.LateralFar - Berth.LateralNear) / SizeY);
+	const float BowX = FMath::Clamp(Berth.BowAlong, Berth.AlongStart + SizeX * Scale, Berth.AlongEnd);
+	const float X = BowX - static_cast<float>(ShipBounds.Max.X) * Scale;
+	const float Y = Berth.Side > 0.f ? Berth.LateralNear - static_cast<float>(ShipBounds.Min.Y) * Scale : -Berth.LateralNear - static_cast<float>(ShipBounds.Max.Y) * Scale;
+	return FTransform(FQuat::Identity, FVector(X, Y, Berth.DeckHeight), FVector(Scale));
 }
 
 bool IsRimOpening(const FVector2D& Local, float Margin)

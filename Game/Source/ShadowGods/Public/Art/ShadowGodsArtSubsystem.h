@@ -6,6 +6,7 @@
 
 class UMaterialInterface;
 class USkeletalMesh;
+class UStaticMesh;
 class UAnimSequenceBase;
 
 /**
@@ -53,6 +54,9 @@ public:
 
 	/** An animation under the mannequin's Anims folder, e.g. "Unarmed/Attack/MM_Attack_01". */
 	UAnimSequenceBase* GetAnimation(const FString& RelativePath);
+
+	/** A static mesh by object path (e.g. an airship kit mesh); null if the plugin doesn't have it (yet). */
+	UStaticMesh* GetStaticMesh(const FString& ObjectPath);
 
 	static const TCHAR* MountRoot;
 

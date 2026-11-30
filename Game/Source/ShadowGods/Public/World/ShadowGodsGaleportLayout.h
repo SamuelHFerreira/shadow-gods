@@ -98,6 +98,31 @@ namespace ShadowGodsGaleport
 		float Radius = 0.f;
 	};
 
+	/**
+	 * A player's berth beside a pier (Game/Docs/galeport.md, "Berths"): a box over the drop, on one
+	 * side of the deck, that a moored flagship is fitted into. Measured in the deck's frame (see
+	 * GetDeckFrame): X along the deck from its root, Y to its right.
+	 */
+	struct FBerth
+	{
+		FName Deck;
+		/** +1: the deck's right side (+Y), -1: its left. */
+		float Side = 1.f;
+		float AlongStart = 0.f;
+		float AlongEnd = 0.f;
+		/** Out from the deck's centre line to the box's near and far sides (positive). */
+		float LateralNear = 0.f;
+		float LateralFar = 0.f;
+		/** A ship short enough noses up to this point (the mooring mast at the pier's end); a longer one runs out past it. */
+		float BowAlong = 0.f;
+		/** A ship's deck sits this far below the pier's (as the harbour's own moored ships do). */
+		float DeckHeight = -60.f;
+	};
+
+	/** Berths hold the largest class at full size: the Albatross, 58 m long (64 m with her pennant) and 28 m across her outriggers. */
+	inline constexpr float BerthLength = 6400.f;
+	inline constexpr float BerthWidth = 2900.f;
+
 	/** A round landmark: the lighthouse, the shrine's rotunda, the Wind Monument, the copper stills. */
 	struct FRound
 	{
@@ -127,6 +152,8 @@ namespace ShadowGodsGaleport
 		/** How many of Buildings are landmarks (the rest are houses). */
 		int32 LandmarkCount = 0;
 		TArray<FDeck> Decks;
+		/** The players' berths, in the order players are given them (see ShadowGodsVessels::AssignBerths). */
+		TArray<FBerth> Berths;
 		TArray<FYard> Yards;
 		TArray<FRound> Rounds;
 		/** The crag stair (local): foot, head (LedgeHeight up), its half-width; the ledge's centre and half-size. */
@@ -147,6 +174,17 @@ namespace ShadowGodsGaleport
 
 	/** The plan, built once (deterministic: every machine has the same city). */
 	const FPlan& GetPlan();
+
+	/** A deck's frame in the world: origin at its root on the plateau, X out along the deck, Y to its right. */
+	FTransform GetDeckFrame(const FDeck& Deck);
+
+	/**
+	 * Where a ship moors in Berth, in the deck's frame: ShipBounds is her mesh's box (bow along +X,
+	 * deck edge amidships at the origin - the harbour's ship space). She lies alongside, her widest
+	 * part at the berth's near side, her bow at BowAlong if she is short enough or her stern at the
+	 * berth's start if not; shrunk (never grown) only if she would overflow the berth.
+	 */
+	FTransform PlaceInBerth(const FBerth& Berth, const FBox& ShipBounds);
 
 	/** True where a deck leaves the rim at this local point: the balustrade has a gap there. */
 	bool IsRimOpening(const FVector2D& Local, float Margin = 20.f);

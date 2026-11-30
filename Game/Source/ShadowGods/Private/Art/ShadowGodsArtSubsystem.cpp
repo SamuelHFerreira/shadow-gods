@@ -2,6 +2,7 @@
 #include "Animation/AnimSequenceBase.h"
 #include "Engine/GameInstance.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -185,6 +186,11 @@ USkeletalMesh* UShadowGodsArtSubsystem::GetMannequin(bool bFemale)
 UClass* UShadowGodsArtSubsystem::GetMannequinAnimClass()
 {
 	return Cast<UClass>(LoadCached(FString::Printf(TEXT("%s/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed.ABP_Unarmed_C"), MountRoot), UClass::StaticClass()));
+}
+
+UStaticMesh* UShadowGodsArtSubsystem::GetStaticMesh(const FString& ObjectPath)
+{
+	return bAvailable ? Cast<UStaticMesh>(LoadCached(ObjectPath, UStaticMesh::StaticClass())) : nullptr;
 }
 
 UAnimSequenceBase* UShadowGodsArtSubsystem::GetAnimation(const FString& RelativePath)

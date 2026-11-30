@@ -628,6 +628,19 @@ int32 FShadowGodsMeshBuilder::NumTriangles() const
 	return Count;
 }
 
+FBox FShadowGodsMeshBuilder::GetBounds() const
+{
+	FBox Bounds(ForceInit);
+	for (const TPair<FName, FSection>& Pair : Sections)
+	{
+		for (const FVector& Vertex : Pair.Value.Vertices)
+		{
+			Bounds += Vertex;
+		}
+	}
+	return Bounds;
+}
+
 void FShadowGodsMeshBuilder::Commit(UProceduralMeshComponent* Mesh, TFunctionRef<UMaterialInterface*(FName)> MaterialFor, bool bCollision) const
 {
 	if (!Mesh)

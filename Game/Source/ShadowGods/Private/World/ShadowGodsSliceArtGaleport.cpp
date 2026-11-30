@@ -2,6 +2,8 @@
 #include "World/ShadowGodsGaleportLayout.h"
 #include "Art/ShadowGodsMeshBuilder.h"
 #include "Art/ShadowGodsWorldEventToggleComponent.h"
+#include "Art/ShadowGodsBerthComponent.h"
+#include "Items/ShadowGodsVessels.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/PointLight.h"
@@ -12,8 +14,9 @@
 
 // Greyspire and Galeport: the mountain's cliffs and crag, the sky-harbour on its summit - pale
 // limestone and whitewash under verdigris copper, brass and aether light - its piers and the
-// airships moored and circling, and the ferry's mooring mast down in the Vale. Original designs:
-// the reference boards only set the mood (warm stone, copper, canvas envelopes, teal glow).
+// airships moored and circling, the players' ships at their berths, and the ferry's mooring mast
+// down in the Vale. Original designs: the reference boards only set the mood (warm stone, copper,
+// canvas envelopes, teal glow).
 
 using namespace ShadowGodsSliceLayout;
 using namespace ShadowGodsSliceArtPrivate;
@@ -1910,17 +1913,10 @@ void FShadowGodsSliceArt::BuildGaleportRounds()
 	}
 }
 
-void FShadowGodsSliceArt::BuildAirships()
+// --- the harbour's ships, and the players' -------------------------------------------------------
+
+FShadowGodsSliceArt::FAirship FShadowGodsSliceArt::GetShipDesign(FName Name)
 {
-	const FPlan& Plan = GetPlan();
-	// Ships moored alongside the piers, deck a little below the pier's.
-	struct FMooring
-	{
-		FName Deck;
-		float Side;
-		float AlongFromTip;
-		FAirship Ship;
-	};
 	FAirship Ferry;
 	Ferry.Length = 2400.f;
 	Ferry.Beam = 520.f;
@@ -1940,36 +1936,161 @@ void FShadowGodsSliceArt::BuildAirships()
 	Merchant.Envelope = Ochre;
 	Merchant.Bands = DarkPlanks;
 	Merchant.Seed = 2;
-	FAirship Hauler;
-	Hauler.Length = 3200.f;
-	Hauler.Beam = 760.f;
-	Hauler.Depth = 320.f;
-	Hauler.EnvelopeLength = 3200.f;
-	Hauler.EnvelopeRadius = 400.f;
-	Hauler.EnvelopeHeight = 1000.f;
-	Hauler.Envelopes = 2;
-	Hauler.Envelope = Canvas;
-	Hauler.Bands = Crimson;
-	Hauler.Seed = 3;
-	FAirship Gannet;
-	Gannet.Length = 2900.f;
-	Gannet.Beam = 560.f;
-	Gannet.Depth = 280.f;
-	Gannet.EnvelopeLength = 3200.f;
-	Gannet.EnvelopeRadius = 460.f;
-	Gannet.Hull = TEXT("Wood_Planks:Dark");
-	Gannet.Envelope = TEXT("Cloth_Rough:Dark");
-	Gannet.Bands = Crimson;
-	Gannet.Cells = TEXT("Glow_Ember");
-	Gannet.bFigurehead = true;
-	Gannet.bGuns = true;
-	Gannet.Seed = 4;
-	const FMooring Moorings[] = {
-		{ TEXT("GrandPier"), -1.f, 1300.f, Ferry },
-		{ TEXT("EastPier"), 1.f, 1500.f, Merchant },
-		{ TEXT("WestPier"), -1.f, 1550.f, Hauler },
-		{ TEXT("SouthPier"), 1.f, 1450.f, Gannet },
+	if (Name == TEXT("Ferry"))
+	{
+		return Ferry;
+	}
+	if (Name == TEXT("Merchant"))
+	{
+		return Merchant;
+	}
+	if (Name == TEXT("Hauler"))
+	{
+		FAirship Hauler;
+		Hauler.Length = 3200.f;
+		Hauler.Beam = 760.f;
+		Hauler.Depth = 320.f;
+		Hauler.EnvelopeLength = 3200.f;
+		Hauler.EnvelopeRadius = 400.f;
+		Hauler.EnvelopeHeight = 1000.f;
+		Hauler.Envelopes = 2;
+		Hauler.Envelope = Canvas;
+		Hauler.Bands = Crimson;
+		Hauler.Seed = 3;
+		return Hauler;
+	}
+	if (Name == TEXT("Gannet") || Name == TEXT("Patrol"))
+	{
+		FAirship Gannet;
+		Gannet.Length = 2900.f;
+		Gannet.Beam = 560.f;
+		Gannet.Depth = 280.f;
+		Gannet.EnvelopeLength = 3200.f;
+		Gannet.EnvelopeRadius = 460.f;
+		Gannet.Hull = TEXT("Wood_Planks:Dark");
+		Gannet.Envelope = TEXT("Cloth_Rough:Dark");
+		Gannet.Bands = Crimson;
+		Gannet.Cells = TEXT("Glow_Ember");
+		Gannet.bFigurehead = true;
+		Gannet.bGuns = true;
+		Gannet.Seed = 4;
+		if (Name == TEXT("Gannet"))
+		{
+			return Gannet;
+		}
+		// The Guild's own frigate, of which the pirates' Gannet is a refit.
+		FAirship Patrol = Gannet;
+		Patrol.Hull = DarkPlanks;
+		Patrol.Envelope = Navy;
+		Patrol.Bands = Brass;
+		Patrol.Cells = Aether;
+		Patrol.bFigurehead = false;
+		Patrol.Seed = 5;
+		return Patrol;
+	}
+	if (Name == TEXT("Courier"))
+	{
+		FAirship Courier = Ferry;
+		Courier.Length = 1700.f;
+		Courier.Beam = 380.f;
+		Courier.Depth = 180.f;
+		Courier.EnvelopeLength = 2000.f;
+		Courier.EnvelopeRadius = 300.f;
+		Courier.EnvelopeHeight = 650.f;
+		Courier.Bands = TEXT("Cloth_Rough:Teal");
+		Courier.Seed = 6;
+		return Courier;
+	}
+	if (Name == TEXT("Trader"))
+	{
+		FAirship Trader = Merchant;
+		Trader.Envelope = Canvas;
+		Trader.Bands = Crimson;
+		Trader.Seed = 7;
+		return Trader;
+	}
+	return Ferry;
+}
+
+float FShadowGodsSliceArt::GetLengthOverall(const FAirship& Ship)
+{
+	// Bowsprit or envelope's nose forward; rudder or envelope's tail aft (AddAirship's proportions).
+	const float HalfLength = Ship.Length * 0.5f;
+	const float Envelope = Ship.Length * 0.04f;
+	const float Fore = FMath::Max(HalfLength + 320.f, Envelope + Ship.EnvelopeLength * 0.5f + 15.f);
+	const float Aft = FMath::Min(-HalfLength - 120.f, Envelope - Ship.EnvelopeLength * 0.5f);
+	return Fore - Aft;
+}
+
+void FShadowGodsSliceArt::AddVesselFallback(FShadowGodsMeshBuilder& Builder, const FShadowGodsVesselInfo& Vessel)
+{
+	FAirship Ship = GetShipDesign(Vessel.FallbackDesign ? FName(Vessel.FallbackDesign) : FName(TEXT("Ferry")));
+	Ship.Hull = Vessel.FallbackHull ? FName(Vessel.FallbackHull) : Ship.Hull;
+	Ship.Envelope = Vessel.FallbackEnvelope ? FName(Vessel.FallbackEnvelope) : Ship.Envelope;
+	Ship.Bands = Vessel.FallbackBands ? FName(Vessel.FallbackBands) : Ship.Bands;
+	Ship.Seed = 4300 + static_cast<int32>(FCrc::StrCrc32(*Vessel.ItemID.ToString()) % 100);
+	// Scaled whole, fittings and all, to her class's length overall.
+	const float Scale = Vessel.LengthMeters * 100.f / FMath::Max(GetLengthOverall(Ship), 1.f);
+	const FTransform Saved = Builder.GetTransform();
+	Builder.SetTransform(FTransform(FQuat::Identity, FVector::ZeroVector, FVector(Scale)) * Saved);
+	AddAirship(Builder, Ship);
+	Builder.SetTransform(Saved);
+}
+
+namespace ShadowGodsGaleportArt
+{
+	/** The harbour's own ships at the piers: the deck, its side, her middle's distance from the pier's end, her design. */
+	struct FMooring
+	{
+		const TCHAR* Deck;
+		float Side;
+		float AlongFromTip;
+		const TCHAR* Design;
 	};
+	const FMooring Moorings[] = {
+		{ TEXT("GrandPier"), -1.f, 1300.f, TEXT("Ferry") },
+		{ TEXT("EastPier"), 1.f, 1500.f, TEXT("Merchant") },
+		{ TEXT("WestPier"), -1.f, 1550.f, TEXT("Hauler") },
+		{ TEXT("SouthPier"), 1.f, 1450.f, TEXT("Gannet") },
+	};
+
+	/** Alongside, deck a little below the pier's. */
+	FTransform GetMooringFrame(const FDeck& Deck, const FMooring& Mooring, float Beam, int32 Envelopes)
+	{
+		const float Along = Deck.Length() - Mooring.AlongFromTip;
+		const float Lateral = Mooring.Side * (Deck.HalfWidth + Beam * 0.5f * (Envelopes == 2 ? 1.3f : 1.1f) + 160.f);
+		return FTransform(FRotator(0.f, ToWorldYaw(Deck.Angle), 0.f), ToWorld(Deck.At(Along, Lateral), -60.f));
+	}
+
+	FString MooringKey(const TCHAR* Deck, float Side)
+	{
+		return FString::Printf(TEXT("%s%+.0f"), Deck, Side);
+	}
+}
+
+TArray<FShadowGodsSliceArt::FMooredShip> FShadowGodsSliceArt::GetMooredShips()
+{
+	TArray<FMooredShip> Ships;
+	for (const FMooring& Mooring : Moorings)
+	{
+		const FDeck* Deck = GetPlan().FindDeck(Mooring.Deck);
+		if (!Deck)
+		{
+			continue;
+		}
+		const FAirship Ship = GetShipDesign(Mooring.Design);
+		FShadowGodsMeshBuilder Builder;
+		AddAirship(Builder, Ship);
+		Ships.Add({ Mooring.Deck, Mooring.Side, Mooring.Design, GetMooringFrame(*Deck, Mooring, Ship.Beam, Ship.Envelopes), Builder.GetBounds() });
+	}
+	return Ships;
+}
+
+void FShadowGodsSliceArt::BuildAirships()
+{
+	const FPlan& Plan = GetPlan();
+	// Ships moored alongside the piers, deck a little below the pier's.
+	TMap<FString, AActor*> Moored;
 	for (const FMooring& Mooring : Moorings)
 	{
 		const FDeck* Deck = Plan.FindDeck(Mooring.Deck);
@@ -1977,24 +2098,24 @@ void FShadowGodsSliceArt::BuildAirships()
 		{
 			continue;
 		}
+		const FAirship Ship = GetShipDesign(Mooring.Design);
 		const float Along = Deck->Length() - Mooring.AlongFromTip;
-		const float Lateral = Mooring.Side * (Deck->HalfWidth + Mooring.Ship.Beam * 0.5f * (Mooring.Ship.Envelopes == 2 ? 1.3f : 1.1f) + 160.f);
-		const FTransform Frame(FRotator(0.f, ToWorldYaw(Deck->Angle), 0.f), ToWorld(Deck->At(Along, Lateral), -60.f));
-		FShadowGodsMeshBuilder Builder(4000 + Mooring.Ship.Seed);
+		const FTransform Frame = GetMooringFrame(*Deck, Mooring, Ship.Beam, Ship.Envelopes);
+		FShadowGodsMeshBuilder Builder(4000 + Ship.Seed);
 		Builder.SetTransform(Frame);
-		AddAirship(Builder, Mooring.Ship);
+		AddAirship(Builder, Ship);
 		// Mooring lines from the pier's edge to bow and stern; the ferry's gangway.
 		Builder.ResetTransform();
 		for (float End : { -0.35f, 0.35f })
 		{
-			const FVector Bollard = ToWorld(Deck->At(Along + End * Mooring.Ship.Length, Mooring.Side * (Deck->HalfWidth - 34.f)), 50.f);
-			const FVector Hull = Frame.TransformPosition(FVector(End * Mooring.Ship.Length, -Mooring.Side * Mooring.Ship.Beam * 0.4f, 60.f));
+			const FVector Bollard = ToWorld(Deck->At(Along + End * Ship.Length, Mooring.Side * (Deck->HalfWidth - 34.f)), 50.f);
+			const FVector Hull = Frame.TransformPosition(FVector(End * Ship.Length, -Mooring.Side * Ship.Beam * 0.4f, 60.f));
 			Builder.AddBeam(Rope, Bollard, Hull, 3.f);
 		}
-		if (Mooring.Deck == TEXT("GrandPier"))
+		if (FName(Mooring.Deck) == TEXT("GrandPier"))
 		{
 			const FVector From = ToWorld(Deck->At(Along, Mooring.Side * (Deck->HalfWidth + 10.f)), 112.f);
-			const FVector To = Frame.TransformPosition(FVector(0.f, -Mooring.Side * Mooring.Ship.Beam * 0.45f, 50.f));
+			const FVector To = Frame.TransformPosition(FVector(0.f, -Mooring.Side * Ship.Beam * 0.45f, 50.f));
 			const FVector Run = (To - From);
 			const FVector SideStep = Across(Run.GetSafeNormal2D()) * 50.f;
 			Builder.AddBeam(Planks, From - FVector(0.f, 0.f, 60.f), To, 90.f, 8.f);
@@ -2003,11 +2124,33 @@ void FShadowGodsSliceArt::BuildAirships()
 				Builder.AddBeam(Rope, From + SideStep * Rail, To + SideStep * Rail + FVector(0.f, 0.f, 90.f), 2.5f);
 			}
 		}
-		Spawn(Builder, TEXT("Airship"));
+		Moored.Add(MooringKey(Mooring.Deck, Mooring.Side), Spawn(Builder, TEXT("Airship")));
 	}
 
-	// Ships under way, circling: a navy patrol round Greyspire above the city, a courier round it
-	// below the summit the other way, and a trader circling the Vale.
+	// The players' flagships at their berths (drawn from the replicated inventories, on every
+	// client); a player's ship berthed where one of the harbour's own is moored takes her place.
+	{
+		FActorSpawnParameters Params;
+		Params.ObjectFlags |= RF_Transient;
+		Params.Name = MakeUniqueObjectName(World.PersistentLevel, AActor::StaticClass(), TEXT("Art_Berths"));
+		if (AActor* Actor = World.SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params))
+		{
+			USceneComponent* Root = NewObject<USceneComponent>(Actor, TEXT("Root"));
+			Actor->SetRootComponent(Root);
+			Root->RegisterComponent();
+			UShadowGodsBerthComponent* Berths = NewObject<UShadowGodsBerthComponent>(Actor, TEXT("Berths"));
+			for (int32 Index = 0; Index < Plan.Berths.Num(); ++Index)
+			{
+				const FBerth& Berth = Plan.Berths[Index];
+				Berths->AddBerth(Index, Moored.FindRef(MooringKey(*Berth.Deck.ToString(), Berth.Side)));
+			}
+			Berths->RegisterComponent();
+		}
+	}
+
+	// Ships under way, circling: a navy patrol round Greyspire above the city (high enough to clear
+	// the tallest ship at a berth), a courier round it below the summit the other way, and a trader
+	// circling the Vale.
 	struct FCircler
 	{
 		FVector Pivot;
@@ -2016,30 +2159,10 @@ void FShadowGodsSliceArt::BuildAirships()
 		float Rate;
 		FAirship Ship;
 	};
-	FAirship Patrol = Gannet;
-	Patrol.Hull = DarkPlanks;
-	Patrol.Envelope = Navy;
-	Patrol.Bands = Brass;
-	Patrol.Cells = Aether;
-	Patrol.bFigurehead = false;
-	Patrol.Seed = 5;
-	FAirship Courier = Ferry;
-	Courier.Length = 1700.f;
-	Courier.Beam = 380.f;
-	Courier.Depth = 180.f;
-	Courier.EnvelopeLength = 2000.f;
-	Courier.EnvelopeRadius = 300.f;
-	Courier.EnvelopeHeight = 650.f;
-	Courier.Bands = TEXT("Cloth_Rough:Teal");
-	Courier.Seed = 6;
-	FAirship Trader = Merchant;
-	Trader.Envelope = Canvas;
-	Trader.Bands = Crimson;
-	Trader.Seed = 7;
 	const FCircler Circlers[] = {
-		{ FVector(GreyspireCenter, 0.f), 10500.f, GaleportHeight + 2300.f, 1.6f, Patrol },
-		{ FVector(GreyspireCenter, 0.f), 13200.f, 6800.f, -2.2f, Courier },
-		{ FVector(2000.f, 4000.f, 0.f), 11000.f, 7200.f, 1.2f, Trader },
+		{ FVector(GreyspireCenter, 0.f), 10500.f, GaleportHeight + 2800.f, 1.6f, GetShipDesign(TEXT("Patrol")) },
+		{ FVector(GreyspireCenter, 0.f), 13200.f, 6800.f, -2.2f, GetShipDesign(TEXT("Courier")) },
+		{ FVector(2000.f, 4000.f, 0.f), 11000.f, 7200.f, 1.2f, GetShipDesign(TEXT("Trader")) },
 	};
 	for (const FCircler& Circler : Circlers)
 	{
