@@ -12,7 +12,7 @@ class UFont;
 
 /**
  * Canvas-drawn HUD for the vertical slice (no UMG assets needed): vitals, level/gold/potions,
- * the tracked quest with a direction to its objective, a boss bar, enemy health bars and attack
+ * the clock (day, time, phase of the day and weather), the tracked quest with a direction to its objective, a boss bar, enemy health bars and attack
  * telegraph warnings, the interaction prompt, the message feed, the death and completion screens,
  * and the start / talent / shop menus owned by AShadowGodsPlayerController.
  */
@@ -27,6 +27,8 @@ public:
 private:
 	void DrawVitals(const AShadowGodsPlayerCharacter& Character, const AShadowGodsPlayerState& PlayerState);
 	void DrawQuestTracker(const AShadowGodsPlayerCharacter& Character, const AShadowGodsPlayerState& PlayerState);
+	/** Top right: "Day N · HH:MM", the sun or moon on its arc across the sky, the phase of the day and the weather. */
+	void DrawClockPanel();
 	void DrawEnemyInfo(const AShadowGodsPlayerCharacter& Character);
 	void DrawInteractionPrompt(const AShadowGodsPlayerCharacter& Character);
 	void DrawMessages(const AShadowGodsPlayerController& Controller);
@@ -57,4 +59,7 @@ private:
 	double PlayerHurtTime = -100.0;
 
 	double FirstDrawTime = -1.0;
+
+	/** Where the clock panel ends; the quest tracker starts below it. */
+	float ClockPanelBottom = 0.f;
 };

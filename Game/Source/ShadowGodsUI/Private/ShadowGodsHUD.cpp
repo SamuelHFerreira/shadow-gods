@@ -108,6 +108,7 @@ void AShadowGodsHUD::DrawHUD()
 		DrawDamageFeedback();
 		DrawEnemyInfo(*Character);
 		DrawVitals(*Character, *PlayerState);
+		DrawClockPanel();
 		DrawQuestTracker(*Character, *PlayerState);
 		DrawInteractionPrompt(*Character);
 	}
@@ -290,7 +291,7 @@ void AShadowGodsHUD::DrawQuestTracker(const AShadowGodsPlayerCharacter& Characte
 	const float S = GetUIScale();
 	const float Width = 470.f * S;
 	const float X = Canvas->ClipX - Width - 30.f * S;
-	float Y = 30.f * S;
+	float Y = FMath::Max(30.f * S, ClockPanelBottom + 20.f * S);
 
 	TArray<const FShadowGodsQuestProgress*> Active;
 	for (const FName& QuestID : Quests->GetQuestOrder())
@@ -350,6 +351,71 @@ void AShadowGodsHUD::DrawQuestTracker(const AShadowGodsPlayerCharacter& Characte
 		DrawTextLine(Detail, X + 10.f * S, Y, ShadowGodsHUDStyle::Muted, 0.7f);
 		Y += 38.f * S;
 	}
+}
+
+void AShadowGodsHUD::DrawClockPanel()
+{
+	ClockPanelBottom = 0.f;
+	const AShadowGodsGameState* GameState = GetWorld()->GetGameState<AShadowGodsGameState>();
+	if (!GameState)
+	{
+		return;
+	}
+	const float S = GetUIScale();
+	const float Hour = GameState->GetTimeOfDayHours();
+	const bool bNight = GameState->IsNight();
+
+	// Right-aligned with the quest panel below it.
+	const float Width = 250.f * S;
+	const float Height = 58.f * S;
+	const float Right = Canvas->ClipX - 18.f * S;
+	const float X = Right - Width;
+	const float Y = 20.f * S;
+	DrawPanel(X, Y, Width, Height);
+	ClockPanelBottom = Y + Height;
+
+	// The sky as an arc from the eastern horizon (left) to the western (right): the sun crosses it
+	// from sunrise to sunset, the moon from sunset to sunrise.
+	const float Radius = 21.f * S;
+	const float CX = X + 14.f * S + Radius;
+	const float CY = Y + Height - 13.f * S;
+	const FLinearColor ArcColor(ShadowGodsHUDStyle::Muted.R, ShadowGodsHUDStyle::Muted.G, ShadowGodsHUDStyle::Muted.B, 0.55f);
+	DrawLine(CX - Radius - 6.f * S, CY, CX + Radius + 6.f * S, CY, ArcColor, 1.f);
+	constexpr int32 Segments = 16;
+	for (int32 Index = 0; Index < Segments; Index += 2)
+	{
+		const float A0 = PI * Index / Segments;
+		const float A1 = PI * (Index + 1) / Segments;
+		DrawLine(CX - Radius * FMath::Cos(A0), CY - Radius * FMath::Sin(A0), CX - Radius * FMath::Cos(A1), CY - Radius * FMath::Sin(A1), ArcColor, 1.f);
+	}
+	const float SinceRise = bNight
+		? FMath::Fmod(Hour - ShadowGodsWorldClock::SunsetHour + 24.f, 24.f) / (24.f - (ShadowGodsWorldClock::SunsetHour - ShadowGodsWorldClock::SunriseHour))
+		: (Hour - ShadowGodsWorldClock::SunriseHour) / (ShadowGodsWorldClock::SunsetHour - ShadowGodsWorldClock::SunriseHour);
+	const float Angle = PI * FMath::Clamp(SinceRise, 0.f, 1.f);
+	const FVector2D Body(CX - Radius * FMath::Cos(Angle), CY - Radius * FMath::Sin(Angle));
+	if (bNight)
+	{
+		// A crescent: a pale disc with the panel's dark bitten out of it.
+		Canvas->K2_DrawPolygon(nullptr, Body, FVector2D(6.f * S), 20, FLinearColor(0.8f, 0.86f, 1.f));
+		Canvas->K2_DrawPolygon(nullptr, Body + FVector2D(2.8f * S, -1.6f * S), FVector2D(5.f * S), 20, FLinearColor(0.035f, 0.035f, 0.05f));
+	}
+	else
+	{
+		for (int32 Ray = 0; Ray < 8; ++Ray)
+		{
+			const float RayAngle = Ray * PI / 4.f;
+			const FVector2D Direction(FMath::Cos(RayAngle), FMath::Sin(RayAngle));
+			const FVector2D From = Body + Direction * 7.5f * S;
+			const FVector2D To = Body + Direction * 10.f * S;
+			DrawLine(From.X, From.Y, To.X, To.Y, ShadowGodsHUDStyle::Gold, 1.5f);
+		}
+		Canvas->K2_DrawPolygon(nullptr, Body, FVector2D(5.5f * S), 20, ShadowGodsHUDStyle::Gold);
+	}
+
+	const float TextX = CX + Radius + 16.f * S;
+	DrawTextLine(ShadowGodsWorldClock::FormatClock(GameState->GetDayNumber(), Hour), TextX, Y + 8.f * S, ShadowGodsHUDStyle::Text, 0.95f);
+	DrawTextLine(FString::Printf(TEXT("%s \u00B7 %s"), *GameState->GetDayPhaseDisplayName().ToString(), *GameState->GetWeatherDisplayName().ToString()),
+		TextX, Y + 33.f * S, ShadowGodsHUDStyle::Muted, 0.72f);
 }
 
 void AShadowGodsHUD::DrawEnemyInfo(const AShadowGodsPlayerCharacter& Character)
