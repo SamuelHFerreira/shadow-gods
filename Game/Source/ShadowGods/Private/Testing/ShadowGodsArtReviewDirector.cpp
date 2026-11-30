@@ -100,7 +100,8 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 		{ TEXT("barrow_hall"), FVector(BarrowInnerX - 150.f, 950.f, 330.f), SarcophagusCenter + FVector(0.f, 0.f, 80.f), 70.f },
 		// The horizon: the eclipse, Corvane Keep on the northern mountains, the Vale's sides.
 		{ TEXT("eclipse"), FVector(0.f, -3000.f, 300.f), EclipseCenter, 60.f },
-		{ TEXT("horizon_north"), FVector(1200.f, 0.f, 1000.f), FVector(150000.f, 30000.f, 25000.f), 60.f },
+		// Corvane Keep on its spur, from the road outside Millhaven's north gate.
+		{ TEXT("horizon_north"), FVector(9500.f, 800.f, GetGroundHeight(FVector2D(9500.f, 800.f)) + 450.f), CorvaneSpurSummit + FVector(0.f, 0.f, 6000.f), 45.f },
 		{ TEXT("horizon_east"), FVector(-3000.f, 9500.f, 400.f), FVector(-20000.f, 80000.f, 6000.f), 70.f },
 		{ TEXT("horizon_west"), FVector(500.f, -12500.f, 300.f), FVector(4000.f, -80000.f, 8000.f), 70.f },
 		{ TEXT("horizon_south"), FVector(-9500.f, 3000.f, 350.f), FVector(-80000.f, -15000.f, 8000.f), 70.f },
@@ -155,10 +156,17 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 		});
 	}
 
+	// -SGArtReview=<text> keeps the shots whose name contains it; several, joined by '+', keep any
+	// of them (e.g. -SGArtReview=horizon+overview+town_square).
 	FString Filter;
 	if (FParse::Value(FCommandLine::Get(), TEXT("SGArtReview="), Filter) && !Filter.IsEmpty())
 	{
-		Shots.RemoveAll([&Filter](const FShot& Shot) { return !Shot.Name.Contains(Filter); });
+		TArray<FString> Parts;
+		Filter.ParseIntoArray(Parts, TEXT("+"));
+		Shots.RemoveAll([&Parts](const FShot& Shot)
+		{
+			return !Parts.ContainsByPredicate([&Shot](const FString& Part) { return Shot.Name.Contains(Part); });
+		});
 	}
 
 	SpawnLineup();

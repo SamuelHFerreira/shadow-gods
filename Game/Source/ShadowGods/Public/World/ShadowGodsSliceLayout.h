@@ -154,6 +154,20 @@ namespace ShadowGodsSliceLayout
 	inline constexpr float EclipseRadius = 6800.f;
 	inline const FVector CorvaneKeepCenter(150000.f, 30000.f, 0.f);
 
+	// --- The generated horizon --------------------------------------------------------------------
+	// When the art plugin has SGDE's horizon (Game/Tools/shadow-god-design-engine/specs/
+	// mountain_panorama_vale.json), its meshes - in world space, placed at the origin - replace the
+	// blockout's far rings, and Corvane Keep stands on the panorama's spur. These values must match
+	// that spec: the inner edge (inner.radius_km; inner.height_asl_m - base_asl_m) and the spur's
+	// summit anchor (extras.anchors in the build's manifest, CorvaneSpur).
+	inline constexpr float HorizonInnerRadius = 150000.f;
+	inline constexpr float HorizonInnerHeight = 8000.f;
+	inline const FVector CorvaneSpurSummit(572812.f, 50115.f, 48000.f);
+	/** The spur summit's level platform, which the keep's walls must stay on. */
+	inline constexpr float CorvaneSpurSummitRadius = 30000.f;
+	/** The horizon follows the Earth's curvature: ground sinks by d^2 / 2R with distance d. */
+	inline constexpr float HorizonEarthRadius = 637100000.f;
+
 	// --- Greyspire and Galeport --------------------------------------------------------------------
 	/** The mountain in the Vale's north-west corner; the sky-harbour Galeport stands on its summit. */
 	inline const FVector2D GreyspireCenter(17500.f, -16500.f);

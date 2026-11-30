@@ -166,8 +166,17 @@ materials sample ORM with a Linear Color sampler, which a BC7 texture requires.
   - a blended terrain that follows the slice's ground height: level where people walk, rolling
     hills between, the Vale's wooded sides rising to the boundary, and beyond it foothills and
     ridged mountains about two and a half kilometres out (coarser rings, steep flanks bare rock).
-    Corvane Keep stands on a butte on the northern skyline. The far landscape, its pine stands
-    and outcrops use lighting channel 1, lit by the sun alone, so the fill lights don't flatten it;
+    Corvane Keep stands on a butte on the northern skyline. When the plugin has the generated
+    horizon (SGDE's `mountain_panorama`, `/ShadowGodsArt/Meshes/Landscape/SM_Horizon_Vale_*`;
+    see `Game/Tools/shadow-god-design-engine/README.md`), it replaces those rings: true-distance
+    eroded ranges in bands out to 80 km, with the Greyspire's sister stacks. A wooded rim runs
+    from the Vale's sides into the horizon's inner edge 1.5 km out, and Corvane Keep stands on the
+    horizon's spur about 5.7 km north, its plan at true scale and its height drawn up by half, with
+    a ride left open through the northern forest so it shows from Millhaven
+    (`HorizonInnerRadius`, `HorizonInnerHeight` and `CorvaneSpurSummit` in
+    `ShadowGodsSliceLayout.h` must match the horizon's spec). The far
+    landscape, its pine stands and outcrops use lighting channel 1, lit by the sun alone, so the
+    fill lights don't flatten it;
   - scrub, copses, fields with hedgerows and scarecrows, farmsteads (thatched farmhouses, barns,
     haystacks, paddocks, carts), the windmill on its hill, a gallows and a wayside shrine;
   - Millhaven's citadel on a crag at the town's heart: dark rock under dressed masonry, a paved
@@ -300,5 +309,6 @@ UnrealEditor.exe <path>\ShadowGods.uproject -game -windowed -ResX=1280 -ResY=720
 `guard` (the heroes with their guard up, and one of each block outcome's sparks), `death` (the
 enemy lineup killed: mid-fall, lying still six seconds later, then revived), `town` (the town
 from the road, the air and straight down - `town_map` is its plan - its wall, gates, streets
-and landmarks), `castle`, `horizon` or `barrow`.
+and landmarks), `castle`, `horizon` or `barrow`. Join several with `+` to keep any of them, for
+example `-SGArtReview=horizon+overview+town_square`.
 Add `-ArtGizmos` to draw bone axes on the characters, for tuning where gear attaches.
