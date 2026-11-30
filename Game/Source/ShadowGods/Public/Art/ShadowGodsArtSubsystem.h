@@ -50,6 +50,21 @@ public:
 	static FLinearColor NamedTint(const FString& Name);
 
 	USkeletalMesh* GetMannequin(bool bFemale);
+
+	/** A generated gear piece, /ShadowGodsArt/Meshes/<Kit>/SM_<Name> (ShadowGodsGearKit). */
+	UStaticMesh* GetGearMesh(const FString& Kit, const FString& Name);
+
+	/**
+	 * The mannequin with its surface split into one material slot per body region (Body_Head,
+	 * Body_Torso, ...), on the mannequin's skeleton: SKM_SGBody_<Manny|Quinn>.
+	 */
+	USkeletalMesh* GetGarmentBody(bool bFemale);
+
+	/** A skinned undersuit garment on the mannequin's skeleton, SKM_Garment_<Manny|Quinn>_<Name>. */
+	USkeletalMesh* GetGarment(bool bFemale, const FString& Name);
+
+	/** A blueprint material family's instance, MI_SGDE_<Family> (null when it isn't built). */
+	UMaterialInterface* GetFamily(const FString& Family);
 	UClass* GetMannequinAnimClass();
 
 	/** An animation under the mannequin's Anims folder, e.g. "Unarmed/Attack/MM_Attack_01". */
