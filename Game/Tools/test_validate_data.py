@@ -65,9 +65,9 @@ class ScratchRepo:
         assert old in text, (rel, old)
         path.write_text(text.replace(old, new, count), encoding="utf-8")
 
-    def add_tags(self, folder, *tags, section=v.TAG_FILE_SECTION):
+    def add_tags(self, folder, *tags, section=v.TAG_FILE_SECTION, prefix=""):
         path = self.root / "Game" / "Config" / "Tags" / f"{folder}.ini"
-        lines = [f"[{section}]"] + [f'+GameplayTagList=(Tag="{tag}",DevComment="Test.")' for tag in tags]
+        lines = [f"[{section}]"] + [f'{prefix}GameplayTagList=(Tag="{tag}",DevComment="Test.")' for tag in tags]
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def validate(self, fix=False):
@@ -181,6 +181,11 @@ class BrokenDataTests(unittest.TestCase):
         self.assertIn("CompletionWorldEventID Event_TM_Nope is not a gameplay tag", errors)
         self.repo.add_tags("Tidemarch", "Quest_TM_A", "Event_TM_Nope")
         self.assertEqual(self.repo.validate().errors, [])
+        # Read on its own, a tag file takes no '+': UE 5.8 ignores "+GameplayTagList=" there.
+        self.repo.add_tags("Tidemarch", "Quest_TM_A", "Event_TM_Nope", prefix="+")
+        errors = text(self.repo.validate())
+        self.assertIn("write 'GameplayTagList=' without the '+'", errors)
+        self.assertIn("QuestID Quest_TM_A is not a gameplay tag", errors)
 
     def test_headers(self):
         stale = self.repo.data / "Continents" / "Ashveil" / "Items.csv"

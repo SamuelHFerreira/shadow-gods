@@ -60,13 +60,16 @@ Config/Tags/<DataFolder>.ini           that continent's quest, world-event and c
 - A part has exactly its base CSV's header. When a base header gains a column, run
   `python3 Game/Tools/validate_data.py --fix-skeletons` to copy it into the parts that have no rows
   yet; a part with rows needs the column added by hand.
-- The engine reads every `*.ini` under `Config/Tags` as a tag source of its own (checked in UE
-  5.8's `UGameplayTagsManager::ConstructGameplayTagTree`, which searches `ProjectConfigDir()/Tags`),
-  but only the tags under its `[/Script/GameplayTags.GameplayTagsList]` section, written
-  `+GameplayTagList=(Tag="Quest_AV_Weighed",DevComment="...")`. A tag under
-  `[/Script/GameplayTags.GameplayTagsSettings]` (the section of `DefaultGameplayTags.ini`) is
-  silently ignored there. `ShadowGods.Data.EveryQuestAndEventIsATag` checks that every tag file was
-  loaded and every tag it lists is registered.
+- The engine reads every `*.ini` under `Config/Tags` as a tag source of its own (UE 5.8's
+  `UGameplayTagsManager::ConstructGameplayTagTree` searches `ProjectConfigDir()/Tags`), but only the
+  tags under its `[/Script/GameplayTags.GameplayTagsList]` section, written
+  `GameplayTagList=(Tag="Quest_AV_Weighed",DevComment="...")` **without a leading `+`**. Such a file
+  is read on its own, outside the config hierarchy, where `+` is not an array command: a
+  `+GameplayTagList=` line (the form `DefaultGameplayTags.ini` uses) is silently ignored, and so is a
+  tag under `[/Script/GameplayTags.GameplayTagsSettings]` (the `+` case was confirmed in a test
+  run: the file loads as a tag source, its `+` tags do not register).
+  `ShadowGods.Data.EveryQuestAndEventIsATag` checks that every tag file was loaded and every tag it
+  lists is registered; `validate_data.py` reports a `+` or a wrong section.
 
 ### Quest columns for choices and branches
 

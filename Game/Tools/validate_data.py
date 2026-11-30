@@ -24,8 +24,9 @@ Checks:
                and key items
   tags         every QuestID, quest world event and QuestComplete / WorldEventComplete target is a
                tag in DefaultGameplayTags.ini, Config/Tags/*.ini (under
-               [/Script/GameplayTags.GameplayTagsList], the only section the engine reads there)
-               or the native tags
+               [/Script/GameplayTags.GameplayTagsList], the only section the engine reads there,
+               and written "GameplayTagList=" without a '+', which the engine would ignore in a
+               file it reads on its own) or the native tags
   choices      a quest that needs one whose completion closes it (it never opens), exclusive
                quests handed in to the same NPC (talking completes the first in table order),
                prerequisite cycles
@@ -244,8 +245,13 @@ def find_max_level(texts):
 
 # -------------------------------------------------------------------------------------- tags
 
-def read_tag_ini(path, section_wanted, report, rel):
-    """Tags declared in one ini: [(tag, where)]. Tags outside section_wanted are not loaded by the engine."""
+def read_tag_ini(path, section_wanted, report, rel, standalone):
+    """Tags declared in one ini: [(tag, where)].
+
+    Tags outside section_wanted are not loaded by the engine. A standalone file (Config/Tags/*.ini)
+    is read on its own, outside the config hierarchy, where "+Key=" is not an array command: the key
+    is literally "+GameplayTagList" and the line is ignored, so it must be written "GameplayTagList=".
+    """
     tags, section = [], None
     for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
         text = line.strip()
@@ -254,17 +260,21 @@ def read_tag_ini(path, section_wanted, report, rel):
         if text.startswith("[") and text.endswith("]"):
             section = text[1:-1]
             continue
-        match = re.match(r'[+]?GameplayTagList\s*=\s*\(.*?\bTag\s*=\s*"([^"]*)"', text)
+        match = re.match(r'([-+.!@*^]?)GameplayTagList\s*=\s*\(.*?\bTag\s*=\s*"([^"]*)"', text)
         if not match:
             continue
-        where = f"{rel}:{number}"
+        where, command, tag = f"{rel}:{number}", match.group(1), match.group(2)
         if section != section_wanted:
-            report.error(where, f"tag {match.group(1)} is under [{section}], which the engine does not read here; put it under [{section_wanted}]")
+            report.error(where, f"tag {tag} is under [{section}], which the engine does not read here; put it under [{section_wanted}]")
             continue
-        if not re.fullmatch(r"[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*", match.group(1)):
-            report.error(where, f"{match.group(1)!r} is not a valid tag name")
+        if standalone and command:
+            report.error(where, f"tag {tag}: a Config/Tags file is read on its own, where '{command}GameplayTagList' is not a "
+                                "command and the line is ignored; write 'GameplayTagList=' without the '+'")
             continue
-        tags.append((match.group(1), where))
+        if not re.fullmatch(r"[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*", tag):
+            report.error(where, f"{tag!r} is not a valid tag name")
+            continue
+        tags.append((tag, where))
     return tags
 
 
@@ -278,7 +288,7 @@ def load_tags(root, report):
     sources += [(path, TAG_FILE_SECTION) for path in tag_files]
     for path, section in sources:
         rel = path.relative_to(root / "Game").as_posix()
-        for tag, where in read_tag_ini(path, section, report, rel):
+        for tag, where in read_tag_ini(path, section, report, rel, standalone=section == TAG_FILE_SECTION):
             if tag in declared:
                 report.warning(where, f"tag {tag} is already declared at {declared[tag]}")
             else:
