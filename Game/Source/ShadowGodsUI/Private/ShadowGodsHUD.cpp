@@ -9,6 +9,7 @@
 #include "Items/ShadowGodsInventoryComponent.h"
 #include "Items/ShadowGodsItemTypes.h"
 #include "Items/ShadowGodsVendorComponent.h"
+#include "Items/ShadowGodsVessels.h"
 #include "Net/ShadowGodsNPCActor.h"
 #include "Progression/ShadowGodsProgressionSubsystem.h"
 #include "Quests/ShadowGodsQuestSubsystem.h"
@@ -615,25 +616,60 @@ void AShadowGodsHUD::DrawShopMenu(const AShadowGodsPlayerController& Controller,
 		return;
 	}
 
-	const TArray<const FST_ShopEntry*> Stock = Vendor->GetVendor()->GetStock();
+	const UShadowGodsVendorComponent& Shop = *Vendor->GetVendor();
+	const TArray<const FST_ShopEntry*> Stock = Shop.GetStock();
+	const int32 Shown = FMath::Min(Stock.Num(), 9);
+	// Ships get a second line: her size and crew, and the broker's word on her.
+	int32 ShipLines = 0;
+	for (int32 Index = 0; Index < Shown; ++Index)
+	{
+		ShipLines += ShadowGodsVessels::Find(Stock[Index]->ItemID) ? 1 : 0;
+	}
 	const float S = GetUIScale();
-	const float Width = 640.f * S;
+	const float Width = (ShipLines > 0 ? 1040.f : 640.f) * S;
 	const float X = (Canvas->ClipX - Width) * 0.5f;
 	float Y = Canvas->ClipY * 0.15f;
-	DrawPanel(X, Y, Width, (110.f + 34.f * FMath::Min(Stock.Num(), 9)) * S, 0.85f);
+	DrawPanel(X, Y, Width, (110.f + 34.f * Shown + 26.f * ShipLines) * S, 0.85f);
 	Y += 16.f * S;
 	DrawTextLine(FString::Printf(TEXT("%s - you have %d gold"), *Vendor->DisplayName, PlayerState.Currency), X + 20.f * S, Y, ShadowGodsHUDStyle::Gold, 1.1f);
 	Y += 46.f * S;
 
-	for (int32 Index = 0; Index < Stock.Num() && Index < 9; ++Index)
+	for (int32 Index = 0; Index < Shown; ++Index)
 	{
-		const FST_ItemDefinition* Item = (Data && Data->GetItems()) ? Data->GetItems()->FindRow<FST_ItemDefinition>(Stock[Index]->ItemID, TEXT("Shop"), false) : nullptr;
-		const FString Name = Item ? Item->DisplayName.ToString() : Stock[Index]->ItemID.ToString();
-		const int32 Owned = PlayerState.InventoryComponent ? PlayerState.InventoryComponent->GetItemQuantity(Stock[Index]->ItemID) : 0;
-		const bool bAffordable = PlayerState.Currency >= Stock[Index]->Price;
-		DrawTextLine(FString::Printf(TEXT("[%d] %s - %d gold   (owned %d)"), Index + 1, *Name, Stock[Index]->Price, Owned), X + 20.f * S, Y,
-			bAffordable ? ShadowGodsHUDStyle::Text : ShadowGodsHUDStyle::Muted, 0.85f);
+		const FST_ShopEntry& Entry = *Stock[Index];
+		const FShadowGodsVesselInfo* Vessel = ShadowGodsVessels::Find(Entry.ItemID);
+		const int32 Price = Shop.GetPrice(Entry, &PlayerState);
+		const FString Blocker = Shop.GetPurchaseBlocker(&PlayerState, Entry.ItemID);
+		const int32 Owned = PlayerState.InventoryComponent ? PlayerState.InventoryComponent->GetItemQuantity(Entry.ItemID) : 0;
+		FString Line = FString::Printf(TEXT("[%d] %s - %d gold"), Index + 1, *ShadowGodsItems::GetDisplayName(this, Entry.ItemID), Price);
+		if (Price < Entry.Price)
+		{
+			Line += FString::Printf(TEXT(" (Captain's price; list %d)"), Entry.Price);
+		}
+		if (Vessel)
+		{
+			// One of each ship; a restricted class says who may buy her.
+			const FST_ItemDefinition* Item = (Data && Data->GetItems()) ? Data->GetItems()->FindRow<FST_ItemDefinition>(Entry.ItemID, TEXT("Shop"), false) : nullptr;
+			if (Owned > 0)
+			{
+				Line += TEXT("   - yours");
+			}
+			else if (Item && Item->RestrictedToClassIDs.Num() > 0 && !Item->RestrictedToClassIDs.Contains(PlayerState.ClassID))
+			{
+				Line += TEXT("   - Captains only");
+			}
+		}
+		else
+		{
+			Line += FString::Printf(TEXT("   (owned %d)"), Owned);
+		}
+		DrawTextLine(Line, X + 20.f * S, Y, Blocker.IsEmpty() ? ShadowGodsHUDStyle::Text : ShadowGodsHUDStyle::Muted, 0.85f);
 		Y += 34.f * S;
+		if (Vessel)
+		{
+			DrawTextLine(FString::Printf(TEXT("%.4g m, crew %s. %s"), Vessel->LengthMeters, Vessel->Crew, Vessel->RoleLine), X + 56.f * S, Y - 6.f * S, ShadowGodsHUDStyle::Muted, 0.65f);
+			Y += 26.f * S;
+		}
 	}
 	DrawTextLine(TEXT("Number key: buy one.  Esc: close."), X + 20.f * S, Y + 6.f * S, ShadowGodsHUDStyle::Muted, 0.75f);
 }

@@ -6,6 +6,7 @@
 #include "Characters/ShadowGodsCharacterBase.h"
 #include "Data/ShadowGodsDataSubsystem.h"
 #include "Items/ShadowGodsInventoryComponent.h"
+#include "Items/ShadowGodsItemTypes.h"
 #include "Progression/ShadowGodsProgressionSubsystem.h"
 #include "World/ShadowGodsSliceWorldSubsystem.h"
 #include "Engine/DataTable.h"
@@ -221,7 +222,7 @@ void UShadowGodsQuestSubsystem::CompleteQuest(AShadowGodsPlayerState* PlayerStat
 	if (!Quest->RewardItemID.IsNone() && Quest->RewardItemCount > 0 && PlayerState->InventoryComponent)
 	{
 		PlayerState->InventoryComponent->AddItem(Quest->RewardItemID, Quest->RewardItemCount);
-		ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::Reward, TEXT("Reward"), FString::Printf(TEXT("+%d %s"), Quest->RewardItemCount, *Quest->RewardItemID.ToString()));
+		ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::Reward, TEXT("Reward"), FString::Printf(TEXT("+%d %s"), Quest->RewardItemCount, *ShadowGodsItems::GetDisplayName(this, Quest->RewardItemID)));
 	}
 	if (Progression)
 	{

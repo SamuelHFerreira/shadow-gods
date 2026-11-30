@@ -1643,6 +1643,8 @@ void UShadowGodsSliceWorldSubsystem::SpawnGaleportActors()
 		const TCHAR* Look;
 		const TCHAR* ControlPlaneId;
 		TArray<FString> Lines;
+		/** Vendors: the shop they keep. */
+		const TCHAR* ShopID = nullptr;
 	};
 	auto Spawn = [World](const FTransform& Spot, const FPerson& Person, TFunctionRef<void(AShadowGodsNPCActor&)> Extra)
 	{
@@ -1713,7 +1715,14 @@ void UShadowGodsSliceWorldSubsystem::SpawnGaleportActors()
 		{ TEXT("npc_galeport_chandler"), TEXT("Chandler Lisbet Mott"), EShadowGodsNpcRole::Vendor, TEXT("Npc_Chandler"), TEXT("npc_galeport_chandler"), {
 			TEXT("Rope, powder, cutlasses, cells - if it flies, I sell for it."),
 			TEXT("Pistols are for pirates and Sailors. You look like one or the other."),
-		} },
+		}, TEXT("Shop_Galeport_Chandlery") },
+		{ TEXT("npc_galeport_shipbroker"), TEXT("Shipbroker Oswin Larke"), EShadowGodsNpcRole::Vendor, TEXT("Npc_Shipbroker"), TEXT("npc_galeport_shipbroker"), {
+			TEXT("Dorrit builds them, I find them captains. She says I oversell her hulls. I say she undersells them."),
+			TEXT("A Petrel, friend: offcut oak and a single Works cell. Every child on the Greyspire wants one before they want a sword."),
+			TEXT("A Tern leaves the Greyspire at dawn and is drinking in the capital by dusk, if the wind and the cells hold."),
+			TEXT("Ugly, slow and always full: a Cormorant pays for itself in a season of ironwood. I'd never say ugly to her face."),
+			TEXT("Skuas and Albatrosses go to Captains only, Guild charter. The crown sends no warships, so the Guild built its own - and Vex stole the best of them."),
+		}, TEXT("Shop_Galeport_Shipyard") },
 		{ TEXT("npc_galeport_lamplighter"), TEXT("Old Pell"), EShadowGodsNpcRole::Storyteller, TEXT("Npc_Lamplighter"), nullptr, {
 			TEXT("Forty years I kept the beacon lit. My knees kept it for thirty."),
 			TEXT("When the lens burns blue, the whole Vale knows Galeport's awake."),
@@ -1738,9 +1747,9 @@ void UShadowGodsSliceWorldSubsystem::SpawnGaleportActors()
 	{
 		Spawn(Plan.NpcSpots.FindChecked(Person.QuestNpcID), Person, [&Person](AShadowGodsNPCActor& Npc)
 		{
-			if (Person.Role == EShadowGodsNpcRole::Vendor)
+			if (Person.ShopID)
 			{
-				Npc.GetVendor()->ShopID = TEXT("Shop_Galeport_Chandlery");
+				Npc.GetVendor()->ShopID = Person.ShopID;
 			}
 		});
 	}

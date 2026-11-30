@@ -374,6 +374,27 @@ UShadowGodsCharacterArtComponent::FLook UShadowGodsCharacterArtComponent::MakeLo
 		Look.HatCloth = TEXT("Cloth_Rough:Umber");
 		Look.Chest = TEXT("Leather_Worn");
 	}
+	else if (Id == TEXT("Npc_Shipbroker"))
+	{
+		// A broker dressed to sell: a teal frock coat, a top hat, a watch chain.
+		Look.Body = TEXT("Cloth_Rough:Teal");
+		Look.Limbs = TEXT("Cloth_Rough");
+		Look.LimbTint = FLinearColor(0.25f, 0.24f, 0.26f);
+		Look.Head = EHead::TopHat;
+		Look.HatCloth = TEXT("Cloth_Rough:Dark");
+		Look.Robe = TEXT("Cloth_Rough:Teal");
+		Look.Cloak = TEXT("Cloth_Rough:Navy");
+		Look.CloakLength = 110.f;
+		Look.bChain = true;
+	}
+	else if (Id == TEXT("Npc_Dockhand"))
+	{
+		Look.Body = TEXT("Cloth_Rough:Umber");
+		Look.Limbs = TEXT("Leather_Worn");
+		Look.Head = EHead::Bandana;
+		Look.HatCloth = TEXT("Cloth_Rough:Navy");
+		Look.Chest = TEXT("Leather_Worn");
+	}
 	else if (Id == TEXT("Npc_Chandler"))
 	{
 		Look.bFemale = true;

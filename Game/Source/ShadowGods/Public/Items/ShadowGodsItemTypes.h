@@ -15,7 +15,9 @@ enum class EShadowGodsItemType : uint8
 	Armor,
 	Consumable,
 	Material,
-	QuestItem
+	QuestItem,
+	/** An airship of one's own (see ShadowGodsVessels.h): bought at Galeport's shipyard, never equipped. */
+	Vessel
 };
 
 /** Where an item is worn. One item per slot is equipped: the most valuable usable one owned. */
@@ -73,6 +75,12 @@ struct SHADOWGODS_API FST_ItemDefinition : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item")
 	TArray<FName> RestrictedToRaceIDs;
 };
+
+namespace ShadowGodsItems
+{
+	/** An item's name for players: a vessel's catalogue name, else its DisplayName, else its ID. */
+	SHADOWGODS_API FString GetDisplayName(const UObject* WorldContextObject, FName ItemID);
+}
 
 /** Row of DT_Shop_Starting.csv (and future shop tables sharing the same schema). */
 USTRUCT(BlueprintType)

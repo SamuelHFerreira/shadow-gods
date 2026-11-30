@@ -369,13 +369,14 @@ void AShadowGodsPlayerController::ServerBuyItem_Implementation(AShadowGodsNPCAct
 		return;
 	}
 
-	if (VendorNpc->GetVendor()->ServerRequestPurchaseItem(Buyer, ItemID, 1))
+	const FString Blocker = VendorNpc->GetVendor()->GetPurchaseBlocker(Buyer, ItemID, 1);
+	if (Blocker.IsEmpty() && VendorNpc->GetVendor()->ServerRequestPurchaseItem(Buyer, ItemID, 1))
 	{
-		ShadowGodsMessages::Send(Buyer, EShadowGodsMessageKind::Reward, VendorNpc->DisplayName, FString::Printf(TEXT("Bought %s."), *ItemID.ToString()));
+		ShadowGodsMessages::Send(Buyer, EShadowGodsMessageKind::Reward, VendorNpc->DisplayName, FString::Printf(TEXT("Bought %s."), *ShadowGodsItems::GetDisplayName(this, ItemID)));
 	}
 	else
 	{
-		ShadowGodsMessages::Send(Buyer, EShadowGodsMessageKind::Warning, VendorNpc->DisplayName, TEXT("You can't afford that."));
+		ShadowGodsMessages::Send(Buyer, EShadowGodsMessageKind::Warning, VendorNpc->DisplayName, Blocker.IsEmpty() ? FString(TEXT("You can't buy that.")) : Blocker);
 	}
 }
 

@@ -447,7 +447,7 @@ FName UShadowGodsAutoPlayComponent::FindAffordableUpgrade(const AShadowGodsNPCAc
 	for (const FST_ShopEntry* Entry : Trader->GetVendor()->GetStock())
 	{
 		const FST_ItemDefinition* Item = Items->FindRow<FST_ItemDefinition>(Entry->ItemID, TEXT("Bot"), false);
-		if (!Item || Item->EquipSlot == EShadowGodsEquipSlot::None || BoughtItems.Contains(Entry->ItemID)
+		if (!Item || Item->EquipSlot == EShadowGodsEquipSlot::None || Item->ItemType == EShadowGodsItemType::Vessel || BoughtItems.Contains(Entry->ItemID)
 			|| PlayerState->InventoryComponent->HasItem(Entry->ItemID) || PlayerState->Currency < Entry->Price + GoldReserve)
 		{
 			continue;

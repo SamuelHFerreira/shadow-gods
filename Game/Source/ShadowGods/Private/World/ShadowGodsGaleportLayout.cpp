@@ -440,6 +440,8 @@ namespace
 		SpotFacingCentre(TEXT("npc_galeport_harbormaster"), Polar(-9.f, 5650.f));
 		SpotFacingCentre(TEXT("npc_galeport_lamplighter"), Polar(-52.f, 4450.f));
 		SpotFacingCentre(TEXT("npc_galeport_shipwright"), Polar(54.f, 4950.f));
+		// The shipbroker across the shipyard's lane from Kael: she builds them, he sells them.
+		SpotFacingCentre(TEXT("npc_galeport_shipbroker"), Polar(66.f, 4950.f));
 		SpotFacingCentre(TEXT("npc_galeport_beacon"), Polar(-40.f, 5880.f));
 		SpotFacingCentre(TEXT("npc_galeport_shrine"), Polar(180.f, 4580.f));
 		Spot(TEXT("npc_ferry_galeport"), Grand.At(Grand.Length() - 420.f, 260.f), 180.f);
