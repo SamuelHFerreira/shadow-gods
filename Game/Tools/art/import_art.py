@@ -14,8 +14,10 @@ Environment:
     The plugin must be mounted (UE_ADDITIONAL_PLUGIN_PATHS=<root>/Plugins) so /ShadowGodsArt/ exists.
 
 What it builds under /ShadowGodsArt/:
-    Textures/T_<Name>_BC|_N|_ORM        imported with the right compression (sRGB colour, BC5 normal,
-                                        linear masks); re-imported only when the PNG is newer.
+    Textures/T_<Name>_BC|_N|_ORM|_H     imported with the right compression (sRGB colour, BC5 normal,
+                                        BC7 linear ORM so AO, roughness and metallic do not bleed into
+                                        each other, uncompressed linear greyscale height); re-imported
+                                        only when the PNG is newer, re-saved when only the settings changed.
     Materials/M_SG_Surface              master surface: BaseColorTex/NormalTex/ORMTex, UVScale, Color
                                         tint, RoughnessScale, MetallicScale, NormalStrength, EmissiveColor.
     Materials/M_SG_Terrain              five texture layers blended by vertex colour (base, R, G, B, A),
@@ -132,12 +134,42 @@ def asset_file(package_path):
     return os.path.join(PLUGIN_CONTENT, relative + ".uasset")
 
 
+# Per map kind: (compression, sRGB, LOD group or None). Anything else is base colour.
+# ORM is BC7: BC1 (TC_MASKS) fits one colour line per 4x4 block, so AO, roughness and metallic bled
+# into each other. A linear BC7 texture is a Linear Color sampler to the material (ORM_SAMPLER).
+# The height (T_<Name>_H, 16-bit) is a linear greyscale mask kept uncompressed (G16): BC1 would band
+# a height blend, and TC_ALPHA (BC4) reads the alpha channel, which a greyscale PNG does not have.
+TEXTURE_SETTINGS = {
+    "N": (unreal.TextureCompressionSettings.TC_NORMALMAP, False, unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP),
+    "ORM": (unreal.TextureCompressionSettings.TC_BC7, False, None),
+    "H": (unreal.TextureCompressionSettings.TC_GRAYSCALE, False, None),
+}
+ORM_SAMPLER = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+
+
+def apply_texture_settings(texture, kind):
+    """Set the kind's compression, sRGB and LOD group; True when something changed."""
+    compression, srgb, lod_group = TEXTURE_SETTINGS.get(kind, (unreal.TextureCompressionSettings.TC_DEFAULT, True, None))
+    wanted = {"compression_settings": compression, "srgb": srgb}
+    if lod_group is not None:
+        wanted["lod_group"] = lod_group
+    changed = False
+    for key, value in wanted.items():
+        if texture.get_editor_property(key) != value:
+            texture.set_editor_property(key, value)
+            changed = True
+    return changed
+
+
 def import_texture(png_path, name, kind):
     package = f"{TEX_DIR}/{name}"
     target = asset_file(package)
     if os.path.exists(target) and os.path.getmtime(target) >= os.path.getmtime(png_path):
         texture = EAL.load_asset(package)
         if texture:
+            if apply_texture_settings(texture, kind):
+                EAL.save_loaded_asset(texture, False)
+                log(f"updated the settings of {name}")
             return texture
 
     task = unreal.AssetImportTask()
@@ -152,16 +184,7 @@ def import_texture(png_path, name, kind):
     texture = EAL.load_asset(package)
     if not texture:
         fail(f"import failed: {png_path}")
-    if kind == "N":
-        texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
-        texture.set_editor_property("srgb", False)
-        texture.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP)
-    elif kind == "ORM":
-        texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
-        texture.set_editor_property("srgb", False)
-    else:
-        texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_DEFAULT)
-        texture.set_editor_property("srgb", True)
+    apply_texture_settings(texture, kind)
     EAL.save_loaded_asset(texture, False)
     log(f"imported {name}")
     return texture
@@ -245,7 +268,7 @@ def build_surface_material(defaults):
 
     base = texture_param(material, "BaseColorTex", defaults["BC"], unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, -1300, -400)
     normal = texture_param(material, "NormalTex", defaults["N"], unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, -1300, 0)
-    masks = texture_param(material, "ORMTex", defaults["ORM"], unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, -1300, 400)
+    masks = texture_param(material, "ORMTex", defaults["ORM"], ORM_SAMPLER, -1300, 400)
     for sampler in (base, normal, masks):
         link(uv, "", sampler, "UVs")
 
@@ -293,7 +316,7 @@ def build_terrain_material(defaults):
         uv = binary(material, unreal.MaterialExpressionMultiply, coords, "", uv_scale, "", -2800, y + 300)
         base = texture_param(material, f"L{index}_BC", defaults["BC"], unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, -2500, y)
         normal = texture_param(material, f"L{index}_N", defaults["N"], unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, -2500, y + 220)
-        masks = texture_param(material, f"L{index}_ORM", defaults["ORM"], unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, -2500, y + 440)
+        masks = texture_param(material, f"L{index}_ORM", defaults["ORM"], ORM_SAMPLER, -2500, y + 440)
         for sampler in (base, normal, masks):
             link(uv, "", sampler, "UVs")
         tint = vector(material, f"L{index}_Tint", (1.0, 1.0, 1.0, 1.0), -2300, y - 120)
@@ -323,7 +346,7 @@ def build_terrain_material(defaults):
     # Macro variation: a very low-frequency sample of the mud layer's AO brightens/darkens the ground.
     macro_scale = scalar(material, "MacroScale", 1.0 / 3500.0, -900, 900)
     macro_uv = binary(material, unreal.MaterialExpressionMultiply, coords, "", macro_scale, "", -700, 900)
-    macro = texture_param(material, "L1_ORM", defaults["ORM"], unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, -500, 900)
+    macro = texture_param(material, "L1_ORM", defaults["ORM"], ORM_SAMPLER, -500, 900)
     link(macro_uv, "", macro, "UVs")
     macro_strength = scalar(material, "MacroStrength", 0.35, -500, 1100)
     low = binary(material, unreal.MaterialExpressionSubtract, constant(material, 1.0, -350, 1150), "", macro_strength, "", -250, 1150)
@@ -508,6 +531,9 @@ def main():
             if not os.path.exists(png):
                 fail(f"missing {png}")
             maps[kind] = import_texture(png, f"T_{name}_{kind}", kind)
+        height = os.path.join(TEX_SRC, f"T_{name}_H.png")    # optional: for height blending (not sampled yet)
+        if os.path.exists(height):
+            maps["H"] = import_texture(height, f"T_{name}_H", "H")
         surfaces[name] = maps
 
     surface_material = build_surface_material(defaults)

@@ -17,10 +17,10 @@ stays as it is, so the playtest results in `playtest-report.md` still hold.
 
 ```text
 <art root>                      default J:\ShadowGodsArt (SHADOWGODS_ART_ROOT)
-  Source\Textures\              generate_textures.py output: T_<Name>_BC/_N/_ORM.png (2048 px), manifest.json, _previews\
+  Source\Textures\              generate_textures.py output: T_<Name>_BC/_N/_ORM.png and T_<Name>_H.png (2048 px), manifest.json, _qa\, _previews\
   Source\Audio\                 generate_audio.py output: Music\, Ambience\, SFX\, UI\ (48 kHz WAV), manifest.json, _review\
   Plugins\ShadowGodsArt\        the content plugin the game mounts
-    Content\Textures\           imported textures (BC7 colour, BC5 normals, linear masks)
+    Content\Textures\           imported textures (BC1 colour, BC5 normals, BC7 linear ORM, G16 linear height)
     Content\Materials\          M_SG_Surface, M_SG_Terrain and their instances
     Content\Audio\              the imported sounds (Music, Ambience, SFX, UI)
     Content\Characters\Mannequins\  the UE5 mannequin, its anim blueprint and animations, plus Anims\Guard\MM_Guard_Additive
@@ -29,19 +29,21 @@ stays as it is, so the playtest results in `playtest-report.md` still hold.
 
 ## Building it
 
-Run these from any shell. The Unreal editor may stay open, because the import runs in its own
-builder project.
+Run these from any shell. The import runs in its own builder project, but an editor that mounts
+the plugin holds its texture packages: close it before a run that includes the `textures` step
+(`guard` and `audio` alone are safe with it open).
 
-1. **Textures** (Python 3 with numpy, scipy and Pillow; about 10 minutes at 2048 px):
+1. **Textures** (Python 3 with numpy, scipy and Pillow; about 10 minutes at 2048 px with 10 jobs):
 
    ```text
-   python Game/Tools/art/generate_textures.py --out J:\ShadowGodsArt\Source\Textures --size 2048 --previews
+   python Game/Tools/art/generate_textures.py --out J:\ShadowGodsArt\Source\Textures --size 2048 --previews --jobs 10
    ```
 
-   It writes 20 seamless dark-fantasy surfaces (ground layers, masonry, rock, wood, bark, slate,
-   thatch, plaster, steel, rusted iron, leather, cloth, bone, fur, two foliage types). Each has a
-   base colour, a DirectX-convention normal map and an ORM mask (AO, roughness, metallic), plus a
-   contact sheet in `_previews`. `--size 1024` makes a lighter set.
+   It writes 38 seamless, calibrated surfaces (see [Textures](#textures)). Each has a base colour,
+   a DirectX-convention normal map, an ORM mask (AO, roughness, metallic) and a 16-bit height map,
+   plus the QA report in `_qa` and, with `--previews`, a preview per set and a contact sheet in
+   `_previews`. The run exits non-zero when a set leaves its QA band. Iterate at `--size 1024`
+   (or 512); the bands are tuned for 2048.
 
 2. **Plugin**:
 
@@ -67,6 +69,82 @@ builder project.
 
 The log says `Art: ShadowGodsArt plugin found` when it's mounted. `-NoArt` forces the blockout look.
 Art is skipped on dedicated servers and in `-nullrhi` runs.
+
+## Textures
+
+`Game/Tools/art/generate_textures.py` builds every set from periodic noise, cells, row layouts and
+scattered shapes; no reference pixels are used. Layouts are in centimetres, so `--size` changes
+only the resolution.
+
+| Group | Sets (tile in cm) |
+|---|---|
+| Ground | Ground_Mud 300, Ground_AutumnGrass 400, Ground_Cobble 240, Ground_Scorched 300, Ground_ForestFloor 300, Snow_Drift 400 |
+| Stone | Stone_Masonry 300 (Vale fieldstone), Stone_Rock 400, Limestone_PaleAshlar 300, Limestone_PaleNatural 400, Rock_Strata 600 |
+| Wood, roofs, walls | Wood_Planks 200, Wood_Bark 150, Wood_HullPlanks 300, Roof_Slate 200, Roof_Thatch 200, Copper_Verdigris 200, Plaster_Daub 250, Plaster_Whitewash 250 |
+| Metal | Metal_DarkSteel 100, Metal_RustIron 100, Metal_Brass 50, Metal_ChainMail 10 |
+| Fabric | Cloth_Rough 50 (plain wool), Cloth_Linen 25, Cloth_Twill 40, Cloth_Velvet 50, Canvas_Sailcloth 100, Envelope_Fabric 400, Leather_Worn 80, Rope_Hemp 10 |
+| Organic, foliage, glass | Bone_Aged 60, Fur_Coarse 60, Skin_Stylised 30, Hair_Strands 20, Foliage_Autumn 200, Foliage_Dark 200, Glass_Leaded 60 |
+
+**Calibration.** The dark mood comes from the lighting, not from the albedo. Each set belongs to a
+family, and after its material function runs, a monotone, chroma-preserving remap puts the luma
+(sRGB-weighted, 0-255) of its dielectric pixels on the set's p5 / p50 / p95 targets:
+- standard: p5 at least 50, p95 at most 220 (grass and earth p50 85-110, fieldstone 110-130,
+  wood 95-120, bone 150-172; cloth and velvet are light neutrals for tinting);
+- dark: floor 30 (tar p50 40-56, slate 74-92, bark, fur, leather, conifer, scorched earth, the
+  forest floor, blackened oxide, glass);
+- bright: p95 at most 240 (limestone 166-205, whitewash 202-222, snow 212-230, canvas, envelope dope);
+- metals: metal pixels hold F0. Steel and iron are sRGB 140-180, brass 200-230, copper 195-230, and
+  tarnish never goes below 135. Blackened steel is a dielectric oxide (metallic 0) over bright
+  steel, which shows on ridges, scratches and rubbed patches. Rust and verdigris are dielectric.
+
+Baked cavity darkening in the base colour is capped at 15 %; the rest of the occlusion is in ORM.R.
+
+**Scale.** The fine-detail sets (grass, thatch, fur, conifer needles, cloth) carry their value in
+clumps, courses, locks and mottling (5-100 cm). Single blades, straws and strands vary by only a
+few percent, so the sets still read at 5-20 m. Every normal map is low-passed by 0.75 px, can add
+a macro relief term that survives the mips, and is soft-clamped at 50 degrees (cloth 40, chainmail
+60). The cloth sets have real thread pitches (wool 0.1 cm, twill 0.07 cm, linen 0.05 cm); the
+weave fades out at sizes that can't resolve it, instead of aliasing.
+
+**Height maps.** `T_<Name>_H.png` is 16-bit linear, 0-1 over the set's own relief. Its span in
+centimetres is `heightSpanCm` in `manifest.json`. It's meant for height-based blending and puddles;
+the materials don't sample it yet.
+
+**QA.** Every run measures every set and writes `_qa/qa_report.md` and `_qa/qa_report.json`:
+- luma p5 / p50 / p95 of the dielectric pixels against the set's band, plus black and white
+  clipping (the share darker than sRGB 30 and brighter than 240);
+- the F0 value of the metal pixels;
+- roughness p5 / p50 / p95 and a five-bin histogram against the set's roughness band;
+- normal slope p50 / p95 against the set's limits;
+- luminance energy per band of wavelength (above tile/4, tile/4 to tile/32, below tile/32). The
+  finest band may hold at most 60 % (Metal_ChainMail is exempt: its rings are that band), and the
+  fine-detail sets need at least 20 % in the middle band;
+- seams.
+
+`--qa <folder> [--report-dir <dir>] [--previews]` measures an existing folder (a backup, for
+example) the same way. Like a generation run, it exits non-zero when a set leaves its band.
+
+**Previews.** Each `_previews/<Name>.jpg` shows the four maps, a luma histogram over the set's band,
+and an engine-like lit render seen from 1 m, 5 m and 20 m. The render assumes a 1280 px wide,
+90-degree view, filters the maps by area as the mips do, and uses an ACES-like tone curve with an
+exposure that puts an 18 % grey card at sRGB 118. The contact sheet shows the base colour and the
+three lit views of every set. Metals look darker in the preview than in the engine, because the
+preview has a uniform sky and nothing else to reflect.
+
+**Import.** `build_art.bat` (step `textures`) imports base colour as sRGB `TC_Default` (BC1),
+normals as BC5, ORM as linear BC7, and heights as linear greyscale (`TC_Grayscale`, uncompressed
+G16). ORM used to be BC1, which made AO, roughness and metallic bleed into each other. The
+materials sample ORM with a Linear Color sampler, which a BC7 texture requires.
+
+**Limits.**
+- The game code still asks for the older sets with multiply tints. For example, Galeport's ashlar is
+  `Stone_Masonry:Pale`, its brass is `Metal_DarkSteel:Gold` and its canvas is `Cloth_Rough:Pale`.
+  The new sets have to be mapped there, and tints below 0.5 still darken the calibrated textures.
+- Rope_Hemp needs tubes with U normalised to the circumference. Envelope_Fabric assumes U runs along
+  the envelope. Rock_Strata expects V to point up in the world.
+- Skin_Stylised and Hair_Strands are tiling detail sets, not authored character textures.
+  Metal_ChainMail needs normal-to-roughness mip filtering (not set up yet) to turn into a sheen at
+  range.
 
 ## Where the look comes from
 
