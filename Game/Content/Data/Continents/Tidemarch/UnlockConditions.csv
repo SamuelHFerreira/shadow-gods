@@ -1,1 +1,2 @@
 Name,UnlockConditionID,Type,TargetID,RequiredLevel,UnlockHintText
+UC_TM_ClauseRead,UC_TM_ClauseRead,QuestComplete,Quest_TM_TheClause,0,Bring the Tithe Compact's clause to Queen Maelis in the Tide Hall.

@@ -1,1 +1,2 @@
 Name,UnlockConditionID,Type,TargetID,RequiredLevel,UnlockHintText
+UC_AV_FettersRekeyable,UC_AV_FettersRekeyable,QuestComplete,Quest_AV_Weighing,0,Complete the Weighing in Ballast's Counterpoise.

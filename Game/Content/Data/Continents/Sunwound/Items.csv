@@ -1,1 +1,13 @@
-Name,ItemID,DisplayName,ItemType,EquipSlot,WorldMesh,EquipEffect,GrantedAbilityOnEquip,BaseValue,RequiredLevel,RestrictedToClassIDs,RestrictedToRaceIDs
+Name,ItemID,DisplayName,ItemType,EquipSlot,WorldMesh,EquipEffect,GrantedAbilityOnEquip,BaseValue,RequiredLevel,RestrictedToClassIDs,RestrictedToRaceIDs,EquipStats,UseEffect,UseStats,UseDurationSeconds
+Item_ScaleforgedBlade,Item_ScaleforgedBlade,Scale-forged Blade,Weapon,MainHand,,,,360,1,"(Class_Warrior,Class_Runesmith)",,AttackPower=6,None,,0
+Item_ToothMace,Item_ToothMace,Tooth Mace,Weapon,MainHand,,,,340,1,"(Class_Cleric,Class_Veinwarden)",,AttackPower=6,None,,0
+Item_FangDaggers,Item_FangDaggers,Fang Daggers,Weapon,MainHand,,,,330,1,"(Class_Rogue,Class_Bailiff)",,AttackPower=6,None,,0
+Item_EmberStaff,Item_EmberStaff,Ember Staff,Weapon,MainHand,,,,340,1,(Class_Sorcerer),,AttackPower=6,None,,0
+Item_ScaleCutlass,Item_ScaleCutlass,Scale Cutlass,Weapon,MainHand,,,,340,1,"(Class_Sailor,Class_Captain)",,AttackPower=6,None,,0
+Item_GiltScaleMail,Item_GiltScaleMail,Gilt Scale Mail,Armor,Body,,,,360,1,"(Class_Warrior,Class_Runesmith,Class_Cleric,Class_Veinwarden)",,Defense=6,None,,0
+Item_WhiteScaleCloak,Item_WhiteScaleCloak,White Scale Cloak,Armor,Body,,,,340,1,,,Defense=5,None,,0
+Item_SunglassLens,Item_SunglassLens,Sunglass Lens,Armor,Accessory,,,,260,1,,,MaxMana=30,None,,0
+Item_EmberDraught,Item_EmberDraught,Ember Draught,Consumable,None,,,,25,1,,,,Buff,AttackPower=3,30
+Item_DilutedDrop,Item_DilutedDrop,Diluted Drop,Consumable,None,,,,30,1,,,,Buff,MaxHealth=25,120
+Item_SloughScale,Item_SloughScale,Slough Scale,Material,None,,,,40,1,,,,None,,0
+Item_ToothToken,Item_ToothToken,Tooth Token,QuestItem,None,,,,0,1,,,,None,,0

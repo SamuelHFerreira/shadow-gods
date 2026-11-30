@@ -1,1 +1,2 @@
 Name,UnlockConditionID,Type,TargetID,RequiredLevel,UnlockHintText
+UC_TW_NinthVoiceHeard,UC_TW_NinthVoiceHeard,WorldEventComplete,Event_TW_NinthVoiceHeard,0,Hear the Ninth Voice from Queen Oselle in Hush.

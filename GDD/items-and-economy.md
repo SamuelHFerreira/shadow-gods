@@ -317,13 +317,13 @@ Tidemarch counts in **tallies** (split, notched sticks: each party keeps half, a
 
 | ItemID | Type | Slot | Restricted to | Price | While worn |
 |---|---|---|---|---|---|
-| `Item_BoardingAxe` | Weapon | MainHand | `Class_Warrior`, `Class_Sailor`, `Class_Captain` | 170 | +4 Attack Power, +5 Max Poise |
+| `Item_BoardingAxe` | Weapon | MainHand | `Class_Warrior`, `Class_Runesmith`, `Class_Sailor`, `Class_Captain` | 170 | +4 Attack Power, +5 Max Poise |
 | `Item_TallyKnives` | Weapon | MainHand | `Class_Rogue`, `Class_Bailiff` | 150 | +4 Attack Power |
 | `Item_WheellockPistol` | Weapon | OffHand | `Class_Sailor`, `Class_Captain`, `Class_Bailiff` | 160 | +3 Attack Power; the pistol shot reloads 20% faster (`needs: NewEffect`) |
-| `Item_DykeShield` | Weapon | OffHand | `Class_Warrior` | 165 | +3 Defense, +15 Max Poise (shield guard) |
-| `Item_PewterBuckler` | Weapon | OffHand | `Class_Cleric` | 140 | +2 Defense, +8 Max Poise (buckler guard) |
+| `Item_DykeShield` | Weapon | OffHand | `Class_Warrior`, `Class_Runesmith` | 165 | +3 Defense, +15 Max Poise (shield guard) |
+| `Item_PewterBuckler` | Weapon | OffHand | `Class_Cleric`, `Class_Veinwarden` | 140 | +2 Defense, +8 Max Poise (buckler guard) |
 | `Item_OilskinBrigandine` | Armor | Body | — | 175 | +4 Defense |
-| `Item_NotarysCoat` | Armor | Body | `Class_Sorcerer`, `Class_Rogue`, `Class_Bailiff`, `Class_Cleric` | 150 | +3 Defense, +15 Max Mana |
+| `Item_NotarysCoat` | Armor | Body | `Class_Sorcerer`, `Class_Rogue`, `Class_Bailiff`, `Class_Cleric`, `Class_Veinwarden` | 150 | +3 Defense, +15 Max Mana |
 | `Item_NotarysBands` | Armor | Accessory | — | 140 | +20 Max Stamina; also `Quest_TM_ForgeriesProtected`'s reward |
 | `Item_PocketLedger` | Armor | Accessory | `Class_Bailiff` | not sold (value 220; the Bailiff's promotion) | +2 Attack Power; writ-marked targets take 10% more damage (`needs: NewEffect`) |
 | `Item_ReckoningGin` | Consumable | None | — | 22 | Drink: +20 Max Poise and -2 Defense for 60 s (`Buff`, `MaxPoise=20;Defense=-2`, 60 s) |

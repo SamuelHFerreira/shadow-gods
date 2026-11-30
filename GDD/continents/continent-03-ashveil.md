@@ -1033,12 +1033,15 @@ decides the beam. The consequences after the Weighing (`needs: WorldVariant`):
 |---|---|---|---|---|---|---|---|---|---|---|
 | `Quest_AV_ShiftTags` | Shift-Change | Vent-Warden Brakka has found brass tally-tags wired to a broken valve. Hear him out at the gauge wall. | (`Quest_AV_LetterToTheScale`) | TalkToNpc | `npc_ashveil_ventwarden` | 1 | `POI_BallastSump` | — | 50 XP | "Brass tags. Stamped with hours, not names. That's Clocked work - they mark every valve they open. Someone's letting the Lungs over-pressure on purpose. Go up to the Vent Halls and catch them at it." |
 | `Quest_AV_ShiftVentHalls` | Shift-Change | Catch the saboteurs at work in the Vent Halls. | (`Quest_AV_ShiftTags`) | KillEncounter | `Encounter_AV_ClockedShift` | 3 | `POI_AshveilVentHalls` | — | 180 XP, 40 g | |
-| `Quest_AV_ShiftRoster` | Shift-Change | One saboteur carried a key to the Fourth Engine. Read the shift-roster in its hall. | (`Quest_AV_ShiftVentHalls`) | TalkToNpc | `npc_ashveil_shiftroster` | 1 | `POI_BallastEngineHall` | — | 60 XP | "Every saboteur's hours are on the roster, signed off in the same neat hand: Chief Engineer Osk Bellows. Behind the board hangs a spare brass whistle." |
-| `Quest_AV_ShiftCaller` | Shift-Change | Confront Chief Engineer Osk Bellows at the Fourth Engine. | (`Quest_AV_ShiftRoster`) | KillEnemyType | `Enemy_ShiftCaller` | 1 | `POI_BallastEngineHall` | — | 250 XP, 50 g, 1 TP | |
+| `Quest_AV_ShiftRoster` | Shift-Change | One saboteur carried a key to the Fourth Engine. Read the shift-roster in its hall. | (`Quest_AV_ShiftVentHalls`) | TalkToNpc | `npc_ashveil_shiftroster` | 1 | `POI_BallastEngineHall` | — | 60 XP, `Event_AV_ShiftRosterRead` | "Every saboteur's hours are on the roster, signed off in the same neat hand: Chief Engineer Osk Bellows. Behind the board hangs a spare brass whistle." |
+| `Quest_AV_ShiftCaller` | Shift-Change | Confront Chief Engineer Osk Bellows at the Fourth Engine. | (`Quest_AV_ShiftRoster`) | KillEncounter | `Encounter_AV_ShiftCaller` | 3 | `POI_BallastEngineHall` | — | 250 XP, 50 g, 1 TP | |
 | `Quest_AV_ShiftReport` | Shift-Change | Tell Forgemaster Torsk Bellows what his chief engineer was. | (`Quest_AV_ShiftCaller`) | TalkToNpc | `npc_ashveil_forgemaster` | 1 | `POI_BallastBellowsTier` | — | 80 XP, 50 g, `Event_AV_ClockedExposed` | "Osk. Osk, who taught half my apprentices to read a gauge. ... Then I've been building him a door. No tap on the Nail - not while I breathe. Tell the Scalekeeper to weigh that too." |
 
-Notes: when `Quest_AV_ShiftCaller` activates, Osk's NPC is replaced by the `Enemy_ShiftCaller` that
-fights with his name and whistle, flanked by two zealots (`needs: WorldVariant`). He dies saying "the
+Notes: reading the roster sets `Event_AV_ShiftRosterRead`, and Osk's NPC is replaced by
+`Encounter_AV_ShiftCaller`: the `Enemy_ShiftCaller` that fights with his name and whistle, flanked by
+two zealots (`needs: WorldVariant`; variants key on world events, never on one player's quest state).
+The quest counts that encounter's three, not the enemy type: kill credit is retroactive, so a
+`KillEnemyType` row would be completed by the Shift-Caller of the Bench approach. He dies saying "the
 shift is over". `Event_AV_ClockedExposed` stops the Nail being tapped if Torsk is weighed, and Ulka's
 and Mirrun's lines change. Hints for the player who skips the chain: Ulka's "Osk prays" gossip,
 Nesso's bulk vent-salt sales, Mirrun's "too much brass".
@@ -1178,15 +1181,16 @@ Full entries (silhouette, attacks, telegraphs, weaknesses, lore): `bestiary.md`,
 
 | EnemyID | Name | Archetype | Where | Quests |
 |---|---|---|---|---|
-| `Enemy_ClockedZealot` | Clocked zealot | Melee cultist; combos synced to a whistle | Vent Halls, Slagside rail, the Bench | `Quest_AV_ShiftVentHalls`, `Quest_AV_SoupRailRide` |
-| `Enemy_ShiftCaller` | Shift-Caller | Elite; whistles commands, buffs zealots | The Fourth Engine (Osk), the Bench approach | `Quest_AV_ShiftCaller` |
+| `Enemy_ClockedZealot` | Clocked zealot | Melee cultist; combos synced to a whistle | Vent Halls, Slagside rail, the Fourth Engine, the Bench | `Quest_AV_ShiftVentHalls`, `Quest_AV_ShiftCaller`, `Quest_AV_SoupRailRide` |
+| `Enemy_ShiftCaller` | Shift-Caller | Elite; whistles commands, buffs zealots | The Fourth Engine (Osk), the Bench approach | `Quest_AV_ShiftCaller` (as `Encounter_AV_ShiftCaller`) |
 | `Enemy_Ashcrawler` | Ashcrawler | Burrowing pack beast of fused ash and bone | The Ashfields | `Quest_AV_AshBlind` |
 | `Enemy_BellowsGolem` | Bellows golem | Runaway steam construct; area denial | The Lungs, the proving yard, the Bellows Tier (if tapped) | `Quest_Run_FirstRune` |
 | `Enemy_SlagWyrm` | The Slag Wyrm | Bounty: a molten slag eel | The slag channels | `Quest_AV_SlagWyrm` |
 | `Enemy_PanChampion` | Durrow "the Anvil" Smelt | Duelist on a tipping arena | The Pan | `Quest_AV_PanFight` |
 | `Enemy_ForemansHand` | The Foreman's Hand | Boss: a god's work-glove, animated through the Nail | The Bench Forge | `Quest_AV_ForemansHand` |
 
-Encounters: `Encounter_AV_ClockedShift` (3 zealots, Vent Halls), `Encounter_AV_AshBlind`
+Encounters: `Encounter_AV_ClockedShift` (3 zealots, Vent Halls), `Encounter_AV_ShiftCaller` (Osk as
+the Shift-Caller and 2 zealots, the Fourth Engine, once `Event_AV_ShiftRosterRead` is set), `Encounter_AV_AshBlind`
 (4 ashcrawlers, rail camp), `Encounter_AV_SoupRail` (3 zealots, Slagside terminus),
 `Encounter_AV_RuneTrial` (2 Bellows golems, proving yard), `Encounter_AV_BenchShift` (zealots and a
 Shift-Caller on the Bench approach, not counted), `Encounter_AV_Tapped` (Bellows golems on the

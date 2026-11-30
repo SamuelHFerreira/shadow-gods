@@ -1,1 +1,14 @@
-Name,ShopID,ItemID,Price,StockCount
+Name,ShopID,ItemID,Price,StockCount,RequiredWorldEvent
+Shop_Hush_Glassworks__Item_StormglassGlaive,Shop_Hush_Glassworks,Item_StormglassGlaive,240,2,
+Shop_Hush_Glassworks__Item_GlassFangs,Shop_Hush_Glassworks,Item_GlassFangs,230,2,
+Shop_Hush_Glassworks__Item_StormwoodStaff,Shop_Hush_Glassworks,Item_StormwoodStaff,230,2,
+Shop_Hush_Lowtide__Item_CoralMail,Shop_Hush_Lowtide,Item_CoralMail,250,3,
+Shop_Hush_Lowtide__Item_OilclothJerkin,Shop_Hush_Lowtide,Item_OilclothJerkin,220,-1,
+Shop_Hush_Lowtide__Item_ReefPearlCharm,Shop_Hush_Lowtide,Item_ReefPearlCharm,180,2,
+Shop_Hush_Lowtide__Item_LeatherArmor,Shop_Hush_Lowtide,Item_LeatherArmor,30,-1,
+Shop_Hush_Lowtide__Item_SailorsJacket,Shop_Hush_Lowtide,Item_SailorsJacket,35,-1,
+Shop_Hush_Lowtide__Item_HealingPotion,Shop_Hush_Lowtide,Item_HealingPotion,10,-1,
+Shop_Hush_Teahouse__Item_DreamTea,Shop_Hush_Teahouse,Item_DreamTea,18,-1,
+Shop_Hush_Teahouse__Item_RainTea,Shop_Hush_Teahouse,Item_RainTea,14,-1,
+Shop_Hush_Teahouse__Item_HealingPotion,Shop_Hush_Teahouse,Item_HealingPotion,10,-1,
+Shop_Hush_Teahouse__Item_StaminaTonic,Shop_Hush_Teahouse,Item_StaminaTonic,8,-1,

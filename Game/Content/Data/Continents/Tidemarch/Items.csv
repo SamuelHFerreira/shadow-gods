@@ -1,1 +1,12 @@
-Name,ItemID,DisplayName,ItemType,EquipSlot,WorldMesh,EquipEffect,GrantedAbilityOnEquip,BaseValue,RequiredLevel,RestrictedToClassIDs,RestrictedToRaceIDs
+Name,ItemID,DisplayName,ItemType,EquipSlot,WorldMesh,EquipEffect,GrantedAbilityOnEquip,BaseValue,RequiredLevel,RestrictedToClassIDs,RestrictedToRaceIDs,EquipStats,UseEffect,UseStats,UseDurationSeconds
+Item_BoardingAxe,Item_BoardingAxe,Boarding Axe,Weapon,MainHand,,,,170,1,"(Class_Warrior,Class_Runesmith,Class_Sailor,Class_Captain)",,AttackPower=4;MaxPoise=5,None,,0
+Item_TallyKnives,Item_TallyKnives,Tally-Knives,Weapon,MainHand,,,,150,1,"(Class_Rogue,Class_Bailiff)",,AttackPower=4,None,,0
+Item_WheellockPistol,Item_WheellockPistol,Wheel-lock Pistol,Weapon,OffHand,,,,160,1,"(Class_Sailor,Class_Captain,Class_Bailiff)",,AttackPower=3,None,,0
+Item_DykeShield,Item_DykeShield,Dyke Shield,Weapon,OffHand,,,,165,1,"(Class_Warrior,Class_Runesmith)",,Defense=3;MaxPoise=15,None,,0
+Item_PewterBuckler,Item_PewterBuckler,Pewter-Rimmed Buckler,Weapon,OffHand,,,,140,1,"(Class_Cleric,Class_Veinwarden)",,Defense=2;MaxPoise=8,None,,0
+Item_OilskinBrigandine,Item_OilskinBrigandine,Oilskin Brigandine,Armor,Body,,,,175,1,,,Defense=4,None,,0
+Item_NotarysCoat,Item_NotarysCoat,Notary's Coat,Armor,Body,,,,150,1,"(Class_Sorcerer,Class_Rogue,Class_Bailiff,Class_Cleric,Class_Veinwarden)",,Defense=3;MaxMana=15,None,,0
+Item_NotarysBands,Item_NotarysBands,Notary's Bands,Armor,Accessory,,,,140,1,,,MaxStamina=20,None,,0
+Item_PocketLedger,Item_PocketLedger,Pocket-Ledger,Armor,Accessory,,,,220,1,(Class_Bailiff),,AttackPower=2,None,,0
+Item_ReckoningGin,Item_ReckoningGin,Reckoning Gin,Consumable,None,,,,22,1,,,,Buff,MaxPoise=20;Defense=-2,60
+Item_SaltwortPoultice,Item_SaltwortPoultice,Saltwort Poultice,Consumable,None,,,,18,1,,,,HealOverTime,Health=0.3,10

@@ -1,1 +1,5 @@
 Name,TalentID,DisplayName,Description,TalentTreeID,Tier,PointCost,PrerequisiteTalentIDs,GrantedAbilityClass,GrantedPassiveEffect,UnlockConditionID,DefaultInputID
+Talent_Vwd_StillTheStorm,Talent_Vwd_StillTheStorm,Still the Storm,A 6 m aura: enemies inside it attack 20% slower. Granted on promotion. Data-only until its ability class exists.,Tree_Veinwarden,3,3,,,,,None
+Talent_Vwd_DreamShore,Talent_Vwd_DreamShore,Dream-Shore,"Allies inside the aura who would fall are held at 1 health for 2 s, once a minute each. Data-only until its ability class exists.",Tree_Veinwarden,4,3,(Talent_Vwd_StillTheStorm),,,,None
+Talent_Vwd_CallTheWheel,Talent_Vwd_CallTheWheel,Call the Wheel,"Channel 1.5 s: six lightning strikes fall round the warden over 3 s (8 m), each staggering. Data-only until its ability class exists.",Tree_Veinwarden,5,4,(Talent_Vwd_DreamShore),,,UC_TW_NinthVoiceHeard,None
+Talent_Shared_UmbralSight,Talent_Shared_UmbralSight,Umbral Sight,"Enemy attack telegraphs show 0.2 s earlier, as a dark shimmer. Granted by The Ninth Voice; any class. Data-only until its passive effect exists.",Tree_ShadowPath,1,0,(Talent_Shared_ShadowMantle),,,UC_TW_NinthVoiceHeard,None

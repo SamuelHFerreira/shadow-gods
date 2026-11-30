@@ -1,1 +1,4 @@
 Name,UnlockConditionID,Type,TargetID,RequiredLevel,UnlockHintText
+UC_SW_BargainSworn,UC_SW_BargainSworn,WorldEventComplete,Event_SW_BargainSworn,0,Swear to Arkhmuth at the Crown of Teeth.
+UC_SW_BargainRefused,UC_SW_BargainRefused,WorldEventComplete,Event_SW_BargainRefused,0,"Refuse Arkhmuth, then draw his blood on the Crown of Teeth until he yields."
+UC_Drs_ThirdDrop,UC_Drs_ThirdDrop,WorldEventComplete,Event_Drs_ThirdDrop,0,Take the third drop from the God-King's own blood.

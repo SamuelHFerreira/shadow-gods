@@ -1,1 +1,2 @@
 Name,ClassID,DisplayName,StartingAttributesEffect,StartingTalentIDs,AvailableTalentTreeIDs,StartingItemIDs,PromotedFromClassID
+Class_Runesmith,Class_Runesmith,Runesmith,,(Talent_Run_RuneOfWeight),"(Tree_Warrior,Tree_Runesmith)",(Item_RunedWarhammer),Class_Warrior

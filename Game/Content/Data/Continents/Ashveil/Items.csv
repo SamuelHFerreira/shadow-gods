@@ -1,1 +1,13 @@
-Name,ItemID,DisplayName,ItemType,EquipSlot,WorldMesh,EquipEffect,GrantedAbilityOnEquip,BaseValue,RequiredLevel,RestrictedToClassIDs,RestrictedToRaceIDs
+Name,ItemID,DisplayName,ItemType,EquipSlot,WorldMesh,EquipEffect,GrantedAbilityOnEquip,BaseValue,RequiredLevel,RestrictedToClassIDs,RestrictedToRaceIDs,EquipStats,UseEffect,UseStats,UseDurationSeconds
+Item_RunedWarhammer,Item_RunedWarhammer,Runed Warhammer,Weapon,MainHand,,,,170,1,"(Class_Warrior,Class_Runesmith)",,AttackPower=4;MaxPoise=5,None,,0
+Item_AnvilShield,Item_AnvilShield,Anvil Shield,Weapon,OffHand,,,,160,1,"(Class_Warrior,Class_Runesmith)",,Defense=3;MaxPoise=15,None,,0
+Item_SmeltersMace,Item_SmeltersMace,Smelter's Mace,Weapon,MainHand,,,,160,1,"(Class_Cleric,Class_Veinwarden)",,AttackPower=4,None,,0
+Item_RunecutRod,Item_RunecutRod,Runecut Rod,Weapon,MainHand,,,,160,1,(Class_Sorcerer),,AttackPower=3;MaxMana=20,None,,0
+Item_RailhookKnives,Item_RailhookKnives,Railhook Knives,Weapon,MainHand,,,,155,1,"(Class_Rogue,Class_Bailiff)",,AttackPower=4,None,,0
+Item_RivetPistol,Item_RivetPistol,Rivet Pistol,Weapon,OffHand,,,,150,1,"(Class_Sailor,Class_Captain)",,AttackPower=2;MaxStamina=10,None,,0
+Item_GuildPlate,Item_GuildPlate,Guild Plate,Armor,Body,,,,180,1,"(Class_Warrior,Class_Cleric,Class_Runesmith,Class_Veinwarden)",,Defense=4;MaxPoise=10,None,,0
+Item_QuiltedAshcoat,Item_QuiltedAshcoat,Quilted Ash-Coat,Armor,Body,,,,150,1,,,Defense=3;MaxStamina=10,None,,0
+Item_AshMask,Item_AshMask,Ash-Mask,Armor,Accessory,,,,140,1,,,MaxStamina=15,None,,0
+Item_VentSalts,Item_VentSalts,Vent-Salts,Consumable,None,,,,18,1,,,,Buff,MaxPoise=20,30
+Item_Slagcake,Item_Slagcake,Slagcake,Consumable,None,,,,12,1,,,,HealOverTime,Health=0.15,10
+Item_VeinglassShard,Item_VeinglassShard,Veinglass Shard,Material,None,,,,40,1,,,,None,,0

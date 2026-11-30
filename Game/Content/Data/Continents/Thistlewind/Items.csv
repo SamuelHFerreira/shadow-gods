@@ -1,1 +1,11 @@
-Name,ItemID,DisplayName,ItemType,EquipSlot,WorldMesh,EquipEffect,GrantedAbilityOnEquip,BaseValue,RequiredLevel,RestrictedToClassIDs,RestrictedToRaceIDs
+Name,ItemID,DisplayName,ItemType,EquipSlot,WorldMesh,EquipEffect,GrantedAbilityOnEquip,BaseValue,RequiredLevel,RestrictedToClassIDs,RestrictedToRaceIDs,EquipStats,UseEffect,UseStats,UseDurationSeconds
+Item_StormglassGlaive,Item_StormglassGlaive,Storm-glass Glaive,Weapon,MainHand,,,,240,1,"(Class_Warrior,Class_Cleric,Class_Veinwarden)",,AttackPower=5,None,,0
+Item_GlassFangs,Item_GlassFangs,Glass Fangs,Weapon,MainHand,,,,230,1,"(Class_Rogue,Class_Bailiff)",,AttackPower=5,None,,0
+Item_StormwoodStaff,Item_StormwoodStaff,Stormwood Staff,Weapon,MainHand,,,,230,1,(Class_Sorcerer),,AttackPower=5;MaxMana=10,None,,0
+Item_CoralMail,Item_CoralMail,Coral Mail,Armor,Body,,,,250,1,"(Class_Warrior,Class_Cleric,Class_Veinwarden)",,Defense=5,None,,0
+Item_OilclothJerkin,Item_OilclothJerkin,Oilcloth Jerkin,Armor,Body,,,,220,1,,,Defense=4,None,,0
+Item_WardensMantle,Item_WardensMantle,Warden's Mantle,Armor,Body,,,,260,1,(Class_Veinwarden),,Defense=5;MaxMana=20,None,,0
+Item_ReefPearlCharm,Item_ReefPearlCharm,Reef-Pearl Charm,Armor,Accessory,,,,180,1,,,MaxMana=30,None,,0
+Item_DreamTea,Item_DreamTea,Dream-Tea,Consumable,None,,,,18,1,,,,Restore,Mana=0.4,0
+Item_RainTea,Item_RainTea,Rain-Tea,Consumable,None,,,,14,1,,,,HealOverTime,Health=0.3,10
+Item_WayfindersCharm,Item_WayfindersCharm,Wayfinder's Charm,Armor,Accessory,,,,40,1,,,MaxStamina=5,None,,0

@@ -1,1 +1,2 @@
 Name,ClassID,DisplayName,StartingAttributesEffect,StartingTalentIDs,AvailableTalentTreeIDs,StartingItemIDs,PromotedFromClassID
+Class_Veinwarden,Class_Veinwarden,Veinwarden,,(Talent_Vwd_StillTheStorm),"(Tree_Cleric,Tree_Veinwarden)",(Item_WardensMantle),Class_Cleric

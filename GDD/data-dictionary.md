@@ -399,7 +399,7 @@ encounters `Encounter_AV_`, events `Event_AV_`, conditions `UC_AV_`, shops `Shop
 | `npc_ashveil_armourer` | Bodra Smelt | Vendor | `Shop_Ballast_Armour`; the Pan wager |
 | `npc_ashveil_alchemist` | Nesso Ivaine | Vendor | `Shop_Ballast_Alchemy`; elven exile, veinglass buyer |
 | `npc_ashveil_hearthmother` | Ulka Hearth | Storyteller | Hearth guild; dark-horse candidate |
-| `npc_ashveil_chiefengineer` | Chief Engineer Osk Bellows | Storyteller | Secretly the Clocked's Shift-Caller (becomes `Enemy_ShiftCaller`) |
+| `npc_ashveil_chiefengineer` | Chief Engineer Osk Bellows | Storyteller | Secretly the Clocked's Shift-Caller (replaced by `Encounter_AV_ShiftCaller` once `Event_AV_ShiftRosterRead` is set) |
 | `npc_ashveil_slagspeaker` | Nim Without | Storyteller | The Light-Load |
 | `npc_ashveil_weighclerk` | Clerk Tibb Assay | Storyteller | Arrival at the Weigh-Gate |
 | `npc_ashveil_tidemarchfactor` | Factor Joris Quill | Storyteller | Tidemarch's Ledger factor |
@@ -431,8 +431,8 @@ content (`bOptional=True`).
 | `Quest_AV_VoiceUlka` | Talk to `npc_ashveil_hearthmother` (`POI_BallastLongTable`) | `Quest_AV_LetterToTheScale` | Faction choice, `needs: Choice`; sets `Event_AV_KingUlka` |
 | `Quest_AV_ShiftTags` | Talk to `npc_ashveil_ventwarden` (`POI_BallastSump`) | `Quest_AV_LetterToTheScale` |  |
 | `Quest_AV_ShiftVentHalls` | Kill the 3 of `Encounter_AV_ClockedShift` (`POI_AshveilVentHalls`) | `Quest_AV_ShiftTags` |  |
-| `Quest_AV_ShiftRoster` | Talk to `npc_ashveil_shiftroster` (`POI_BallastEngineHall`) | `Quest_AV_ShiftVentHalls` |  |
-| `Quest_AV_ShiftCaller` | Kill `Enemy_ShiftCaller` (`POI_BallastEngineHall`) | `Quest_AV_ShiftRoster` | Osk fights as the Shift-Caller (`needs: WorldVariant`) |
+| `Quest_AV_ShiftRoster` | Talk to `npc_ashveil_shiftroster` (`POI_BallastEngineHall`) | `Quest_AV_ShiftVentHalls` | Sets `Event_AV_ShiftRosterRead` |
+| `Quest_AV_ShiftCaller` | Kill the 3 of `Encounter_AV_ShiftCaller` (`POI_BallastEngineHall`) | `Quest_AV_ShiftRoster` | Osk fights as the Shift-Caller (`needs: WorldVariant`); counts the encounter, so the Bench's Shift-Caller never stands in for him |
 | `Quest_AV_ShiftReport` | Talk to `npc_ashveil_forgemaster` (`POI_BallastBellowsTier`) | `Quest_AV_ShiftCaller` | Sets `Event_AV_ClockedExposed` |
 | `Quest_AV_PanWager` | Talk to `npc_ashveil_armourer` (`POI_BallastScaleMarket`) | `Quest_AV_Weighed` |  |
 | `Quest_AV_PanFight` | Kill `Enemy_PanChampion` (`POI_BallastPan`) | `Quest_AV_PanWager` | Duel; `needs: Yield` (optional) |
@@ -479,6 +479,7 @@ content (`bOptional=True`).
 | `Encounter_AV_AshBlind` | 4 `Enemy_Ashcrawler` | `POI_AshveilRailCamp` | `Quest_AV_AshBlind` |
 | `Encounter_AV_SoupRail` | 3 `Enemy_ClockedZealot` | `POI_BallastSlagside` | `Quest_AV_SoupRailRide` |
 | `Encounter_AV_RuneTrial` | 2 `Enemy_BellowsGolem` | `POI_BallastProvingYard` | `Quest_Run_FirstRune` |
+| `Encounter_AV_ShiftCaller` | 1 `Enemy_ShiftCaller` (Osk Bellows), 2 `Enemy_ClockedZealot` | `POI_BallastEngineHall` | `Quest_AV_ShiftCaller`; only once `Event_AV_ShiftRosterRead` is set (`needs: WorldVariant`) |
 | `Encounter_AV_BenchShift` | 4 `Enemy_ClockedZealot`, 1 `Enemy_ShiftCaller` | `POI_AshveilBench` | Approach to the boss; not counted |
 | `Encounter_AV_Tapped` | 2 `Enemy_BellowsGolem` | `POI_BallastBellowsTier` | Only if `Event_AV_KingTorsk` is set and `Event_AV_ClockedExposed` is not (`needs: WorldVariant`) |
 
@@ -524,6 +525,7 @@ Shops: `Shop_Ballast_Arms` (`npc_ashveil_weaponsmith`), `Shop_Ballast_Armour`
 | `Event_AV_KingHalga` | World event | `Quest_AV_VoiceHalga` | Halga weighed monarch: +10% Assay tax in Ballast's shops |
 | `Event_AV_KingTorsk` | World event | `Quest_AV_VoiceTorsk` | Torsk weighed monarch: the Lungs rail shortcut; the Nail tapped unless the Clocked were exposed |
 | `Event_AV_KingUlka` | World event | `Quest_AV_VoiceUlka` | Ulka weighed monarch: cheaper consumables; Slagside admitted to the Hearth |
+| `Event_AV_ShiftRosterRead` | World event | `Quest_AV_ShiftRoster` | Osk's name is on the roster: his NPC gives way to `Encounter_AV_ShiftCaller` in the Fourth Engine |
 | `Event_AV_ClockedExposed` | World event | `Quest_AV_ShiftReport` | Osk unmasked; Torsk will not tap the Nail |
 | `Event_AV_ShacklesEmbargoed` | World event | `Quest_AV_ShacklesEmbargo` | Tidemarch's Quiet Fleet loses its manacles: fewer guards in "The Drawn Lot" |
 
@@ -879,13 +881,13 @@ Mooring (`UShadowGodsVoyageSubsystem`, `needs: ContinentVoyage`): landing `POI_M
 
 | ItemID | Type | Restricted to | Price |
 |---|---|---|---|
-| `Item_BoardingAxe` | Weapon (main hand) | `Class_Warrior`, `Class_Sailor`, `Class_Captain` | 170 |
+| `Item_BoardingAxe` | Weapon (main hand) | `Class_Warrior`, `Class_Runesmith`, `Class_Sailor`, `Class_Captain` | 170 |
 | `Item_TallyKnives` | Weapon (main hand) | `Class_Rogue`, `Class_Bailiff` | 150 |
 | `Item_WheellockPistol` | Weapon (off hand) | `Class_Sailor`, `Class_Captain`, `Class_Bailiff` | 160 |
-| `Item_DykeShield` | Weapon (off hand) | `Class_Warrior` | 165 |
-| `Item_PewterBuckler` | Weapon (off hand) | `Class_Cleric` | 140 |
+| `Item_DykeShield` | Weapon (off hand) | `Class_Warrior`, `Class_Runesmith` | 165 |
+| `Item_PewterBuckler` | Weapon (off hand) | `Class_Cleric`, `Class_Veinwarden` | 140 |
 | `Item_OilskinBrigandine` | Armor | — | 175 |
-| `Item_NotarysCoat` | Armor | `Class_Sorcerer`, `Class_Rogue`, `Class_Bailiff`, `Class_Cleric` | 150 |
+| `Item_NotarysCoat` | Armor | `Class_Sorcerer`, `Class_Rogue`, `Class_Bailiff`, `Class_Cleric`, `Class_Veinwarden` | 150 |
 | `Item_NotarysBands` | Armor (accessory) | — | 140 |
 | `Item_PocketLedger` | Armor (accessory) | `Class_Bailiff` | (promotion) |
 | `Item_ReckoningGin` | Consumable | — | 22 |

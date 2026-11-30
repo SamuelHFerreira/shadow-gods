@@ -140,8 +140,8 @@ a long whistle (1.2 s, the cheeks puffing) restores the poise of every zealot wi
 **Weaknesses.** Hitting him while the whistle is raised cancels the call. Breaking his poise silences
 the whistle for 10 s, and zealots without a call fight out of step. Low health; he relies on the line.
 
-**Where.** The Fourth Engine (`Quest_AV_ShiftCaller`, where Osk Bellows fights as one, flanked by two
-zealots) and the Bench approach.
+**Where.** The Fourth Engine (`Encounter_AV_ShiftCaller` for `Quest_AV_ShiftCaller`, where Osk Bellows
+fights as one, flanked by two zealots) and the Bench approach.
 
 **Lore.** The Clocked's foremen. Osk Bellows is the first of them, and his whistle is the one the
 others copy.

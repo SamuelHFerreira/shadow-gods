@@ -1,1 +1,2 @@
 Name,ClassID,DisplayName,StartingAttributesEffect,StartingTalentIDs,AvailableTalentTreeIDs,StartingItemIDs,PromotedFromClassID
+Class_Bailiff,Class_Bailiff,Bailiff,,(Talent_Bai_ServeWrit),"(Tree_Rogue,Tree_Bailiff)",(Item_PocketLedger),Class_Rogue

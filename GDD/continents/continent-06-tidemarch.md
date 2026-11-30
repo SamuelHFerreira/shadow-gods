@@ -632,7 +632,7 @@ Account. People greet each other with "Square?" and answer "Square."
 
 | Race | NpcRole | Location |
 |---|---|---|
-| Human | Storyteller (quest giver) | The Almanac's orrery room (`POI_MoonhytheAlmanac`) |
+| Human | Storyteller (quest giver) | The Almanac's ground floor, at the foot of the stair to the orrery room (`POI_MoonhytheAlmanac`; the orrery itself is `POI_MoonhytheOrreryRoom`) |
 
 - **Appearance.** Forties, small, two pairs of round spectacles worn stacked, a coat whose every
   pocket holds chalk, a brass astrolabe on a chain. Signature item: a long brass **tide-rule**
