@@ -10,6 +10,7 @@
 #include "AbilitySystemComponent.h"
 #include "ShadowGodsGameplayTags.h"
 #include "Components/CapsuleComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/HUD.h"
@@ -175,7 +176,7 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 		};
 		struct FMood { const TCHAR* Name; float Hour; EShadowGodsWeather Weather; bool bStrike; };
 		const FMood Moods[] = {
-			{ TEXT("dawn"), 6.7f, EShadowGodsWeather::Clear, false },
+			{ TEXT("dawn"), 7.f, EShadowGodsWeather::Clear, false },
 			{ TEXT("morning"), 9.f, EShadowGodsWeather::Cloudy, false },
 			{ TEXT("noon"), 12.5f, EShadowGodsWeather::Clear, false },
 			{ TEXT("dusk"), 18.3f, EShadowGodsWeather::Clear, false },
@@ -196,6 +197,11 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 				Shots.Add(Shot);
 			}
 		}
+		// The moon and the stars over the town, looking south from the square at midnight.
+		FShot Moon{ TEXT("sky_moon_night"), FVector(-1500.f, -4600.f, 400.f), FVector(-12000.f, -4000.f, 9500.f), 70.f };
+		Moon.Hour = 23.5f;
+		Moon.Weather = EShadowGodsWeather::Clear;
+		Shots.Add(Moon);
 		// The HUD's clock, from the player's own camera at dusk.
 		FShot Hud{ TEXT("hud_clock"), FVector::ZeroVector, FVector::ForwardVector, 90.f };
 		Hud.Hour = 18.f;
@@ -206,7 +212,10 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 	FString Filter;
 	if (FParse::Value(FCommandLine::Get(), TEXT("SGArtReview="), Filter) && !Filter.IsEmpty())
 	{
-		Shots.RemoveAll([&Filter](const FShot& Shot) { return !Shot.Name.Contains(Filter); });
+		// Several filters may be given, joined by "+": -SGArtReview=sky_+hud+town_square
+		TArray<FString> Filters;
+		Filter.ParseIntoArray(Filters, TEXT("+"));
+		Shots.RemoveAll([&Filters](const FShot& Shot) { return !Filters.ContainsByPredicate([&Shot](const FString& Part) { return Shot.Name.Contains(Part); }); });
 	}
 
 	SpawnLineup();
@@ -480,5 +489,10 @@ void AShadowGodsArtReviewDirector::Tick(float DeltaSeconds)
 	FrameShot(Shots[ShotIndex]);
 	bWaitingForCapture = true;
 	const bool bSkyChanged = HourBefore != CurrentHour || WeatherBefore != CurrentWeather;
+	// -SGArtReviewStats logs each shot's average frame (stat dumpave over 40 frames as it settles).
+	if (FParse::Param(FCommandLine::Get(), TEXT("SGArtReviewStats")))
+	{
+		GEngine->Exec(GetWorld(), TEXT("stat dumpave -num=40 -ms=0.4"));
+	}
 	NextActionTime = Now + (ShotIndex == 0 ? 5.0 : (bSkyChanged ? 6.0 : 2.5));
 }
