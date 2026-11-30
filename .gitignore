@@ -22,6 +22,8 @@ ControlPlane/dist/
 ControlPlane/web/node_modules/
 ControlPlane/web/dist/
 ControlPlane/data/*.sqlite3*
+# Design Engine tab: uploaded third-party references and job scratch folders
+ControlPlane/data/design/
 ControlPlane/.env
 ControlPlane/npm-debug.log*
 

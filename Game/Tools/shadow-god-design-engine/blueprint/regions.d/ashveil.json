@@ -1,0 +1,72 @@
+{
+  "_comment": "Ashveil's regions (package AV-K). Live entries go in 'regions'. '_proposed_regions' holds the entries proposed in GDD/continents/continent-03-ashveil.md, \"Art direction\", copied as written; the loader ignores keys starting with '_', because they are incomplete (required fields, families and lighting moods that do not exist yet). Complete an entry, move it into 'regions' and run `python3 -m sgde blueprint check`.",
+  "regions": {},
+  "_proposed_regions": {
+    "ballast": {
+      "display_name": "Ballast",
+      "description": "The dwarven capital: a ring-city carved down a 300 m volcanic shaft round the Foreman's Nail; tiers of basalt facades, engine halls, lifts and bridges, the Counterpoise riding the Nail.",
+      "mood": "Heavy, hot and orange with one cold thing in the middle: ember light from inside the rock, ash haze, sulphur and copper, the Nail's frost as the only cold value.",
+      "references": {
+        "folders": [
+          "Steam",
+          "Steam/Golens2",
+          "Mecanus",
+          "Cenarios/Magma",
+          "Cidade/Fortes"
+        ]
+      },
+      "palette": {
+        "primary": "#4a4744",
+        "secondary": "#a9a49b",
+        "accent": "#c9a227",
+        "metal": "#c98a62",
+        "glow": "#ff7a2a",
+        "shadow": "#24201e"
+      },
+      "value_key": {
+        "key": "low",
+        "median": 0.3
+      },
+      "saturation": {
+        "chroma_median": 0.03,
+        "notes": "Saturation lives in the ember glow and the sulphur; surfaces stay grey."
+      },
+      "shape_language": {
+        "dominant_angles_deg": [
+          0,
+          90,
+          30
+        ],
+        "curvature": 0.35,
+        "verticality": 0.55
+      },
+      "detail_density": 0.7,
+      "default_families": {
+        "primary": "Stone_AshveilBasalt",
+        "secondary": "Ground_AshFall",
+        "accent": "Mineral_SulphurCrust",
+        "metal": "Metal_Copper",
+        "glow": "Glow_Ember",
+        "shadow": "Metal_SteelBlackened"
+      },
+      "lighting_mood": "forge"
+    },
+    "ashveil_wilds": {
+      "display_name": "Ashveil Peaks",
+      "description": "Ash-filled valleys, black cones, slag terraces, pressure towers, rail lines on cliffs, the Bench's god-sized tools.",
+      "palette": {
+        "primary": "#5a5652",
+        "secondary": "#a9a49b",
+        "accent": "#c9a227",
+        "metal": "#33363b",
+        "glow": "#ff7a2a",
+        "shadow": "#24201e"
+      },
+      "value_key": {
+        "key": "mid",
+        "median": 0.45
+      },
+      "lighting_mood": "overcast"
+    }
+  }
+}

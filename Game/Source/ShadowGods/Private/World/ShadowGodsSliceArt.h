@@ -9,6 +9,7 @@ class UMaterialInterface;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UShadowGodsArtSubsystem;
+class UStaticMesh;
 class UWorld;
 struct FShadowGodsVesselInfo;
 
@@ -123,8 +124,10 @@ public:
 	static FString GetHarbourPropPath(const TCHAR* Name);
 
 private:
-	/** Spawns the builder's mesh; Offset moves it, CullDistance > 0 hides it beyond that range. */
-	AActor* Spawn(const FShadowGodsMeshBuilder& Builder, const TCHAR* Label, bool bMovable = false, bool bCastShadow = true, const FVector& Offset = FVector::ZeroVector, float CullDistance = 0.f);
+	/** Spawns the builder's mesh; Offset moves it, CullDistance > 0 hides it beyond that range, Scale scales it about Offset. */
+	AActor* Spawn(const FShadowGodsMeshBuilder& Builder, const TCHAR* Label, bool bMovable = false, bool bCastShadow = true, const FVector& Offset = FVector::ZeroVector, float CullDistance = 0.f, const FVector& Scale = FVector::OneVector);
+	/** Spawns a static mesh from the art plugin (no collision, static) at Offset. */
+	AActor* SpawnStaticMesh(UStaticMesh* Mesh, const TCHAR* Label, const FVector& Offset = FVector::ZeroVector, bool bCastShadow = true);
 	UMaterialInterface* MaterialFor(FName Surface);
 	/** A static mesh from the art plugin at Transform (world): no collision, never moves. */
 	UStaticMeshComponent* SpawnKitProp(UStaticMesh& Mesh, const FTransform& Transform, const TCHAR* Label);
@@ -137,11 +140,19 @@ private:
 
 	// The land (ShadowGodsSliceArtLand.cpp).
 	void BuildTerrain();
+	/** SGDE's generated horizon (when the plugin has it): the panorama's sectors and the Greyspire's sister stacks. */
+	void BuildHorizon();
 	void BuildBoundary();
 	void BuildSky();
+	/** Ground height for art outside the Vale: the Vale's own, or with the horizon, the rim that runs from the Vale's sides into it. */
+	float GetArtGroundHeight(const FVector2D& Point) const;
 	/** A cheap dark pine for distant slopes: a trunk and stacked cones. */
 	void AddPine(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Height, float Radius);
-	void AddCorvaneKeep(FShadowGodsMeshBuilder& Builder, const FVector& Base);
+	/**
+	 * Corvane Keep. Spread scales its plan (not its heights): 1 for the old silhouette on its own
+	 * butte, about 3 for the true-scale keep on the horizon's spur.
+	 */
+	void AddCorvaneKeep(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Spread = 1.f, bool bButte = true);
 
 	// Millhaven (ShadowGodsSliceArtTown.cpp).
 	void BuildTown();
@@ -227,4 +238,6 @@ private:
 	TArray<FTransform> KitLamps;
 	/** Where each pier's mooring mast's cone is (world), by deck name. */
 	TMap<FName, FVector> MastCones;
+	/** True when the art plugin has SGDE's horizon meshes: they replace the far rings. */
+	bool bHorizon = false;
 };

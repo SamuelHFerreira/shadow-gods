@@ -32,6 +32,17 @@ regardless of the player's chosen race. King Eric himself is human, and Corvane
 Keep, the capital of `Continent_Valcrest`, is a human city in the oldest sense: built
 without a god's help, and still standing without one.
 
+Not every human survived the hunting years Eric's way. Around year 640 a band of refugees
+bought their safety instead: they struck a compact with the death-aspected god Hesketh, the
+Tallyman, and paid him a yearly tithe, sometimes in lives, for five hundred years. Their
+descendants are **Tidemarch** (`continents/continent-06-tidemarch.md`), a kingdom built on land
+reclaimed from the sea, whose people say they "have never owned an acre; we rent", and whom
+other humans call "the Tithers". Further east, the descendants of refugees from the massacres
+after Belor's fall live as **the Kept** of the god-dragon Arkhmuth
+(`continents/continent-07-sunwound.md`): safe, prosperous and owned. That is the sense in which
+Valcrest is the last *free* human kingdom: Tidemarch's crown is, by its own law, held in fee
+from a god, and the Kept have no crown at all.
+
 ## `Race_Dwarf`
 
 Dwarves trace their lineage to the races that clawed through the "Long Reckoning"
@@ -39,8 +50,10 @@ and the 1,270-year return of the Counter-Force by simply refusing to break. Thei
 culture prizes endurance, craft, and grudges kept for centuries — a people who
 measure themselves in what they can withstand rather than what they can outrun.
 Where they settled patron-gods more interested in industry than war, dwarven
-strongholds became the multiverse's forge-cities (a role that will be explored
-further on `Continent_Ashveil`, still a stub this phase).
+strongholds became the multiverse's forge-cities. On `Continent_Ashveil` that patron was
+Ordrumm, the Foreman, who worked his dwarves as slaves; they forged his chains for King Eric,
+drove his Nail down their own volcano, and have elected their kings ever since
+(`continents/continent-03-ashveil.md`).
 
 **Mechanical trait: +Poise / -Move speed, sturdier capsule.** Dwarves stand their
 ground in melee exchanges — they eat hits that would stagger another race and keep
@@ -54,8 +67,9 @@ meant being hard to catch rather than hard to hit. Where larger races met the
 chaotic pantheon's abuses with armies, halfling communities met them with
 evasion, and it shaped everything from their architecture (small, hidden, easy to
 abandon) to their combat style. Several halfling enclaves later settled the jungle
-archipelago that will become `Continent_Thistlewind` (a stub this phase), alongside
-elves.
+archipelago of `Continent_Thistlewind` alongside elves. The elves rule the isles now, and
+the halflings keep their canoe-roads, a seat on the crown council and the right to be loud by
+the Thistle Accord (`continents/continent-04-thistlewind.md`).
 
 **Mechanical trait: +Move speed / -Max health, smaller capsule.** Halflings dodge,
 reposition, and disengage faster than any other race, but cannot afford to trade
@@ -71,7 +85,9 @@ in the cosmology mana itself is a residue of divine-adjacent power. This deep
 affinity made elves natural rivals and occasional allies of the Salt Gods' magical
 descendants, and it is why so many of Tera's forbidden-magic traditions
 (`magias_proibidas` lore, see `classes-and-talents.md`'s Sorcerer tree) trace back to
-elven or elf-taught practitioners.
+elven or elf-taught practitioners. The elven kingdom of the Thistlewind Isles reveres the vein
+beneath it as the blood of Mozaira, the first dreamer, and calls the mining of veinglass
+"bleeding the dead twice".
 
 **Mechanical trait: +Max mana / -Poise.** Elves can sustain a much larger spell
 rotation than other races, but their combat stance is fragile — they are not built

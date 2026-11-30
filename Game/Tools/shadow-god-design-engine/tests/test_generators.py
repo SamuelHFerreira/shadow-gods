@@ -77,6 +77,28 @@ class GeneratorTests(unittest.TestCase):
                 spec = specs.load_spec(path)
                 self.assertIn(spec.kind, kinds())
 
+    def test_spur_clear_sky_keeps_the_summit_on_the_skyline(self):
+        from sgde.generators import panorama
+        spur = {"type": "spur", "bearing_deg": 5, "distance_km": 5.75, "summit_asl_m": 830,
+                "summit_radius_m": 190, "clear_sky": {"eyes_m": [[12, 0, 10]], "margin_deg": 0.35}}
+        base, eye = 350.0, np.array([12.0, 0.0, 10.0])
+        summit = panorama._polar_to_xy(5, 5.75)
+        r = np.array([6.2, 7.0, 10.0, 20.0, 40.0]) * 1000.0
+        for off in (-2.0, 0.0, 2.0):
+            a = np.radians(5.0 + off)
+            x, y = eye[0] + r * np.cos(a), eye[1] + r * np.sin(a)
+            h = panorama.apply_feature(spur, x, y, np.full_like(x, 3000.0), 1, base)  # a wall of peaks
+            drop = (x * x + y * y) / (2.0 * 6371000.0)
+            behind = np.degrees(np.arctan2(h - drop - base - eye[2], r))
+            top = np.degrees(np.arctan2(830.0 - (summit @ summit) / (2.0 * 6371000.0) - base - eye[2],
+                                        np.hypot(*(summit - eye[:2]))))
+            self.assertTrue(np.all(behind < top - 0.3), (off, behind, top))
+        # Outside the wedge the peaks stand.
+        a = np.radians(15.0)
+        x, y = eye[0] + r * np.cos(a), eye[1] + r * np.sin(a)
+        h = panorama.apply_feature(spur, x, y, np.full_like(x, 3000.0), 1, base)
+        self.assertTrue(np.allclose(h, 3000.0))
+
 
 if __name__ == "__main__":
     unittest.main()

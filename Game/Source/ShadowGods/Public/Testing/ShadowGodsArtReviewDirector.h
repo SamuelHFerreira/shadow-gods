@@ -15,7 +15,7 @@ class ACameraActor;
  * -SGArtReview=<name> restricts the tour to shots whose name contains <name>. The guard_* shots
  * show the heroes with their guard raised; guard_sparks also fires each block outcome's sparks.
  * death_fall and death_down kill the enemy lineup and catch it falling, then lying still;
- * death_revived brings it back to its feet.
+ * death_revived brings it back to its feet. The npc_lineup_* shots show every speaking NPC's look.
  *
  * The tour runs at a fixed, flattering time (16:00, clear) with the clock stopped. The sky_* shots
  * set their own time and weather (sky_<vista>_<mood>: dawn, morning, noon, dusk, night, overcast,

@@ -1,0 +1,16 @@
+{
+  "kind": "airship",
+  "name": "Airship_Cormorant",
+  "kit": "Airships",
+  "seed": 41,
+  "params": {
+    "class": "cormorant",
+    "age": 0.55
+  },
+  "inspired_by": [
+    "blueprint/airships.json",
+    "airships review sections 5-7",
+    "Ships/Ariship (genre language only)"
+  ],
+  "notes": "Cormorant merchant lugger, merchant ochre livery: the East Pier's merchant."
+}

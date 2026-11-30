@@ -1,0 +1,17 @@
+{
+  "kind": "airship",
+  "name": "Airship_Cormorant_TraderCrimson",
+  "kit": "Airships",
+  "seed": 42,
+  "params": {
+    "class": "cormorant",
+    "livery": "trader_crimson",
+    "age": 0.5
+  },
+  "inspired_by": [
+    "blueprint/airships.json",
+    "airships review sections 5-7",
+    "Ships/Ariship (genre language only)"
+  ],
+  "notes": "Cormorant in the canvas and crimson trader livery: the trader circling over the Vale."
+}

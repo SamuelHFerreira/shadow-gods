@@ -85,6 +85,23 @@ only the resolution.
 | Fabric | Cloth_Rough 50 (plain wool), Cloth_Linen 25, Cloth_Twill 40, Cloth_Velvet 50, Canvas_Sailcloth 100, Envelope_Fabric 400, Leather_Worn 80, Rope_Hemp 10 |
 | Organic, foliage, glass | Bone_Aged 60, Fur_Coarse 60, Skin_Stylised 30, Hair_Strands 20, Foliage_Autumn 200, Foliage_Dark 200, Glass_Leaded 60 |
 
+**Per-continent sets.** Each kingdom adds its sets in its own module,
+`Game/Tools/art/textures/<continent>.py` (`ashveil.py`, `thistlewind.py`, `tidemarch.py`,
+`sunwound.py`; empty until the continent's kit package fills them), never in
+`generate_textures.py`:
+- A module writes a material function like the built-in `m_*` ones and calls
+  `register_set(Spec(...))` at import time; `from generate_textures import ...` gives it the
+  helpers. The docstring of each module has a template.
+- The generator imports every `textures/*.py` (in file-name order; names starting with `_` are
+  skipped) after its built-in catalogue, in the main process and in every worker. The built-in sets
+  and their order never change. The extra sets follow them in `manifest.json` and on the contact
+  sheet, and `--only` and `--qa` accept their names.
+- `register_set` refuses a name that is already taken (built-in or another module's), a name that
+  is not `Category_Variant`, an unknown family and a missing material function. An error in a
+  module stops the run, so a set never drops out of the manifest without a word.
+- `--selftest` loads a throwaway module from a scratch folder and builds its set, besides checking
+  the catalogue.
+
 **Calibration.** The dark mood comes from the lighting, not from the albedo. Each set belongs to a
 family, and after its material function runs, a monotone, chroma-preserving remap puts the luma
 (sRGB-weighted, 0-255) of its dielectric pixels on the set's p5 / p50 / p95 targets:
@@ -166,9 +183,17 @@ materials sample ORM with a Linear Color sampler, which a BC7 texture requires.
   - a blended terrain that follows the slice's ground height: level where people walk, rolling
     hills between, the Vale's wooded sides rising to the boundary, and beyond it foothills and
     ridged mountains about two and a half kilometres out (coarser rings, steep flanks bare rock).
-    Corvane Keep stands on a butte on the northern skyline. The far landscape, its pine stands
-    and outcrops use lighting channel 1 (the sun and moon light both channels; see "Lighting, sky
-    and weather");
+    Corvane Keep stands on a butte on the northern skyline. When the plugin has the generated
+    horizon (SGDE's `mountain_panorama`, `/ShadowGodsArt/Meshes/Landscape/SM_Horizon_Vale_*`;
+    see `Game/Tools/shadow-god-design-engine/README.md`), it replaces those rings: true-distance
+    eroded ranges in bands out to 80 km, with the Greyspire's sister stacks. A wooded rim runs
+    from the Vale's sides into the horizon's inner edge 1.5 km out, and Corvane Keep stands on the
+    horizon's spur about 5.7 km north, its plan at true scale and its height drawn up by half, with
+    a ride left open through the northern forest so it shows from Millhaven
+    (`HorizonInnerRadius`, `HorizonInnerHeight` and `CorvaneSpurSummit` in
+    `ShadowGodsSliceLayout.h` must match the horizon's spec). The far
+    landscape, its pine stands and outcrops use lighting channel 1 (the sun and moon light both
+    channels; see "Lighting, sky and weather");
   - scrub, copses, fields with hedgerows and scarecrows, farmsteads (thatched farmhouses, barns,
     haystacks, paddocks, carts), the windmill on its hill, a gallows and a wayside shrine;
   - Millhaven's citadel on a crag at the town's heart: dark rock under dressed masonry, a paved
@@ -195,20 +220,28 @@ materials sample ORM with a Linear Color sampler, which a BC7 texture requires.
   - the barrow's ruined masonry, flagstones, sarcophagus, skull piles and banners bearing Antiga
     Alexandria's crescent-and-star;
   - the eclipse and its corona (drawn by the sky dome; see "Lighting, sky and weather").
-- **Characters** (`UShadowGodsCharacterArtComponent`): the mannequin, with these looks.
-
-  | Character | Look |
-  |---|---|
-  | Warrior | Dark steel armour, sword, crimson kite shield, great helm |
-  | Cleric | Pale robes over mail, mace, buckler |
-  | Sorcerer | Violet robes, hood, rune staff |
-  | Rogue | Leather, hood, two daggers |
-  | Wights | Bone and rust, glowing green eyes |
-  | Cultists | Violet robes with green-fire staffs |
-  | Beastkin Alpha | Fur and horns, turns red in its second phase |
-  | Barrow Warden | Rusted plate, horned helm, great blade |
-
-  Race changes the build: dwarves are stocky, halflings small, elves slender.
+- **Characters** (`UShadowGodsCharacterArtComponent`): the mannequin, dressed from the generated
+  gear kit (the SGDE toolkit, `Game/Tools/shadow-god-design-engine`, specs in `specs/gear`,
+  `specs/heads` and `specs/garments`):
+  - **Body and undersuit.** `SKM_SGBody_<Manny|Quinn>` is the mannequin split into one material
+    slot per body region. Skinned garments (`SKM_Garment_<Body>_Tunic`, `_Trousers`, `_Boots`) on
+    the same skeleton follow it with `SetLeaderPoseComponent`; the regions they cover are hidden
+    (`ShowMaterialSection`), and each look dresses them in blueprint material families
+    (`MI_SGDE_<Family>`). The garments' importer is `sgde/skinning_ue.py`.
+  - **Rigid pieces** (`/ShadowGodsArt/Meshes/Gear/SM_Gear_*`): helmets and hats, stylised heads
+    with hair and beards (the mannequin's head is hidden under them), skulls, beast heads, hoods
+    and masks, armour plates, belts and straps, split skirt and coat-tail panels on the thigh
+    bones, capes, weapons at rest angles from the idle pose, and shields. Where each attaches
+    (bone, transform, per body and side) and what every look wears come from one generated table,
+    `Private/Art/ShadowGodsGearKitTable.inl` (`python3 -m sgde.generators.gear_table`, from the
+    SGDE manifest and `specs/gear/_looks.json`).
+  - **Races** choose the head (a dwarf's broad face and braided beard, an elf's pointed ears, a
+    halfling's rounder face) and keep its true proportions whatever the body's race scale.
+  - **Fallbacks.** Without the garments the plain mannequin is dressed in the garments' cloth
+    families; when any kit piece is missing the look reverts to the earlier procedural one (shapes
+    built at load time, a tinted mannequin). `-NoGearKit` forces that procedural look.
+  - `python3 -m sgde.generators.gear_preview all` renders every look on the idle-posed body
+    (`<art root>/Source/Design/previews/gear`) before Unreal sees it.
 
   Animation follows replicated gameplay state:
   - attack swings are time-stretched so the impact lands when the hit does, while the weapon
@@ -355,6 +388,21 @@ samples, nothing downloaded): 47 sounds in 87 files, about 105 MB of WAV.
 Most effects come in 2 to 6 variants, and the game picks one at random with a little pitch
 variation.
 
+**Per-continent sounds.** Each kingdom adds its music set (`Music_<C>_Explore`, `_Combat`, `_Boss`,
+with `<C>` = AV, TM, TW or SW) and its ambience beds (`Amb_<Zone>`) in its own module,
+`Game/Tools/audio/kingdoms/<continent>.py`, never in `generate_audio.py`:
+- A module writes a render function like the built-in ones and calls `register_sound(name,
+  category, channels, loop, variants, loudness, fn, description, cost=...)` at import time, with
+  the fields of a `CATALOG` entry. The docstring of each module has a template.
+- The generator imports every `kingdoms/*.py` (in file-name order) after its built-in catalogue,
+  in every worker too. The built-in sounds and their order never change; the extra sounds follow
+  them in `manifest.json`, and `--only` accepts their names.
+- `register_sound` refuses a taken name and fields the renderer can't use (category, channels,
+  variants, loudness). `--selftest` also loads and renders a throwaway module.
+- `review_audio.py` holds exact integrated targets only for the built-in music loops; a new
+  `Music_<C>_*` loop is measured but not held to a target until its name is added to
+  `INTEGRATED_TARGETS` there. `Amb_*` beds get the ambience target automatically.
+
 How the sounds are built:
 - **Synthesis:** anti-aliased oscillators, formant filters for the choir and creatures, and modal
   synthesis for metal, bells and wood.
@@ -417,5 +465,6 @@ UnrealEditor.exe <path>\ShadowGods.uproject -game -windowed -ResX=1280 -ResY=720
 `guard` (the heroes with their guard up, and one of each block outcome's sparks), `death` (the
 enemy lineup killed: mid-fall, lying still six seconds later, then revived), `town` (the town
 from the road, the air and straight down - `town_map` is its plan - its wall, gates, streets
-and landmarks), `castle`, `horizon` or `barrow`.
+and landmarks), `castle`, `horizon` or `barrow`. Join several with `+` to keep any of them, for
+example `-SGArtReview=horizon+overview+town_square`.
 Add `-ArtGizmos` to draw bone axes on the characters, for tuning where gear attaches.

@@ -1,0 +1,13 @@
+{
+  "kind": "harbour_prop",
+  "name": "Harbour_FuelLine",
+  "kit": "Harbour",
+  "seed": 106,
+  "params": {
+    "prop": "fuel_line"
+  },
+  "inspired_by": [
+    "airships review section 8"
+  ],
+  "notes": "Aether fuel station: hose reel, standpipe, hose."
+}

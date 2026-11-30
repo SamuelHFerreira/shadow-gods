@@ -1,0 +1,16 @@
+{
+  "kind": "harbour_prop",
+  "name": "Harbour_LampHanging",
+  "kit": "Harbour",
+  "seed": 108,
+  "params": {
+    "prop": "lamp_post",
+    "lamp_post": {
+      "variant": "hanging"
+    }
+  },
+  "inspired_by": [
+    "airships review section 8"
+  ],
+  "notes": "Hanging variant of the harbour aether lamp: a 35 cm lantern on a 1.2 m wall bracket. The wall plate is at -X, the lantern hangs at +X; pivot (as for every harbour prop) is the centre of the footprint at the bottom of the bounds."
+}

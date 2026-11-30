@@ -1,6 +1,9 @@
 #include "World/ShadowGodsSliceArt.h"
 #include "Art/ShadowGodsArtSubsystem.h"
 #include "Art/ShadowGodsMeshBuilder.h"
+#include "Components/PrimitiveComponent.h"
+#include "Engine/StaticMesh.h"
+#include "ShadowGods.h"
 #include "World/ShadowGodsSliceWorldSubsystem.h"
 
 // The land: the Vale's floor and hills, its wooded sides at the boundary, the mountains beyond,
@@ -22,6 +25,76 @@ namespace ShadowGodsSliceArtLand
 		{
 			Mesh->SetLightingChannels(false, true, false);
 		}
+	}
+
+	/**
+	 * With the generated horizon: the rim between the Vale's sides (the square boundary) and the
+	 * horizon's inner edge (a circle HorizonInnerRadius out, pinned at HorizonInnerHeight). It runs
+	 * from the Vale's own ground at the boundary to that edge height along every ray, with rolling
+	 * wooded hills between, kept low towards Corvane Keep (north) and over the western road. Beyond
+	 * the edge it tucks under the horizon's first slopes, so no gap ever shows the sky.
+	 */
+	float GetRimHeight(const FVector2D& P)
+	{
+		const float E = GroundHalfExtent;
+		const float C = static_cast<float>(FMath::Max(FMath::Abs(P.X), FMath::Abs(P.Y)));
+		if (C <= E)
+		{
+			// On the boundary itself the rim sits a little lower than the Vale's finer grid, so the
+			// Vale's edge always overlaps it and the T-junctions never open onto the sky.
+			return GetGroundHeight(P) - (C > E - 1.f ? 60.f : 0.f);
+		}
+		const float R = static_cast<float>(P.Size());
+		const float Greyspire = GetGreyspireHeight(P);
+		if (R >= HorizonInnerRadius)
+		{
+			return FMath::Max(Greyspire, HorizonInnerHeight - 400.f - (R - HorizonInnerRadius) * 0.3f);
+		}
+		const float S = FMath::Clamp((C - E) / (C / R * HorizonInnerRadius - E), 0.f, 1.f);
+		const float T = FMath::SmoothStep(0.f, 1.f, S);
+		const float EdgeHeight = GetGroundHeight(P * (E / C));
+		const float Bearing = FMath::RadiansToDegrees(FMath::Atan2(static_cast<float>(P.Y), static_cast<float>(P.X)));
+		const float North = 1.f - FMath::SmoothStep(7.f, 22.f, FMath::Abs(Bearing - 4.f));
+		const float West = 1.f - FMath::SmoothStep(5.f, 15.f, FMath::Abs(Bearing + 90.f));
+		const float Hills = (FMath::PerlinNoise2D(P / 26000.f + FVector2D(2.3f, 5.1f)) * 0.5f + 0.5f) * 5200.f
+			+ FMath::PerlinNoise2D(P / 7000.f + FVector2D(9.2f, 1.4f)) * 1100.f;
+		const float Lump = FMath::Sin(PI * S) * (1.f - 0.8f * FMath::Max(North, West));
+		return FMath::Max(Greyspire, FMath::Lerp(EdgeHeight, HorizonInnerHeight, T) + Hills * Lump);
+	}
+
+	/**
+	 * M_SG_Terrain weights on the rim (the Vale's own material, so there is no seam at the
+	 * boundary): forest floor in stands with glades, bare rock on the steeper slopes, and wholly
+	 * wooded towards the horizon's edge, where the horizon's own forest takes over.
+	 */
+	FColor RimTerrainWeights(const FVector2D& P)
+	{
+		const float Step = 600.f;
+		const float SlopeX = GetRimHeight(P + FVector2D(Step, 0.f)) - GetRimHeight(P - FVector2D(Step, 0.f));
+		const float SlopeY = GetRimHeight(P + FVector2D(0.f, Step)) - GetRimHeight(P - FVector2D(0.f, Step));
+		const float Slope = FMath::Sqrt(SlopeX * SlopeX + SlopeY * SlopeY) / (2.f * Step);
+		const float Fine = FMath::PerlinNoise2D(P * 0.0009f + FVector2D(4.1f, 0.7f));
+		const float BareRock = Smooth(0.6f, 1.1f, Slope + Fine * 0.15f);
+		const float Glades = FMath::PerlinNoise2D(P * 0.00011f + FVector2D(1.9f, 6.3f));
+		const float Edge = Smooth(HorizonInnerRadius * 0.6f, HorizonInnerRadius * 0.95f, static_cast<float>(P.Size()));
+		const float Forest = FMath::Max(Smooth(-0.45f, 0.05f, Glades + Fine * 0.2f), Edge) * (1.f - BareRock * 0.7f);
+		return FColor(0, 0, ToByte(BareRock), ToByte(Forest));
+	}
+
+	/**
+	 * How far (degrees) a point outside the Vale lies from the bearing of Corvane Keep's spur, seen
+	 * from Millhaven; south of the town it counts as far off. With the generated horizon the keep
+	 * stands low on the skyline, so the forest leaves a ride open along that line.
+	 */
+	float KeepSightOffset(const FVector2D& P)
+	{
+		if (P.X <= 0.f)
+		{
+			return 180.f;
+		}
+		const float Keep = FMath::RadiansToDegrees(FMath::Atan2(static_cast<float>(CorvaneSpurSummit.Y), static_cast<float>(CorvaneSpurSummit.X)));
+		const float Bearing = FMath::RadiansToDegrees(FMath::Atan2(static_cast<float>(P.Y), static_cast<float>(P.X)));
+		return FMath::Abs(FMath::FindDeltaAngleDegrees(Bearing, Keep));
 	}
 
 	/** Vertex colour = layer weights for M_SG_Terrain: base autumn grass, R mud, G cobbles, B scorched earth, A forest floor. */
@@ -148,6 +221,20 @@ void FShadowGodsSliceArt::BuildTerrain()
 		}
 	}
 
+	if (bHorizon)
+	{
+		// The rim from the Vale's sides to the generated horizon's inner edge, in the Vale's own
+		// material (no seam at the boundary), wooded where it meets the horizon's forest.
+		const float Outer = HorizonInnerRadius + 15000.f;
+		const FBox2D Hole(FVector2D(-E), FVector2D(E));
+		FShadowGodsMeshBuilder Builder(12);
+		Builder.AddGrid(Terrain, FVector2D(-Outer), FVector2D(Outer), 275, 275, [](const FVector2D& Point) { return GetRimHeight(Point); },
+			[](const FVector2D& Point) { return RimTerrainWeights(Point); }, &Hole);
+		LightBySunOnly(Spawn(Builder, TEXT("Rim"), false, true));
+		BuildHorizon();
+		return;
+	}
+
 	// Beyond the boundary: the Vale's sides and foothills, then the mountains, each ring coarser.
 	// A ring leaves out the cells a finer ring covers and sinks its vertices there, so no seam
 	// between rings ever shows the sky.
@@ -174,6 +261,49 @@ void FShadowGodsSliceArt::BuildTerrain()
 		}, Weights, &Hole);
 		LightBySunOnly(Spawn(Builder, TEXT("Mountains"), false, false));
 	}
+}
+
+void FShadowGodsSliceArt::BuildHorizon()
+{
+	// SGDE's panorama: one Nanite mesh per band sector, in world space (placed at the origin), lit
+	// by the sun alone like the far landscape it replaces. The near bands cast shadows.
+	const TCHAR* const Bands[] = { TEXT("Foothills"), TEXT("FrontRange"), TEXT("HighRange"), TEXT("Skyline") };
+	int32 Count = 0;
+	int32 Band = 0;
+	for (const TCHAR* BandName : Bands)
+	{
+		for (int32 Sector = 0; Sector < 64; ++Sector)
+		{
+			const FString Name = FString::Printf(TEXT("SM_Horizon_Vale_%s_%02d"), BandName, Sector);
+			UStaticMesh* Mesh = Art.GetStaticMesh(FString::Printf(TEXT("%s/Meshes/Landscape/%s.%s"), UShadowGodsArtSubsystem::MountRoot, *Name, *Name));
+			if (!Mesh)
+			{
+				break;
+			}
+			LightBySunOnly(SpawnStaticMesh(Mesh, TEXT("Horizon"), FVector::ZeroVector, Band < 2));
+			++Count;
+		}
+		++Band;
+	}
+	// The Greyspire's sister stacks, standing on the rim: their meshes sit at z = 0, lift them onto it.
+	for (int32 Stack = 0; Stack < 16; ++Stack)
+	{
+		const FString Name = FString::Printf(TEXT("SM_Horizon_Vale_GreyspireSisters_%02d"), Stack);
+		UStaticMesh* Mesh = Art.GetStaticMesh(FString::Printf(TEXT("%s/Meshes/Landscape/%s.%s"), UShadowGodsArtSubsystem::MountRoot, *Name, *Name));
+		if (!Mesh)
+		{
+			break;
+		}
+		const FVector Center = Mesh->GetBoundingBox().GetCenter();
+		LightBySunOnly(SpawnStaticMesh(Mesh, TEXT("GreyspireSister"), FVector(0.f, 0.f, GetRimHeight(FVector2D(Center.X, Center.Y)) - 200.f), true));
+		++Count;
+	}
+	UE_LOG(LogShadowGods, Display, TEXT("Art: generated horizon found; %d meshes replace the far rings."), Count);
+}
+
+float FShadowGodsSliceArt::GetArtGroundHeight(const FVector2D& Point) const
+{
+	return bHorizon ? GetRimHeight(Point) : GetGroundHeight(Point);
 }
 
 void FShadowGodsSliceArt::AddPine(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Height, float Radius)
@@ -206,14 +336,14 @@ void FShadowGodsSliceArt::BuildBoundary()
 				const float Depth = Random.FRandRange(-150.f, 700.f);
 				const FVector2D Spot = Side == 0 ? FVector2D(E + Depth, Along) : Side == 1 ? FVector2D(-E - Depth, Along) : Side == 2 ? FVector2D(Along, E + Depth) : FVector2D(Along, -E - Depth);
 				const FVector Size(Random.FRandRange(300.f, 650.f), Random.FRandRange(300.f, 650.f), Random.FRandRange(260.f, 720.f));
-				Builder.AddBlob(TEXT("Stone_Rock:Dark"), FVector(Spot, GetGroundHeight(Spot) + Size.Z * 0.15f), Size, 2, 0.42f, 2.2f, -0.5f, true);
+				Builder.AddBlob(TEXT("Stone_Rock:Dark"), FVector(Spot, GetArtGroundHeight(Spot) + Size.Z * 0.15f), Size, 2, 0.42f, 2.2f, -0.5f, true);
 			}
 		}
 		for (int32 Boulder = 0; Boulder < 7; ++Boulder)
 		{
 			const FVector2D Spot(Random.FRandRange(-650.f, 650.f), -E - Random.FRandRange(-100.f, 900.f));
 			const FVector Size(Random.FRandRange(220.f, 420.f), Random.FRandRange(220.f, 420.f), Random.FRandRange(180.f, 360.f));
-			Builder.AddBlob(TEXT("Stone_Rock:Dark"), FVector(Spot, GetGroundHeight(Spot) + Size.Z * 0.3f), Size, 2, 0.38f, 2.4f, -0.5f, true);
+			Builder.AddBlob(TEXT("Stone_Rock:Dark"), FVector(Spot, GetArtGroundHeight(Spot) + Size.Z * 0.3f), Size, 2, 0.38f, 2.4f, -0.5f, true);
 		}
 		LightBySunOnly(Spawn(Builder, TEXT("Outcrops")));
 	}
@@ -237,10 +367,15 @@ void FShadowGodsSliceArt::BuildBoundary()
 			{
 				continue; // inside, or on the western road's pass
 			}
-			const float Ground = GetGroundHeight(Spot);
+			const float Ground = GetArtGroundHeight(Spot);
 			if (Ground > 21000.f)
 			{
 				continue; // the bare heights
+			}
+			const float Sight = bHorizon ? KeepSightOffset(Spot) : 180.f;
+			if (Sight < 5.f)
+			{
+				continue; // the ride left open towards Corvane Keep
 			}
 			const FIntPoint Cell(FMath::FloorToInt(Spot.X / 15000.f), FMath::FloorToInt(Spot.Y / 15000.f));
 			FShadowGodsMeshBuilder* Batch = Batches.Find(Cell);
@@ -248,7 +383,42 @@ void FShadowGodsSliceArt::BuildBoundary()
 			{
 				Batch = &Batches.Add(Cell, FShadowGodsMeshBuilder(400 + Stand));
 			}
-			AddPine(*Batch, FVector(Spot, Ground - 30.f), Random.FRandRange(900.f, 1800.f) * Scale, Random.FRandRange(230.f, 360.f) * Scale);
+			const float Lower = Sight < 9.f ? 0.6f : 1.f;
+			AddPine(*Batch, FVector(Spot, Ground - 30.f), Random.FRandRange(900.f, 1800.f) * Scale * Lower, Random.FRandRange(230.f, 360.f) * Scale);
+		}
+	}
+	if (bHorizon)
+	{
+		// With the generated horizon the rim runs on to the horizon's wooded foothills 1.5 km out:
+		// wood it too, in larger stands of bigger trees where its ground is forest floor (glades
+		// stay open), clear of the western road and of the ride towards Corvane Keep.
+		for (int32 Stand = 0; Stand < 1100; ++Stand)
+		{
+			const float Angle = Random.FRandRange(-PI, PI);
+			const float Distance = FMath::Lerp(E + 30000.f, HorizonInnerRadius + 4000.f, FMath::Sqrt(Random.FRand()));
+			const FVector2D Center = FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * Distance;
+			const float Scale = FMath::Lerp(1.6f, 2.4f, FMath::Clamp((Distance - E) / (HorizonInnerRadius - E), 0.f, 1.f));
+			const float Spread = Random.FRandRange(1800.f, 3600.f) * Scale;
+			const int32 Count = Random.RandRange(8, 16);
+			for (int32 Tree = 0; Tree < Count; ++Tree)
+			{
+				const FVector2D Spot = Center + FVector2D(Random.FRandRange(-1.f, 1.f), Random.FRandRange(-1.f, 1.f)) * Spread;
+				const float Height = Random.FRandRange(900.f, 1800.f) * Scale;
+				const float Radius = Random.FRandRange(230.f, 360.f) * Scale;
+				const float Bearing = FMath::RadiansToDegrees(FMath::Atan2(static_cast<float>(Spot.Y), static_cast<float>(Spot.X)));
+				if (RimDistance(Spot) < E + 30000.f || KeepSightOffset(Spot) < 5.f || FMath::Abs(Bearing + 90.f) < 4.f
+					|| RimTerrainWeights(Spot).A < 150)
+				{
+					continue; // the near band (above), the ride, the western road, a glade or bare rock
+				}
+				const FIntPoint Cell(FMath::FloorToInt(Spot.X / 15000.f), FMath::FloorToInt(Spot.Y / 15000.f));
+				FShadowGodsMeshBuilder* Batch = Batches.Find(Cell);
+				if (!Batch)
+				{
+					Batch = &Batches.Add(Cell, FShadowGodsMeshBuilder(2400 + Stand));
+				}
+				AddPine(*Batch, FVector(Spot, GetRimHeight(Spot) - 40.f), Height * (KeepSightOffset(Spot) < 9.f ? 0.6f : 1.f), Radius);
+			}
 		}
 	}
 	for (const TPair<FIntPoint, FShadowGodsMeshBuilder>& Batch : Batches)
@@ -292,55 +462,67 @@ void FShadowGodsSliceArt::BuildBoundary()
 	Spawn(Scrub, TEXT("Scrub"), false, true, FVector::ZeroVector, 20000.f);
 }
 
-void FShadowGodsSliceArt::AddCorvaneKeep(FShadowGodsMeshBuilder& Builder, const FVector& Base)
+void FShadowGodsSliceArt::AddCorvaneKeep(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Spread, bool bButte)
 {
-	// King Eric's seat, seen across the mountains: a rock spur, curtain walls stepping up it, a
-	// crowd of towers round a great keep, lit windows and a beacon. Built large and simple - it is
-	// only ever a silhouette at a kilometre and a half.
+	// King Eric's seat, seen across the mountains: curtain walls stepping up a rock spur, a crowd
+	// of towers round a great keep, lit windows and a beacon. Built large and simple: it is only
+	// ever a silhouette. On its own butte (the blockout horizon) it is a compact massing a
+	// kilometre and a half out. On the generated horizon's spur, about 5.7 km out, the plan spreads
+	// (a complex about 350 m across), the keep is about 55 m with its roof to about 95 m, towers
+	// 30-45 m, and the lowest wall drops deep as a retaining wall round the summit; BuildSky draws
+	// all of it up half as tall again.
 	using namespace ShadowGodsCastleArt;
 	FRandomStream& Random = Builder.GetRandom();
-	// A jagged butte, its foot deep in the mountain so it never shows an underside.
-	Builder.AddCylinder(TEXT("Stone_Rock:Dark"), Base - FVector(0.f, 0.f, 24000.f), 20000.f, 7400.f, 24600.f, 16, false, true, 1400.f, 9);
-	const FVector Top = Base + FVector(0.f, 0.f, 2600.f);
+	const float Stout = FMath::Sqrt(Spread);  // towers and windows a little stouter, to read far off
+	if (bButte)
+	{
+		// A jagged butte, its foot deep in the mountain so it never shows an underside.
+		Builder.AddCylinder(TEXT("Stone_Rock:Dark"), Base - FVector(0.f, 0.f, 24000.f), 20000.f, 7400.f, 24600.f, 16, false, true, 1400.f, 9);
+	}
+	const FVector Top = Base + FVector(0.f, 0.f, bButte ? 2600.f : 0.f);
 	// Terraced walls.
 	for (int32 Ring = 0; Ring < 3; ++Ring)
 	{
-		const float Half = 5200.f - Ring * 1500.f;
+		const float Half = (5200.f - Ring * 1500.f) * Spread;
 		const float Z = Ring * 1600.f;
-		Builder.AddBox(Stone, Top + FVector(0.f, 0.f, Z - 1200.f), FVector(Half, Half * 1.15f, 1800.f));
+		const float Foundation = (!bButte && Ring == 0) ? 7000.f : 0.f;
+		Builder.AddBox(Stone, Top + FVector(0.f, 0.f, Z - 1200.f - Foundation * 0.5f), FVector(Half, Half * 1.15f, 1800.f + Foundation * 0.5f));
 		for (int32 SX = -1; SX <= 1; SX += 2)
 		{
 			for (int32 SY = -1; SY <= 1; SY += 2)
 			{
-				const FVector Corner = Top + FVector(SX * Half, SY * Half * 1.15f, Z - 2000.f);
-				Builder.AddCylinder(Stone, Corner, 520.f, 480.f, 3600.f + Ring * 400.f, 10, false, true);
-				Builder.AddCone(Slate, Corner + FVector(0.f, 0.f, 3600.f + Ring * 400.f), Corner + FVector(0.f, 0.f, 6200.f + Ring * 600.f), 600.f, 10);
+				const FVector Corner = Top + FVector(SX * Half, SY * Half * 1.15f, Z - 2000.f - Foundation);
+				const float Tall = 3600.f + Ring * 400.f + Foundation;
+				Builder.AddCylinder(Stone, Corner, 520.f * Stout, 480.f * Stout, Tall, 10, false, true);
+				Builder.AddCone(Slate, Corner + FVector(0.f, 0.f, Tall), Corner + FVector(0.f, 0.f, Tall + 2600.f + Ring * 200.f), 600.f * Stout, 10);
 				// A lit window on the side facing the Vale (south, -X).
-				Builder.AddBox(CandleGlow, Corner + FVector(-500.f, 0.f, 2800.f + Ring * 300.f), FVector(20.f, 90.f, 160.f));
+				Builder.AddBox(CandleGlow, Corner + FVector(-500.f * Stout, 0.f, Tall - 800.f), FVector(20.f, 90.f, 160.f) * Stout);
 			}
 		}
 	}
 	// The great keep and its spires.
 	const FVector Keep = Top + FVector(0.f, 0.f, 3400.f);
-	Builder.AddBox(Stone, Keep + FVector(0.f, 0.f, 3500.f), FVector(1500.f, 1900.f, 3500.f));
-	Builder.AddCone(Slate, Keep + FVector(0.f, 0.f, 7000.f), Keep + FVector(0.f, 0.f, 11500.f), 1700.f, 4);
+	const float KeepHalfHeight = bButte ? 3500.f : 2750.f;
+	const FVector KeepHalf(1500.f * Stout, 1900.f * Stout, KeepHalfHeight);
+	Builder.AddBox(Stone, Keep + FVector(0.f, 0.f, KeepHalfHeight), KeepHalf);
+	Builder.AddCone(Slate, Keep + FVector(0.f, 0.f, KeepHalfHeight * 2.f), Keep + FVector(0.f, 0.f, KeepHalfHeight * 2.f + (bButte ? 4500.f : 4000.f)), 1700.f * Stout, 4);
 	for (int32 Spire = 0; Spire < 5; ++Spire)
 	{
-		const FVector Spot = Keep + FVector(Random.FRandRange(-2600.f, 2600.f), Random.FRandRange(-2600.f, 2600.f), 0.f);
-		const float Height = Random.FRandRange(6000.f, 10500.f);
-		Builder.AddCylinder(Stone, Spot, 420.f, 380.f, Height, 8, false, true);
-		Builder.AddCone(Slate, Spot + FVector(0.f, 0.f, Height), Spot + FVector(0.f, 0.f, Height + 3600.f), 480.f, 8);
+		const FVector Spot = Keep + FVector(Random.FRandRange(-2600.f, 2600.f), Random.FRandRange(-2600.f, 2600.f), 0.f) * Spread;
+		const float Height = bButte ? Random.FRandRange(6000.f, 10500.f) : Random.FRandRange(3000.f, 4500.f);
+		Builder.AddCylinder(Stone, Spot, 420.f * Stout, 380.f * Stout, Height, 8, false, true);
+		Builder.AddCone(Slate, Spot + FVector(0.f, 0.f, Height), Spot + FVector(0.f, 0.f, Height + (bButte ? 3600.f : 2400.f)), 480.f * Stout, 8);
 		for (int32 Window = 0; Window < 3; ++Window)
 		{
-			Builder.AddBox(CandleGlow, Spot + FVector(-400.f, 0.f, Height * (0.45f + Window * 0.15f)), FVector(30.f, 80.f, 150.f));
+			Builder.AddBox(CandleGlow, Spot + FVector(-400.f * Stout, 0.f, Height * (0.45f + Window * 0.15f)), FVector(30.f, 80.f, 150.f) * Stout);
 		}
 	}
 	for (int32 Window = 0; Window < 14; ++Window)
 	{
-		Builder.AddBox(CandleGlow, Keep + FVector(-1520.f, Random.FRandRange(-1600.f, 1600.f), Random.FRandRange(1500.f, 6200.f)), FVector(30.f, 90.f, 170.f));
+		Builder.AddBox(CandleGlow, Keep + FVector(-KeepHalf.X - 20.f, Random.FRandRange(-0.85f, 0.85f) * KeepHalf.Y, Random.FRandRange(0.2f, 0.85f) * KeepHalfHeight * 2.f), FVector(30.f, 90.f, 170.f) * Stout);
 	}
 	// The beacon on the keep, answering Duskwatch's old signal fires.
-	Builder.AddBlob(TEXT("Glow_Ember"), Keep + FVector(0.f, 0.f, 11700.f), FVector(500.f), 1, 0.3f, 2.f);
+	Builder.AddBlob(TEXT("Glow_Ember"), Keep + FVector(0.f, 0.f, KeepHalfHeight * 2.f + (bButte ? 4700.f : 4200.f)), FVector(500.f * Stout), 1, 0.3f, 2.f);
 }
 
 void FShadowGodsSliceArt::BuildSky()
@@ -369,8 +551,21 @@ void FShadowGodsSliceArt::BuildSky()
 		Spawn(Eclipse, TEXT("Eclipse"), false, false);
 	}
 
-	// Corvane Keep on the northern mountains (GDD/continents/continent-01-valcrest.md).
+	// Corvane Keep on the northern mountains (GDD/continents/continent-01-valcrest.md): with the
+	// generated horizon, at true scale on its spur's summit (the horizon's ground there sits lower by
+	// the Earth's curvature); otherwise on its own butte on the blockout horizon.
 	FShadowGodsMeshBuilder Keep(6200);
-	AddCorvaneKeep(Keep, FVector(CorvaneKeepCenter.X, CorvaneKeepCenter.Y, GetGroundHeight(CorvaneKeepCenter) + 6000.f));
-	LightBySunOnly(Spawn(Keep, TEXT("CorvaneKeep"), false, false));
+	if (bHorizon)
+	{
+		// Built about its own base, then stood on the summit and drawn up half as tall again (a
+		// citadel's exaggeration), so it reads above the pass behind it from Millhaven and Galeport.
+		const float Drop = static_cast<float>(FVector2D(CorvaneSpurSummit).SizeSquared()) / (2.f * HorizonEarthRadius);
+		AddCorvaneKeep(Keep, FVector::ZeroVector, 3.f, false);
+		LightBySunOnly(Spawn(Keep, TEXT("CorvaneKeep"), false, true, CorvaneSpurSummit - FVector(0.f, 0.f, Drop), 0.f, FVector(1.f, 1.f, 1.5f)));
+	}
+	else
+	{
+		AddCorvaneKeep(Keep, FVector(CorvaneKeepCenter.X, CorvaneKeepCenter.Y, GetGroundHeight(CorvaneKeepCenter) + 6000.f));
+		LightBySunOnly(Spawn(Keep, TEXT("CorvaneKeep"), false, false));
+	}
 }

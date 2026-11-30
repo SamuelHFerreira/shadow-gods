@@ -1,0 +1,131 @@
+{
+  "_comment": "The Sunwound's regions (package SW-K). Live entries go in 'regions'. '_proposed_regions' holds the entries proposed in GDD/continents/continent-07-sunwound.md, \"Art direction\", copied as written; the loader ignores keys starting with '_', because they are incomplete (required fields, families and lighting moods that do not exist yet). Complete an entry, move it into 'regions' and run `python3 -m sgde blueprint check`.",
+  "regions": {},
+  "_proposed_regions": {
+    "gildmaw": {
+      "display_name": "Gildmaw",
+      "description": "The God-King's capital, terraced down the outer slope of the Wound's rim: windowed fronts facing west, blank gilded backs facing the rim, the Gilt Court on the crest and the Crown of Teeth beyond it.",
+      "mood": "A city lit from the wrong side: soot basalt and gold turned one way like a field toward the sun, malachite lacquer, Kept linen, white-gold light rising from the ground.",
+      "references": {
+        "folders": [
+          "Cidade/Castelos & Torres",
+          "Inimigos/Dragao",
+          "Portais",
+          "Cenarios/Deserto"
+        ]
+      },
+      "palette": {
+        "primary": "#3a3433",
+        "secondary": "#d9ccb0",
+        "accent": "#1f5c45",
+        "metal": "#e5c060",
+        "glow": "#fff1c2",
+        "shadow": "#241e1d"
+      },
+      "value_key": {
+        "key": "mid",
+        "median": 0.52,
+        "notes": "High contrast: gilded planes near white against soot basalt; the ground brighter than the sky in underlit."
+      },
+      "saturation": {
+        "chroma_median": 0.04,
+        "chroma_max": 0.14,
+        "notes": "Gold and malachite carry the colour; everything else near neutral."
+      },
+      "shape_language": {
+        "dominant_angles_deg": [
+          90,
+          8,
+          84
+        ],
+        "curvature": 0.25,
+        "verticality": 0.45,
+        "notes": "Terraces and blank planes, tooth columns leaning toward the Wound, scale-coursed roofs, round vault doors."
+      },
+      "proportions": {
+        "terrace_depth_m": [
+          18,
+          30
+        ],
+        "retaining_wall_m": [
+          12,
+          20
+        ],
+        "kept_storey_cm": [
+          310,
+          330
+        ],
+        "shine_lane_m": [
+          3,
+          3
+        ],
+        "stair_width_m": [
+          8,
+          8
+        ],
+        "tooth_column_m": [
+          38,
+          42
+        ]
+      },
+      "detail_density": 0.5,
+      "families": [
+        "Stone_SootBasalt",
+        "Stone_CitadelBasalt",
+        "Metal_Gilt",
+        "Lacquer_Malachite",
+        "Scale_BurnedIvory",
+        "Cloth_Linen",
+        "Plaster_LimewashCream",
+        "Bone_Aged",
+        "Horn_Pale",
+        "Glow_Wound",
+        "Glow_Candle"
+      ],
+      "default_families": {
+        "primary": "Stone_SootBasalt",
+        "secondary": "Scale_BurnedIvory",
+        "accent": "Lacquer_Malachite",
+        "metal": "Metal_Gilt",
+        "glow": "Glow_Wound",
+        "shadow": "Stone_SootBasalt"
+      },
+      "lighting_mood": "underlit"
+    },
+    "sunwound_wilds": {
+      "display_name": "The Sunwound's wilds",
+      "description": "The Tiers, the Scorch, the Eyries, the Moltings and the Melted City of Vesk.",
+      "mood": "Dry and blazing: terraced green against black basalt, plains of black-green glass in heat shimmer, mesas crowned with eyries, and the white-gold glow always on one horizon.",
+      "references": {
+        "folders": [
+          "Cenarios/Deserto",
+          "Cenarios/Montanha",
+          "Cidade/Ruinas",
+          "Inimigos/Dragao"
+        ]
+      },
+      "palette": {
+        "primary": "#3a3433",
+        "secondary": "#8a8a52",
+        "accent": "#2b3a33",
+        "metal": "#e5c060",
+        "glow": "#fff1c2",
+        "shadow": "#241e1d"
+      },
+      "value_key": {
+        "key": "mid",
+        "median": 0.5
+      },
+      "families": [
+        "Stone_SootBasalt",
+        "Glass_Scorch",
+        "Ground_Scorched",
+        "Ground_RoadDust",
+        "Grass_Straw",
+        "Cloth_Linen",
+        "Glow_Wound"
+      ],
+      "lighting_mood": "noon"
+    }
+  }
+}

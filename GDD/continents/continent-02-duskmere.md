@@ -1,7 +1,8 @@
 # `Continent_Duskmere` — Duskmere
 
 **Status: Stub.** Not part of the vertical slice. Documented here only for
-continuity and future planning.
+continuity and future planning. It lies north-west of Valcrest across the Hollow Sea, where no
+sky-lane forms (`../world-map.md`).
 
 ## Summary
 

@@ -10,6 +10,10 @@ Output is deterministic for a given --seed: every sound variant draws from its o
 (seeded from the seed, the sound name and the variant index), and the shared reverb impulse
 responses from the seed and the room name, so --only and --jobs never change a file.
 
+Per-continent sounds: every kingdoms/<continent>.py next to this file is imported after the
+built-in catalogue and adds its own sounds with register_sound(...), so a continent's team never
+edits this file. The built-in sounds and their order stay as they are; the extra sounds follow them.
+
 The output root defaults to $SHADOWGODS_ART_ROOT/Source/Audio, else J:/ShadowGodsArt/Source/Audio
 on Windows and /mnt/j/ShadowGodsArt/Source/Audio elsewhere. Layout (category = folder):
   Music/      Music_* loops (stereo) and Stinger_* one-shots (stereo)
@@ -36,10 +40,13 @@ wrap-around for loops) catches the rest (at most 2 dB on impacts), and one-shots
 leading silence and of the decayed tail.
 """
 import argparse
+import importlib.util
 import json
 import math
 import os
+import re
 import sys
+import tempfile
 import time
 import zlib
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -54,6 +61,11 @@ from scipy.ndimage import convolve1d, maximum_filter1d, minimum_filter1d
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from review_audio import (default_root, integrated_loudness, momentary_max,  # noqa: E402
                           seam_metrics, true_peak)
+
+# Run as a script, this module is __main__ (__mp_main__ in a spawned worker). Register it under its
+# own name too, so `from generate_audio import ...` in a kingdoms/ module gets this module rather
+# than a second copy with its own catalogue.
+sys.modules.setdefault('generate_audio', sys.modules[__name__])
 
 SR = 48000
 TAU = 2.0 * math.pi
@@ -2101,6 +2113,89 @@ CATALOG = [
     ('Talent_Unlock', 'UI', 1, False, 1, ('M', -14.0), ui_talent_unlock, 'Talent unlocked: bright magical chord.'),
 ]
 CAT = {e[0]: e for e in CATALOG}
+BUILTIN_SOUNDS = len(CATALOG)
+
+
+# --------------------------------------------------------------------- per-continent sound modules
+# Extra sounds live in kingdoms/<module>.py next to this file, one module per continent
+# (ashveil.py, thistlewind.py, tidemarch.py, sunwound.py), so a team adds its music sets
+# (Music_<C>_Explore/Combat/Boss) and ambience beds (Amb_<Zone>) without editing this file. A
+# module imports what it needs from here (`from generate_audio import register_sound, ...`) and
+# calls register_sound(...) at import time. The modules load in file-name order after the built-in
+# catalogue, so the built-in sounds and their order never change; --only takes the extra names like
+# any other, and the manifest lists them after the built-in ones.
+EXTENSION_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kingdoms')
+CATEGORIES = ('Music', 'Ambience', 'SFX', 'UI')
+SOUND_NAME = re.compile(r'^[A-Z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*$')
+_SOUND_SOURCE = {}          # extra sound name -> the module that registered it
+_LOADING = []               # the kingdoms/ module being imported, for error messages
+
+
+def register_sound(name, category, channels, loop, variants, loudness, fn, description, cost=1):
+    """Add a sound from a kingdoms/ module to the catalogue, with the fields of a CATALOG entry
+    (see the comment above CATALOG), and return the entry. cost is its relative render time, used
+    only to start long renders first. Raises ValueError for a malformed or already-taken name
+    (built-in or another module's) and for any field outside what the renderer accepts."""
+    where = _LOADING[-1] if _LOADING else 'register_sound'
+
+    def bad(message):
+        return ValueError('%s: sound %r: %s' % (where, name, message))
+
+    if not isinstance(name, str) or not SOUND_NAME.match(name):
+        raise bad('names are letters and digits in underscore-separated words, starting with a capital')
+    if name in CAT:
+        raise bad('already defined in %s' % _SOUND_SOURCE.get(name, 'generate_audio.py'))
+    if category not in CATEGORIES:
+        raise bad('category must be one of %s' % ', '.join(CATEGORIES))
+    if channels not in (1, 2):
+        raise bad('channels must be 1 or 2')
+    if not isinstance(loop, bool):
+        raise bad('loop must be True or False')
+    if not isinstance(variants, int) or isinstance(variants, bool) or not 1 <= variants <= 99:
+        raise bad('variants must be a whole number from 1 to 99')
+    if not (isinstance(loudness, tuple) and len(loudness) == 2 and loudness[0] in ('I', 'M', 'P')
+            and isinstance(loudness[1], (int, float)) and not isinstance(loudness[1], bool)):
+        raise bad("loudness must be ('I' | 'M' | 'P', number)")
+    if not callable(fn):
+        raise bad('needs a render function')
+    if not isinstance(description, str) or not description.strip():
+        raise bad('needs a description')
+    if not isinstance(cost, (int, float)) or isinstance(cost, bool) or cost <= 0:
+        raise bad('cost must be a positive number')
+    entry = (name, category, channels, loop, variants, (loudness[0], float(loudness[1])), fn, description)
+    CATALOG.append(entry)
+    CAT[name] = entry
+    COST[name] = cost
+    _SOUND_SOURCE[name] = where
+    return entry
+
+
+def load_extensions(folder=EXTENSION_DIR):
+    """Import every <folder>/*.py once, in file-name order (names starting with '_' are skipped), and
+    return their names. An error in a module stops the tool: its sounds would otherwise drop out of
+    the manifest without a word."""
+    loaded = []
+    if not os.path.isdir(folder):
+        return loaded
+    for fname in sorted(os.listdir(folder)):
+        if not fname.endswith('.py') or fname.startswith('_'):
+            continue
+        stem = fname[:-3]
+        modname = 'generate_audio_ext_%s_%08x' % (stem, zlib.crc32(os.path.abspath(folder).encode('utf-8')))
+        if modname not in sys.modules:
+            spec = importlib.util.spec_from_file_location(modname, os.path.join(folder, fname))
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[modname] = module
+            _LOADING.append(os.path.join(os.path.basename(folder), fname))
+            try:
+                spec.loader.exec_module(module)
+            except BaseException:
+                del sys.modules[modname]
+                raise
+            finally:
+                _LOADING.pop()
+        loaded.append(stem)
+    return loaded
 
 
 # -------------------------------------------------------------------------------------- mastering
@@ -2380,8 +2475,45 @@ def selftest(seed=1):
     conf, _ = render('UI_Confirm', 0, seed)
     check(abs(momentary_max(conf, SR) - CAT['UI_Confirm'][5][1]) < 0.2,
           'UI_Confirm loudness-normalised to %.2f LUFS' % momentary_max(conf, SR))
+    _selftest_extensions(check, seed)
     print('SELFTEST', 'PASS' if ok else 'FAIL')
     return ok
+
+
+def _selftest_extensions(check, seed):
+    """The per-continent modules: built-in sounds first, every extra name unique, a taken or
+    malformed entry refused, and a module in a scratch folder registers a sound that renders."""
+    extra = [e[0] for e in CATALOG[BUILTIN_SOUNDS:]]
+    check(len(CAT) == len(CATALOG) and all(CAT[e[0]] is e for e in CATALOG),
+          'sound modules: %s; %d built-in sound(s), %d extra' % (', '.join(EXTENSIONS) or 'none', BUILTIN_SOUNDS, len(extra)))
+    refused = 0
+    for args in ((CATALOG[0][0], 'UI', 1, False, 1, ('P', 2.0), ui_click, 'taken'),
+                 ('UI_Odd', 'Voice', 1, False, 1, ('P', 2.0), ui_click, 'unknown category'),
+                 ('UI_Odd', 'UI', 1, False, 0, ('P', 2.0), ui_click, 'no variants')):
+        try:
+            register_sound(*args)
+        except ValueError:
+            refused += 1
+    check(refused == 3 and 'UI_Odd' not in CAT, 'register_sound refuses a taken name and bad fields (%d of 3)' % refused)
+    before = len(CATALOG)
+    with tempfile.TemporaryDirectory() as tmp:
+        with open(os.path.join(tmp, 'zz_selftest.py'), 'w', encoding='utf-8') as fh:
+            fh.write('from generate_audio import register_sound, ui_click\n'
+                     "register_sound('UI_SelftestModule', 'UI', 1, False, 1, ('P', 2.0), ui_click, 'selftest')\n")
+        try:
+            loaded = load_extensions(tmp)
+            y, _ = render('UI_SelftestModule', 0, seed)
+            check(loaded == ['zz_selftest'] and CATALOG[-1][0] == 'UI_SelftestModule' and y.size > 0
+                  and abs(20 * math.log10(true_peak(y)) - CEILING_DB) < 0.15,
+                  'a module sound loads and renders (%s, %.2f s)' % (loaded, y.shape[-1] / SR))
+        finally:
+            for entry in CATALOG[before:]:
+                CAT.pop(entry[0], None)
+                COST.pop(entry[0], None)
+                _SOUND_SOURCE.pop(entry[0], None)
+            del CATALOG[before:]
+            for key in [k for k in sys.modules if k.startswith('generate_audio_ext_zz_selftest_')]:
+                del sys.modules[key]
 
 
 # ------------------------------------------------------------------------------------------- main
@@ -2435,6 +2567,10 @@ def _report(name, variant, info):
     print('%-28s %6.2fs  %s %6.1f LUFS  TP %5.1f dBTP  comp %4.1f  limit %4.1f dB  %5.1fs%s' % (
         info['file'], info['seconds'], info['kind'], info['loudness'], info['truePeakDb'], info['compDb'],
         info['limitDb'], info['time'], warn), flush=True)
+
+
+# Last, once every name above exists for the modules to import (workers load them too).
+EXTENSIONS = load_extensions()
 
 
 if __name__ == '__main__':

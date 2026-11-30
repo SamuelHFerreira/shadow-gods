@@ -1,0 +1,135 @@
+{
+  "_comment": "Thistlewind's regions (package TW-K). Live entries go in 'regions'. '_proposed_regions' holds the entries proposed in GDD/continents/continent-04-thistlewind.md, \"Art direction\", copied as written; the loader ignores keys starting with '_', because they are incomplete (required fields, families and lighting moods that do not exist yet). Complete an entry, move it into 'regions' and run `python3 -m sgde blueprint check`.",
+  "regions": {},
+  "_proposed_regions": {
+    "hush": {
+      "display_name": "Hush",
+      "description": "The elven capital in the calm eye of the Wheel: rings of grown coral round a glowing reef, a glass bridge and spire, a halfling stilt-quarter on the mangrove shore.",
+      "mood": "Silent, grown and luminous: bone and rose coral, smoky storm-glass, silver vein-light from below, a dark storm wall flickering on every horizon; the halflings' coral-red the one loud colour.",
+      "references": {
+        "folders": [
+          "Cenarios/Aguatico",
+          "Cidade/Misticos",
+          "Cenarios/Mistico",
+          "Portais"
+        ]
+      },
+      "palette": {
+        "primary": "#d8c8b8",
+        "secondary": "#3e4b47",
+        "accent": "#c4553d",
+        "metal": "#d9cfb8",
+        "glow": "#d6e4ff",
+        "shadow": "#2f3640"
+      },
+      "value_key": {
+        "key": "mid-high",
+        "median": 0.55,
+        "near_black": [
+          0.1,
+          0.25
+        ],
+        "near_white": [
+          0.05,
+          0.15
+        ]
+      },
+      "saturation": {
+        "chroma_median": 0.03,
+        "chroma_max": 0.14
+      },
+      "shape_language": {
+        "dominant_angles_deg": [
+          0,
+          90
+        ],
+        "curvature": 0.8,
+        "verticality": 0.55
+      },
+      "proportions": {
+        "causeway_width_m": [
+          10,
+          10
+        ],
+        "pod_diameter_m": [
+          5,
+          7
+        ],
+        "door_oval_cm": [
+          120,
+          220
+        ],
+        "stilt_floor_m": [
+          2.5,
+          2.5
+        ],
+        "thatch_pitch_deg": [
+          50,
+          55
+        ]
+      },
+      "detail_density": 0.5,
+      "families": [
+        "Coral_Bone",
+        "Coral_Rose",
+        "Glass_Storm",
+        "Glass_StormClear",
+        "Metal_WhiteBronze",
+        "Cloth_ThistleGauze",
+        "Cloth_Oilcloth",
+        "Rope_Hemp",
+        "Thatch_Weathered",
+        "Wood_Weathered",
+        "Glow_Vein",
+        "Glow_Lightning",
+        "Glow_Shrine"
+      ],
+      "default_families": {
+        "primary": "Coral_Bone",
+        "secondary": "Glass_Storm",
+        "accent": "Cloth_Oilcloth",
+        "metal": "Metal_WhiteBronze",
+        "glow": "Glow_Vein",
+        "shadow": "Glass_Storm"
+      },
+      "lighting_mood": "storm_eye"
+    },
+    "thistlewind_wilds": {
+      "display_name": "Thistlewind's wilds",
+      "description": "Tern Isle's jungle and Lowbough, the Thornwood's giant thistles, the Glass Sands, the Underwheel's caves.",
+      "mood": "Wet, green and outsized under a low storm sky: thistles taller than houses, tea-dark creeks, lightning-rod rows on white dunes.",
+      "references": {
+        "folders": [
+          "Cenarios/Floresta",
+          "Cenarios/Aguatico",
+          "Inimigos/Plantas",
+          "Eventos"
+        ]
+      },
+      "palette": {
+        "primary": "#2f4a33",
+        "secondary": "#5a4a6a",
+        "accent": "#c4553d",
+        "metal": "#c98a62",
+        "glow": "#e8f0ff",
+        "shadow": "#2f3640"
+      },
+      "value_key": {
+        "key": "mid-low",
+        "median": 0.38
+      },
+      "families": [
+        "Foliage_Jungle",
+        "Foliage_GiantThistle",
+        "Ground_ForestFloor",
+        "Ground_Mud",
+        "Moss_Forest",
+        "Wood_Weathered",
+        "Thatch_Weathered",
+        "Metal_Copper",
+        "Glow_Lightning"
+      ],
+      "lighting_mood": "rain"
+    }
+  }
+}

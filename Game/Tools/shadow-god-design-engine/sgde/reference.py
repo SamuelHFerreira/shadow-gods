@@ -9,10 +9,11 @@ else. Board thumbnails are for local human review only.
 
 Commands (see register()):
   sgde refs index [--root DIR] [--jobs N]     analyse every image (cached by file hash) -> index.json
-  sgde refs show <image> [--json]             print one image's analysis
+  sgde refs show <image> [--json] [--mask PNG] [--max-side N]
+                                              print one image's analysis (and write its subject mask)
   sgde refs board <folder|tag> [--out PNG]    contact sheet with palettes, value bars and aggregate palette
   sgde refs stats [--depth N] [--out MD]      per-folder aggregate value key, saturation and palette
-  sgde refs propose --kind K <image> [--region R] [--out spec.json] [--preview]
+  sgde refs propose --kind K <image> [--region R] [--out spec.json] [--preview] [--json] [--max-side N]
                                               draft spec from one reference (see "propose" below)
 
 Every analysis is deterministic: k-means uses a fixed seed and the pixel sample is drawn from a
@@ -184,6 +185,28 @@ def load_image(path, max_side=MAX_SIDE):
         if not 0.01 < transparent < 0.98:
             alpha = None
     return np.ascontiguousarray(data[..., :3]), alpha, original_size
+
+
+def check_image_size(path, max_side):
+    """(width, height) of an image; ValueError when either side is above max_side pixels.
+
+    Pillow reads only the header here, so an oversized file (or a decompression bomb) is refused
+    before its pixels are decoded; the analysis then decodes it and checks the data itself.
+    """
+    with Image.open(path) as image:
+        width, height = image.size
+    if max_side and max(width, height) > max_side:
+        raise ValueError(f"image is {width}x{height} px, above the {max_side} px limit")
+    return width, height
+
+
+def write_mask(mask, out_path):
+    """The subject mask as a black-and-white PNG (white = subject). Derived data: no pixels of
+    the reference itself."""
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(np.asarray(mask, dtype=bool).astype(np.uint8) * 255).save(out_path)
+    return out_path
 
 
 # =============================================================================== k-means
@@ -1214,16 +1237,23 @@ def _sparkline(values):
 
 def _cmd_show(args):
     path = resolve_image(args.image, args.root)
+    if args.max_side:
+        check_image_size(path, args.max_side)
     entry = None
-    try:
-        index = load_index()
-        entry = _find_entry(index, str(path))
-    except FileNotFoundError:
-        index = None
+    if not args.mask:  # the index keeps no masks, so --mask always analyses afresh
+        try:
+            index = load_index()
+            entry = _find_entry(index, str(path))
+        except FileNotFoundError:
+            index = None
     if entry and entry["analysis"].get("analysis_version") == ANALYSIS_VERSION and entry["hash"] == file_hash(path):
         analysis, tags = entry["analysis"], entry["tags"]
     else:
-        analysis = analyse_file(path)
+        if args.mask:
+            analysis, mask, _ = analyse_file(path, keep_mask=True)
+            write_mask(mask, args.mask)
+        else:
+            analysis = analyse_file(path)
         try:
             tags = folder_tags(path.resolve().relative_to(Path(args.root or paths.SOURCES_DIR).resolve()).as_posix())
         except ValueError:
@@ -2052,15 +2082,21 @@ def render_proposal_preview(spec, mask, rgb, out_path):
 
 
 def _cmd_propose(args):
+    if args.max_side:
+        check_image_size(resolve_image(args.image, args.root), args.max_side)
     spec, mask, rgb = propose(args.image, args.kind, args.region, args.root)
     out = Path(args.out) if args.out else references_dir() / "proposals" / f"{spec['name']}.json"
     write_json(out, spec)
+    preview = render_proposal_preview(spec, mask, rgb, out.with_suffix(".png")) if args.preview else None
+    if args.json:
+        print(json.dumps({"spec_path": str(out), "preview_path": str(preview) if preview else None, "spec": spec},
+                         indent=1, ensure_ascii=False))
+        return 0
     print(f"{spec['kind']} draft {spec['name']} ({spec['kit']}) -> {out}")
     for line in spec["notes"].split(". "):
         if line:
             print(f"  {line.rstrip('.')}.")
-    if args.preview:
-        preview = render_proposal_preview(spec, mask, rgb, out.with_suffix(".png"))
+    if preview:
         print(f"  preview (local review only) -> {preview}")
     return 0
 
@@ -2079,6 +2115,8 @@ def register(subparsers):
     show.add_argument("image", help="image path (absolute, or relative to the reference root)")
     show.add_argument("--root", help="reference root for relative paths and tags")
     show.add_argument("--json", action="store_true", help="print the raw analysis as JSON")
+    show.add_argument("--max-side", type=int, default=0, help="refuse images wider or taller than this many pixels (read from the header, before decoding)")
+    show.add_argument("--mask", help="also write the subject mask here as a black-and-white PNG (analyses afresh)")
     show.set_defaults(func=_cmd_show)
 
     board = commands.add_parser("board", help="contact sheet of a folder or tag, with palettes and value bars")
@@ -2102,6 +2140,8 @@ def register(subparsers):
     propose.add_argument("--out", help="output spec JSON (default <design dir>/references/proposals/<name>.json)")
     propose.add_argument("--root", help="reference root for relative paths and tags")
     propose.add_argument("--preview", action="store_true", help="also write <out>.png: the outline and matched families (local review only)")
+    propose.add_argument("--max-side", type=int, default=0, help="refuse images wider or taller than this many pixels (read from the header, before decoding)")
+    propose.add_argument("--json", action="store_true", help="print {spec_path, preview_path, spec} as JSON instead of the summary")
     propose.set_defaults(func=_cmd_propose)
 
     refs.set_defaults(func=lambda args: refs.print_help() or 2)

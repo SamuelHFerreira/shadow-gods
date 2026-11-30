@@ -16,11 +16,16 @@ commit, share or ship them.
 
 ```text
 python3 -m sgde refs index [--root DIR] [--jobs N]     analyse everything -> index.json (+ cache.json)
-python3 -m sgde refs show <image> [--json]             one image's analysis
+python3 -m sgde refs show <image> [--json] [--mask PNG] [--max-side N]   one image's analysis
 python3 -m sgde refs board <folder|tag> [--out PNG]    contact sheet, palettes, value bars, aggregate palette
 python3 -m sgde refs stats [--depth N] [--out MD] [--json J]   per-folder value key, saturation, palette
-python3 -m sgde refs propose --kind <npc|prop|airship|env_piece> <image> [--region R] [--out spec.json] [--preview]
+python3 -m sgde refs propose --kind <npc|prop|airship|env_piece> <image> [--region R] [--out spec.json] [--preview] [--json] [--max-side N]
 ```
+
+For tools (the Control Plane's Design Engine tab uses these): `--max-side N` refuses an image
+wider or taller than N pixels from its header, before decoding it; `refs show --mask PNG` also
+writes the subject mask as a black-and-white PNG (derived data, no reference pixels); `refs
+propose --json` prints `{spec_path, preview_path, spec}` instead of the summary.
 
 Image paths may be absolute or relative to the reference root; folder names with spaces,
 accents and parentheses are fine. Folders map to tags (`Ships/Ariship` gives `ship`, `airship`;
@@ -86,8 +91,10 @@ re-run takes about 6 seconds.
 ## Blueprint
 
 `blueprint/*.json` is the style blueprint: `regions`, `families`, `characters`,
-`lighting_moods` and `airships` (plus `meta`). Every file is merged; names are unique per
-section. `python3 -m sgde blueprint show schema` prints the format.
+`lighting_moods` and `airships` (plus `meta`). Every file is merged, then the per-continent
+fragments `blueprint/regions.d/`, `families.d/` and `lighting.d/` (`<continent>.json`, each holding
+only its folder's section); names are unique per section across all of them.
+`python3 -m sgde blueprint show schema` prints the format.
 
 ```text
 python3 -m sgde blueprint check [--manifest PATH] [--strict]   validate (exit 1 on errors)
@@ -99,7 +106,7 @@ From Python:
 
 ```python
 from sgde.blueprint import load_blueprint
-bp = load_blueprint()                      # or load_blueprint(path=<file | folder | [paths]>)
+bp = load_blueprint()                      # main files and fragments; or path=<file | folder | [paths]>
 fam = bp.family("Stone_Limestone")         # KeyError for an unknown name
 fam.base_color, fam.base_color_hex         # linear RGB 0..1, sRGB hex
 fam.roughness, fam.metallic, fam.uv_scale, fam.edge_wear, fam.grime

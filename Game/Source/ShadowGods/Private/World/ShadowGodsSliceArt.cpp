@@ -38,6 +38,7 @@ FShadowGodsSliceArt::FShadowGodsSliceArt(UWorld& InWorld, UShadowGodsArtSubsyste
 
 int32 FShadowGodsSliceArt::Build()
 {
+	bHorizon = Art.GetStaticMesh(FString::Printf(TEXT("%s/Meshes/Landscape/SM_Horizon_Vale_Foothills_00.SM_Horizon_Vale_Foothills_00"), UShadowGodsArtSubsystem::MountRoot)) != nullptr;
 	BuildTerrain();
 	BuildBoundary();
 	BuildTown();
@@ -54,7 +55,7 @@ int32 FShadowGodsSliceArt::Build()
 
 // --- infrastructure ----------------------------------------------------------------------------
 
-AActor* FShadowGodsSliceArt::Spawn(const FShadowGodsMeshBuilder& Builder, const TCHAR* Label, bool bMovable, bool bCastShadow, const FVector& Offset, float CullDistance)
+AActor* FShadowGodsSliceArt::Spawn(const FShadowGodsMeshBuilder& Builder, const TCHAR* Label, bool bMovable, bool bCastShadow, const FVector& Offset, float CullDistance, const FVector& Scale)
 {
 	if (Builder.IsEmpty())
 	{
@@ -74,6 +75,7 @@ AActor* FShadowGodsSliceArt::Spawn(const FShadowGodsMeshBuilder& Builder, const 
 	Mesh->SetCanEverAffectNavigation(false);
 	Mesh->SetCastShadow(bCastShadow);
 	Mesh->SetRelativeLocation(Offset);
+	Mesh->SetRelativeScale3D(Scale);
 	if (CullDistance > 0.f)
 	{
 		Mesh->SetCullDistance(CullDistance);
@@ -134,6 +136,32 @@ FString FShadowGodsSliceArt::GetHarbourPropPath(const TCHAR* Name)
 UStaticMesh* FShadowGodsSliceArt::GetHarbourProp(const TCHAR* Name)
 {
 	return Art.GetStaticMesh(GetHarbourPropPath(Name));
+}
+
+AActor* FShadowGodsSliceArt::SpawnStaticMesh(UStaticMesh* Mesh, const TCHAR* Label, const FVector& Offset, bool bCastShadow)
+{
+	if (!Mesh)
+	{
+		return nullptr;
+	}
+	FActorSpawnParameters Params;
+	Params.ObjectFlags |= RF_Transient;
+	Params.Name = MakeUniqueObjectName(World.PersistentLevel, AActor::StaticClass(), FName(FString::Printf(TEXT("Art_%s"), Label)));
+	AActor* Actor = World.SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params);
+	if (!Actor)
+	{
+		return nullptr;
+	}
+	UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(Actor, TEXT("Mesh"));
+	Component->SetMobility(EComponentMobility::Static);
+	Component->SetStaticMesh(Mesh);
+	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Component->SetCanEverAffectNavigation(false);
+	Component->SetCastShadow(bCastShadow);
+	Component->SetRelativeLocation(Offset);
+	Actor->SetRootComponent(Component);
+	Component->RegisterComponent();
+	return Actor;
 }
 
 UMaterialInterface* FShadowGodsSliceArt::MaterialFor(FName Surface)

@@ -23,11 +23,17 @@ How it is built:
    and skirts on every edge. One mesh per sector, placed at the world origin (pivot "world").
 
 FEATURES (all optional, in "features": [...], applied in order):
+  INNER EDGE: {"radius_km", "height_asl_m", "rise_km", "pin_km"}: the terrain is pinned to
+   height_asl_m along the inner circle (blending out over pin_km), so the game's own ground can
+   meet it exactly; the innermost band has no skirt on that edge.
   {"type": "spur", "name", "bearing_deg", "distance_km", "summit_asl_m", "summit_radius_m",
    "length_km", "width_m", "face_m" (horizontal run of the sheer face), "drop_m" (face height),
    "axis_bearing_deg" (default: away from the centre), "fall_m" (how much the ridge descends
-   behind)}  - a crag spur with a level summit and a sheer face towards the centre; its summit
-   is exported as an anchor (manifest extras) so a castle can be placed on it.
+   behind), "clear_sky" (optional: {"eyes_m": [[x, y, z above base], ...], "margin_deg",
+   "half_width_deg", "blend_deg", "soft_m"} keeps the ground behind the summit under the sight
+   line from each eye, so whatever stands on the summit is seen against the sky)}  - a crag
+   spur with a level summit and a sheer face towards the centre; its summit is exported as an
+   anchor (manifest extras) so a castle can be placed on it.
   {"type": "saddle", "bearing_deg", "distance_km", "radius_km", "height_asl_m"} - lowers
    anything above height_asl_m nearby (a col in a range).
   {"type": "peak", "name", "bearing_deg", "distance_km", "height_asl_m", "radius_km",
@@ -44,7 +50,8 @@ FEATURES (all optional, in "features": [...], applied in order):
    stacks above base_asl_m), "sink_m", "slot", "target_triangles"} - free-standing bedded
    pinnacles (overhangs a heightfield can't hold), one SDF mesh each, in world space.
 VALLEY GAPS: {"name", "bearing_deg", "width_deg" or "width_km", "r0_km", "r1_km",
-   "floor_asl_m": [near, far], "depth" (0..1), "meander_deg", "shape": "v"|"u"}.
+   "floor_asl_m": [near, far], "depth" (0..1), "meander_deg", "shape": "v"|"u"|"terraced",
+   "terraces", "terrace_m" (terraced: benches stepping up from the river)}.
 """
 import math
 import time
@@ -58,12 +65,19 @@ from ..noise import Noise
 from . import Asset, generator
 
 CHARACTERS = {
-    #     incision K*dt, hillslope diffusion, talus and hard-rock angles, ridged share, peak sharpness
-    "plain":      dict(k_dt=0.05, kappa=0.22, diffuse=24, talus=28.0, hard=32.0, ridged=0.0, power=1.0),
-    "rounded":    dict(k_dt=0.06, kappa=0.2, diffuse=12, talus=30.0, hard=36.0, ridged=0.35, power=1.1),
-    "alpine":     dict(k_dt=0.05, kappa=0.04, diffuse=2, talus=34.0, hard=46.0, ridged=0.85, power=1.3),
-    "glacial":    dict(k_dt=0.05, kappa=0.08, diffuse=4, talus=33.0, hard=44.0, ridged=0.75, power=1.2),
-    "silhouette": dict(k_dt=0.05, kappa=0.04, diffuse=2, talus=34.0, hard=48.0, ridged=0.9, power=1.4),
+    # incision K*dt, hillslope diffusion, talus and hard-rock angles, ridged share, peak sharpness,
+    # flow-aligned gully depth and bed thickness on steep rock (m), and the extra slope (degrees)
+    # forest and grass hold before rock shows (gentle country stays wooded on eroded slopes).
+    "plain":      dict(k_dt=0.05, kappa=0.22, diffuse=30, talus=26.0, hard=30.0, ridged=0.0, power=1.0,
+                       gully_m=3.0, bed_m=0.0, mask_bonus=12.0),
+    "rounded":    dict(k_dt=0.08, kappa=0.2, diffuse=8, talus=28.0, hard=34.0, ridged=0.35, power=1.1,
+                       gully_m=10.0, bed_m=0.0, mask_bonus=12.0),
+    "alpine":     dict(k_dt=0.05, kappa=0.04, diffuse=2, talus=34.0, hard=46.0, ridged=0.85, power=1.3,
+                       gully_m=60.0, bed_m=30.0, mask_bonus=0.0),
+    "glacial":    dict(k_dt=0.05, kappa=0.08, diffuse=4, talus=33.0, hard=44.0, ridged=0.75, power=1.2,
+                       gully_m=70.0, bed_m=40.0, mask_bonus=0.0),
+    "silhouette": dict(k_dt=0.05, kappa=0.04, diffuse=2, talus=34.0, hard=48.0, ridged=0.9, power=1.4,
+                       gully_m=60.0, bed_m=0.0, mask_bonus=0.0),
 }
 
 DEFAULTS = {
@@ -71,7 +85,7 @@ DEFAULTS = {
     "base_asl_m": 350.0,
     "earth_radius_km": 6371.0,
     "curvature": True,
-    "inner": {"radius_km": 1.5, "height_asl_m": 430.0, "rise_km": 1.0},
+    "inner": {"radius_km": 1.5, "height_asl_m": 430.0, "rise_km": 1.0, "pin_km": 0.25},
     "bands": [
         {"name": "Foothills", "r0_km": 1.5, "r1_km": 5.0, "relief_asl_m": [500, 1050], "character": "rounded",
          "wavelength_km": 3.0, "sectors": 12, "quad_deg": 0.2, "detail_m": 6.0},
@@ -238,7 +252,8 @@ class Macro:
         else:
             half = float(gap.get("width_deg", 8.0)) / 2.0
         t = d_deg / half
-        across = np.exp(-t * t) if gap.get("shape", "v") == "u" else np.clip(1.0 - t, 0.0, 1.0) ** 1.5
+        shape = gap.get("shape", "v")
+        across = np.exp(-t * t) if shape in ("u", "terraced") else np.clip(1.0 - t, 0.0, 1.0) ** 1.5
         along = smoothstep(r0 - 0.6, r0 + 0.6, rr) * (1.0 - smoothstep(r1 - 1.0, r1 + 1.0, rr))
         f0, f1 = gap.get("floor_asl_m", [self.base, self.base])
         floor = f0 + (f1 - f0) * np.clip((rr - r0) / max(r1 - r0, 1e-6), 0, 1)
@@ -246,6 +261,15 @@ class Macro:
         w = float(gap.get("depth", 0.9)) * across * along
         out = h.copy()
         hs = h[sel]
+        if shape == "terraced":
+            # River terraces: benches stepping up from the floodplain, a riser between each.
+            steps = int(gap.get("terraces", 3))
+            rise = float(gap.get("terrace_m", 18.0))
+            q = np.clip(t, 0.0, 1.2) * steps
+            k = np.floor(q)
+            bench = (k + smoothstep(0.75, 1.0, q - k)) * rise
+            floor = floor + bench
+            w = float(gap.get("depth", 0.9)) * (1.0 - smoothstep(0.9, 1.25, t)) * along
         out[sel] = np.where(hs > floor, floor + (hs - floor) * (1.0 - w), hs)
         return out
 
@@ -360,10 +384,43 @@ def _spur(f, x, y, h, seed, base_asl, protect):
     shape += (1.0 - level) * 18.0 * noise.ridged2(x, y, 1.0 / 220.0, 4)
     footprint = (u > -rs - face * 3.5) & (u < length) & (np.abs(v) < width * 0.75)
     out = np.where(footprint, np.maximum(h, shape), h)
+    if f.get("clear_sky"):
+        out = _clear_sky(f["clear_sky"], c, summit, x, y, out, base_asl)
     out = np.where(level > 0, out * (1 - level) + summit * level, out)
     if protect is not None:
         weight = footprint * (1.0 - smoothstep(0.5 * width, 0.75 * width, np.abs(v)))
         np.maximum(protect, weight, out=protect)
+    return out
+
+
+def _clear_sky(sky, summit_xy, summit_asl, x, y, h, base_asl):
+    """Keeps sky behind a summit from the given eyes: beyond the summit, in a wedge of bearings
+    round it, the ground is held under the sight line that grazes the summit (less margin_deg),
+    with the Earth's curvature. The cap is soft (the excess is compressed over soft_m), so what
+    it lowers reads as a saddle, not a cut. The spur restores its level summit afterwards."""
+    margin = math.radians(float(sky.get("margin_deg", 0.4)))
+    half = float(sky.get("half_width_deg", 2.5))
+    blend = float(sky.get("blend_deg", 2.5))
+    soft = float(sky.get("soft_m", 40.0))
+    radius_earth = float(sky.get("earth_radius_km", 6371.0)) * 1000.0
+    summit_drop = (summit_xy[0] ** 2 + summit_xy[1] ** 2) / (2.0 * radius_earth)
+    drop = (x * x + y * y) / (2.0 * radius_earth)
+    out = h
+    for ex, ey, ez in sky.get("eyes_m", [[0.0, 0.0, 10.0]]):
+        eye = base_asl + float(ez)
+        sx, sy = summit_xy[0] - ex, summit_xy[1] - ey
+        ds = math.hypot(sx, sy)
+        grazing = math.atan2(summit_asl - summit_drop - eye, ds) - margin
+        px, py = x - ex, y - ey
+        dp = np.hypot(px, py)
+        off = np.abs(_angdiff(np.degrees(np.arctan2(py, px)), math.degrees(math.atan2(sy, sx))))
+        w = (1.0 - smoothstep(half, half + blend, off)) * smoothstep(ds - 20.0, ds + 20.0, dp)
+        if not np.any(w > 0.0):
+            continue
+        limit = eye + dp * math.tan(grazing) + drop - soft
+        over = np.maximum(out - limit, 0.0)
+        capped = out - over + soft * (1.0 - np.exp(-over / soft))
+        out = out + w * (capped - out)
     return out
 
 
@@ -525,11 +582,14 @@ def _erode_level(level, macro, params, seed, previous, log):
             h = apply_feature(feature, x, y, h, seed, macro.base)
     level.h = h
     area = T.flow_accumulation(h, level.cell, fixed)
+    bonus = _band_param_map(macro, r_km, "mask_bonus")
     ao, snow, rock, forest = T.landform_masks(
         h, level.cell, area, seed=seed + 300, snow_line=params["snow_line_asl_m"],
         permanent_snow=params["permanent_snow_asl_m"], treeline=params["treeline_asl_m"],
         ao=T.horizon_ao(h, level.cell, 12, max(level.cell * 48, 1500.0), 9), x=x, y=y,
-        slope_scale=(level.cell / 12.0) ** 0.35)
+        slope_scale=(level.cell / 12.0) ** 0.35,
+        rock_slope=(38.0 + bonus, 50.0 + bonus), forest_slope=(38.0 + bonus, 50.0 + bonus),
+        forest_cover=0.3 * bonus / 12.0)
     level.masks = np.stack([ao, snow, rock, forest], axis=-1)
     level.flow = area
     log(f"  level {level.radius / 1000:.0f} km @ {level.cell:.0f} m: {level.n}x{level.n}, "
@@ -565,16 +625,29 @@ class Surface:
         self.seed = seed
         self.noise = Noise(seed + 900)
         self.coeffs = [ndimage.spline_filter(level.h, order=3, mode="nearest") for level in self.levels]
+        for level in self.levels:
+            # The large-scale slope (smoothed over ~2 cells): orients gullies and finds steep faces.
+            gx, gy = np.gradient(ndimage.gaussian_filter(level.h, 2.0, mode="nearest"), level.cell)
+            level.grad = (np.ascontiguousarray(gx), np.ascontiguousarray(gy))
+            # Contiguous channels: map_coordinates would copy a strided view on every call.
+            level.mask_channels = [np.ascontiguousarray(level.masks[..., k]) for k in range(4)]
         self.radius_earth = float(params["earth_radius_km"]) * 1000.0
         self.details = [(b["r0_km"] * 1000.0, b["r1_km"] * 1000.0, float(b.get("detail_m", 8.0))) for b in params["bands"]]
+        self.gully_noise = Noise(seed + 910)
+        self.bed_noise = Noise(seed + 920)
+        inner = params["inner"]
+        self.inner_r = float(inner["radius_km"]) * 1000.0
+        self.inner_h = float(inner["height_asl_m"])
+        self.inner_pin = float(inner.get("pin_km", 0.25)) * 1000.0
 
     def _weights(self, x, y):
-        """Per level blend weights (fine levels win inside 85% of their half-size)."""
+        """Per level blend weights: a fine level wins inside 55% of its half-size and hands over
+        to the coarser one gradually out to 93%, so the change of grid never shows as a seam."""
         reach = np.maximum(np.abs(x), np.abs(y))
         remaining = np.ones_like(x)
         weights = []
         for level in self.levels:
-            inside = 1.0 - smoothstep(level.radius * 0.85, level.radius * 0.95, reach)
+            inside = 1.0 - smoothstep(level.radius * 0.55, level.radius * 0.93, reach)
             if level is self.levels[-1]:
                 inside = np.ones_like(x)
             w = remaining * inside
@@ -597,10 +670,66 @@ class Surface:
         return out
 
     def masks(self, x, y):
-        return np.stack([self._sample(lambda l, k=k: l.masks[..., k], x, y, 1) for k in range(4)], axis=-1)
+        return np.stack([self._sample(lambda l, k=k: l.mask_channels[k], x, y, 1) for k in range(4)], axis=-1)
+
+    def band_value(self, r, key):
+        """A band (or band character) parameter, blended across band boundaries."""
+        out = np.zeros_like(r)
+        for band, w in zip(self.macro.bands, self.macro.band_weights(r / 1000.0)):
+            out += w * float(band.get(key, CHARACTERS[band.get("character", "alpine")][key]))
+        return out
+
+    def rock_detail(self, x, y, h, rock):
+        """Post-erosion detail on steep rock, at mesh resolution:
+        - gullies and ribs: ridged noise stretched down the fall line (couloirs and spurs), its
+          frame taken per 700 m tile from the smoothed slope and cross-faded between tiles (so
+          the stripes follow the faces without swirling);
+        - ledges: where the rock is bedded, height is re-stepped into benches and risers."""
+        r = np.hypot(x, y)
+        grad = np.stack([self._sample(lambda l, k=k: l.grad[k], x, y, 1) for k in range(2)], axis=-1)
+        g = np.linalg.norm(grad, axis=-1)
+        steep = smoothstep(math.tan(math.radians(22.0)), math.tan(math.radians(40.0)), g)
+        weight = steep * (0.4 + 0.6 * (rock if rock is not None else 0.5))
+        out = h.copy()
+        active = weight > 0.02
+        if not active.any():
+            return out
+        xa, ya, wa, ra = x[active], y[active], weight[active], r[active]
+        gully_m = self.band_value(ra, "gully_m")
+        width = np.maximum(120.0, ra * 0.02)   # gully spacing grows with distance (constant angle)
+        tile = 700.0
+        ti, tj = np.floor(xa / tile), np.floor(ya / tile)
+        fu, fv = xa / tile - ti, ya / tile - tj
+        total = np.zeros_like(xa)
+        for di in (0, 1):
+            for dj in (0, 1):
+                cx, cy = (ti + di) * tile, (tj + dj) * tile
+                cg = np.stack([self._sample(lambda l, k=k: l.grad[k], cx, cy, 1) for k in range(2)], axis=-1)
+                cn = np.maximum(np.linalg.norm(cg, axis=-1, keepdims=True), 1e-6)
+                down = -cg / cn
+                across = np.stack([-down[:, 1], down[:, 0]], axis=-1)
+                px, py = xa - cx, ya - cy
+                a = (px * across[:, 0] + py * across[:, 1]) / width
+                b = (px * down[:, 0] + py * down[:, 1]) / (width * 6.0)
+                seed_shift = (ti + di) * 13.1 + (tj + dj) * 7.7
+                n = self.gully_noise.ridged2(a + seed_shift, b - seed_shift, 1.0, 2, 2.3, 0.45)
+                wi = (fu if di else 1.0 - fu)
+                wj = (fv if dj else 1.0 - fv)
+                wgt = (wi * wi * (3 - 2 * wi)) * (wj * wj * (3 - 2 * wj))
+                total += wgt * n
+        out[active] += gully_m * wa * (total - 0.5)
+        bed = self.band_value(ra, "bed_m")
+        if (bed > 0).any():
+            bedded = smoothstep(-0.05, 0.25, self.bed_noise.fbm2(xa, ya, 1.0 / 6000.0, 3)) * wa
+            hb = out[active]
+            f = hb / np.maximum(bed, 1.0)
+            stair = -0.85 * np.maximum(bed, 1.0) * np.sin(2.0 * math.pi * f) / (2.0 * math.pi)
+            out[active] = hb + np.where(bed > 0, bedded * stair, 0.0)
+        return out
 
     def height(self, x, y, rock=None):
         h = self._sample(None, x, y, 3)
+        h = self.rock_detail(x, y, h, rock)
         r = np.hypot(x, y)
         amp = np.zeros_like(r)
         for r0, r1, a in self.details:
@@ -620,7 +749,9 @@ class Surface:
         for feature in self.params.get("features", []):
             if feature["type"] in ("spur", "escarpment"):
                 h = apply_feature(feature, x, y, h, self.seed, self.macro.base)
-        return h
+        # The inner edge is pinned to inner.height_asl_m, so the game's own terrain can meet it exactly.
+        pin = smoothstep(self.inner_r, self.inner_r + self.inner_pin, r)
+        return self.inner_h + (h - self.inner_h) * pin
 
     def drop(self, x, y):
         if not self.params.get("curvature", True):
@@ -661,7 +792,7 @@ def _sector_mesh(surface, band, r0_m, r1_m, a0_deg, a1_deg, quad_deg, skirt_m, s
     # Rows go outward, columns clockwise (bearing): (d col) x (d row) points down; wind the other way.
     faces = np.concatenate([np.stack([a, c, b], 1), np.stack([b, c, d], 1)])
     colors = masks.reshape(-1, 4)
-    uvs = np.stack([pos[:, 0], -pos[:, 1]], 1)
+    uvs = np.stack([pos[:, 0], pos[:, 1]], 1)  # world XY in cm, as the game's own terrain grids
     mesh = Mesh(pos, faces, normals.reshape(-1, 3), uvs, colors, slot=slot)
     # Skirts hide cracks between sectors and bands. The innermost band gets none on its inner
     # edge: nothing lies inside it, so a skirt there would be a wall facing the player.
@@ -670,7 +801,10 @@ def _sector_mesh(surface, band, r0_m, r1_m, a0_deg, a1_deg, quad_deg, skirt_m, s
     side1 = [i * cols + n_a for i in range(n_r, -1, -1)]
     inner = [k for k in range(n_a, -1, -1)]
     side0 = [i * cols for i in range(0, n_r + 1)]
-    for strip in ([outer, side1, side0] if innermost else [outer, side1, inner, side0]):
+    # Neighbouring sectors share their radial edges vertex for vertex (one height function), so
+    # only the band edges, where quad sizes change, need skirts; radial skirts would show edge-on.
+    del side0, side1
+    for strip in ([outer] if innermost else [outer, inner]):
         mesh = _skirt_strip(mesh, np.array(strip), depth)
     return mesh
 
@@ -730,40 +864,57 @@ def _stack_assets(spec, feature, base_asl):
         weather = Noise(spec.seed + 400 + index)
         top = height * (0.97 + 0.03 * rng.random())
 
-        def pillar(p, radius=radius, height=height, top=top, lobes=lobes, steps=steps):
-            """One irregular pillar: the section wanders with angle and height, each bed steps in
-            or out (ledges, overhangs), partings between beds are recessed, the top is capped."""
-            rho = np.hypot(p[:, 0], p[:, 1])
-            theta = np.arctan2(p[:, 1], p[:, 0])
+        lean = rng.normal(0.0, 0.06, 2)
+        crown = Noise(spec.seed + 270 + index)
+
+        def pillar(p, radius=radius, height=height, top=top, lobes=lobes, steps=steps, lean=lean, crown=crown):
+            """One irregular, leaning tower: a lobed section that wanders with height, beds that
+            step in and out and are undercut (each overhangs the one below), recessed partings,
+            and a broken crown."""
             z = p[:, 2]
-            k = np.floor(z / bed)
-            f = z / bed - k
-            # Per-bed offset, eased over the outer 12% of each bed so the field stays continuous.
+            zt = np.clip(z / height, 0.0, 1.0)
+            px = p[:, 0] - lean[0] * z
+            py = p[:, 1] - lean[1] * z
+            rho = np.hypot(px, py)
+            theta = np.arctan2(py, px)
+            # Beds of varying thickness: a slow warp of height before cutting it into beds.
+            zw = z + bed * 0.45 * np.sin(z / (bed * 2.3) + 1.1) + bed * 0.25 * np.sin(z / (bed * 0.9) + 0.4)
+            k = np.floor(zw / bed)
+            f = zw / bed - k
             here = steps.noise2(k * 0.731, 3.1)
             above = steps.noise2((k + 1) * 0.731, 3.1)
             below = steps.noise2((k - 1) * 0.731, 3.1)
             per_bed = here + (above - here) * 0.5 * smoothstep(0.88, 1.0, f) + \
                 (below - here) * 0.5 * (1.0 - smoothstep(0.0, 0.12, f))
-            ring = np.stack([np.cos(theta) * 1.5, np.sin(theta) * 1.5, k * 0.15], 1)
-            section = 1.0 + 0.2 * lobes.fbm3(ring, 1.0, 3)
-            taper = 1.0 - 0.28 * np.clip(z / height, 0.0, 1.0)
-            r = radius * taper * section * (1.0 + setback * 1.6 * per_bed)
-            d = (rho - r) * 0.75
+            ring = np.stack([np.cos(theta) * 0.9, np.sin(theta) * 0.9, z / (bed * 2.5)], 1)
+            section = 1.0 + 0.42 * lobes.fbm3(ring, 1.0, 3)
+            undercut = 1.0 + 0.1 * (f - 0.5)
+            taper = 1.0 - 0.32 * zt
+            r = radius * taper * section * undercut * (1.0 + setback * 2.2 * per_bed)
+            d = (rho - r) * 0.7
             parting = 1.0 - smoothstep(0.0, 0.1, np.minimum(f, 1.0 - f))
-            d = d + 0.025 * radius * parting
-            return np.maximum(d, z - top)
+            d = d + 0.035 * radius * parting
+            ragged = top - bed * (0.6 + 0.9 * crown.fbm2(p[:, 0], p[:, 1], 1.0 / (radius * 0.6), 3))
+            return np.maximum(d, z - ragged)
         shape = sdf.SDF(pillar, (np.array([-radius * 1.6, -radius * 1.6, -sink]), np.array([radius * 1.6, radius * 1.6, height])))
         shape = sdf.intersect(shape, sdf.plane((0, 0, -1), sink))
 
         def detail(p, joints=joints, weather=weather, radius=radius):
-            d = 0.03 * radius * joints.ridged3(p * np.array([1.0, 1.0, 0.15]), 1.0 / (radius * 0.5), 3, 2.0, 0.5, 1.0, 5.0)
-            return d + 0.012 * radius * weather.fbm3(p, 1.0 / (radius * 0.12), 4)
-        shape = shape.displace(detail, 0.05 * radius)
+            # Vertical joints opening into clefts, and weathering.
+            d = 0.075 * radius * joints.ridged3(p * np.array([1.0, 1.0, 0.12]), 1.0 / (radius * 0.55), 3, 2.0, 0.5, 1.0, 6.0)
+            return d + 0.016 * radius * weather.fbm3(p, 1.0 / (radius * 0.12), 4)
+        shape = shape.displace(detail, 0.1 * radius)
         lo, hi = shape.bounds
         target = int(feature.get("target_triangles", 300000))
         voxel = 0.78 * mesher.voxel_for_triangles(shape, target, (lo, hi))
         voxel = max(voxel, float(np.max(hi - lo)) / 380.0)
         mesh = mesher.mesh_sdf(shape, voxel, (lo, hi), slot=feature.get("slot", "Stone_LimestoneWeathered"), max_cells=400)
+        # The field jumps where one bed's undercut lip meets the next, so its gradient normals are
+        # wrong there: use the surface's own normals wherever the two disagree.
+        geometric = mesh.copy().compute_normals(180.0)
+        if np.array_equal(geometric.faces, mesh.faces):
+            agree = np.einsum("ij,ij->i", mesh.normals, geometric.normals)
+            mesh.normals = np.where((agree < 0.5)[:, None], geometric.normals, mesh.normals)
         p, n = mesh.positions, mesh.normals
         ao = sdf.ambient_occlusion(shape, p, n, radius * 0.25, steps=4, strength=1.1)
         convex = smoothstep(0.1, 1.0, sdf.convexity(shape, p, voxel * 3.0) * radius * 0.03)

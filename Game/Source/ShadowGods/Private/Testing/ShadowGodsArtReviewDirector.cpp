@@ -1,6 +1,7 @@
 #include "Testing/ShadowGodsArtReviewDirector.h"
 #include "Art/ShadowGodsAirshipComponent.h"
 #include "Art/ShadowGodsBerthComponent.h"
+#include "Art/ShadowGodsCharacterArtComponent.h"
 #include "AI/Enemies/ShadowGodsEnemy_BarrowWarden.h"
 #include "AI/Enemies/ShadowGodsEnemy_Beastkin.h"
 #include "AI/Enemies/ShadowGodsEnemy_CultistCaster.h"
@@ -40,6 +41,15 @@ namespace ShadowGodsArtReview
 
 	// On the western road outside the town, clear of everything.
 	const FVector LineupOrigin(0.f, -9900.f, 0.f);
+	// The speaking NPCs' looks, in a row along the road east of the lineup (out of its shots).
+	const FVector NpcLineupOrigin(0.f, -9900.f + 2500.f, 0.f);
+	const TCHAR* const NpcLooks[] = {
+		TEXT("Npc_Herald"), TEXT("Npc_Trader"), TEXT("Npc_Mayor"), TEXT("Npc_Harbormaster"), TEXT("Npc_Commodore"),
+		TEXT("Npc_Alchemist"), TEXT("Npc_Shipwright"), TEXT("Npc_Chandler"), TEXT("Npc_Ferryman"), TEXT("Npc_Ferrywoman"),
+		TEXT("Npc_Lamplighter"), TEXT("Npc_Cartographer"), TEXT("Npc_Innkeeper"), TEXT("Npc_Tollwarden"),
+	};
+	constexpr float NpcSpacing = 140.f;
+
 	// On Galeport's square, between the monument and the Gilded Gull (local X 900, Y 500).
 	FVector GaleportLineupOrigin()
 	{
@@ -121,7 +131,8 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 		{ TEXT("barrow_hall"), FVector(BarrowInnerX - 150.f, 950.f, 330.f), SarcophagusCenter + FVector(0.f, 0.f, 80.f), 70.f },
 		// The horizon: the eclipse, Corvane Keep on the northern mountains, the Vale's sides.
 		{ TEXT("eclipse"), FVector(0.f, -3000.f, 300.f), EclipseCenter, 60.f },
-		{ TEXT("horizon_north"), FVector(1200.f, 0.f, 1000.f), FVector(150000.f, 30000.f, 25000.f), 60.f },
+		// Corvane Keep on its spur, from the road outside Millhaven's north gate.
+		{ TEXT("horizon_north"), FVector(9500.f, 800.f, GetGroundHeight(FVector2D(9500.f, 800.f)) + 450.f), CorvaneSpurSummit + FVector(0.f, 0.f, 6000.f), 45.f },
 		{ TEXT("horizon_east"), FVector(-3000.f, 9500.f, 400.f), FVector(-20000.f, 80000.f, 6000.f), 70.f },
 		{ TEXT("horizon_west"), FVector(500.f, -12500.f, 300.f), FVector(4000.f, -80000.f, 8000.f), 70.f },
 		{ TEXT("horizon_south"), FVector(-9500.f, 3000.f, 350.f), FVector(-80000.f, -15000.f, 8000.f), 70.f },
@@ -270,13 +281,28 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 		Shots.Add(Hud);
 	}
 
+	// The NPC looks, five to a shot.
+	{
+		const int32 Count = UE_ARRAY_COUNT(NpcLooks);
+		for (int32 First = 0, Shot = 1; First < Count; First += 5, ++Shot)
+		{
+			const float Middle = (First + FMath::Min(First + 4, Count - 1)) * 0.5f;
+			const FVector Centre = NpcLineupOrigin + FVector(0.f, (Middle - (Count - 1) * 0.5f) * NpcSpacing, 0.f);
+			Shots.Add({ FString::Printf(TEXT("npc_lineup_%d"), Shot), Centre + FVector(-620.f, 0.f, 160.f), Centre + FVector(0.f, 0.f, 105.f), 62.f });
+		}
+	}
+
+	// -SGArtReview=<text> keeps the shots whose name contains it; several, joined by '+', keep any
+	// of them (e.g. -SGArtReview=horizon+overview+town_square).
 	FString Filter;
 	if (FParse::Value(FCommandLine::Get(), TEXT("SGArtReview="), Filter) && !Filter.IsEmpty())
 	{
-		// Several filters may be given, joined by "+": -SGArtReview=sky_+hud+town_square
-		TArray<FString> Filters;
-		Filter.ParseIntoArray(Filters, TEXT("+"));
-		Shots.RemoveAll([&Filters](const FShot& Shot) { return !Filters.ContainsByPredicate([&Shot](const FString& Part) { return Shot.Name.Contains(Part); }); });
+		TArray<FString> Parts;
+		Filter.ParseIntoArray(Parts, TEXT("+"));
+		Shots.RemoveAll([&Parts](const FShot& Shot)
+		{
+			return !Parts.ContainsByPredicate([&Shot](const FString& Part) { return Shot.Name.Contains(Part); });
+		});
 	}
 
 	SpawnLineup();
@@ -350,6 +376,28 @@ void AShadowGodsArtReviewDirector::SpawnLineup()
 				Foe->FinishSpawning(Spawn);
 			}
 			Offset += 170.f;
+		}
+	}
+
+	// The NPC looks: static figures standing on the ground (the anim blueprint idles them).
+	{
+		const int32 Count = UE_ARRAY_COUNT(NpcLooks);
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			const FVector Spot = NpcLineupOrigin + FVector(0.f, (Index - (Count - 1) * 0.5f) * NpcSpacing, 0.f);
+			FHitResult Hit;
+			FCollisionQueryParams Params(TEXT("ArtReviewNpcGround"));
+			const bool bGround = World->LineTraceSingleByChannel(Hit, Spot + FVector(0.f, 0.f, 3000.f), Spot - FVector(0.f, 0.f, 3000.f), ECC_Visibility, Params);
+			const float HalfHeight = 90.f;
+			const FVector Where = (bGround ? Hit.ImpactPoint : Spot) + FVector(0.f, 0.f, HalfHeight);
+			if (AActor* Figure = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform(FRotator(0.f, 180.f, 0.f), Where)))
+			{
+				USceneComponent* Root = NewObject<USceneComponent>(Figure, TEXT("Root"));
+				Figure->SetRootComponent(Root);
+				Root->RegisterComponent();
+				Figure->SetActorLocationAndRotation(Where, FRotator(0.f, 180.f, 0.f));
+				UShadowGodsCharacterArtComponent::AddToFigure(Figure, Root, HalfHeight, NpcLooks[Index]);
+			}
 		}
 	}
 

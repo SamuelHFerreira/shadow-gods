@@ -286,6 +286,12 @@ def _landform_albedo(vc, z_cm, altitude_offset_m):
     spruce = np.asarray(palette.landform_layer("Forest"))
     autumn = np.asarray(palette.landform_layer("Forest_Autumn"))
     larch = np.asarray(palette.landform_layer("Forest_Larch"))
+    # Autumn crowns are muted towards their grey at landscape distances (nothing saturated).
+    def mute(c, amount):
+        grey = float(np.dot(c, (0.2126, 0.7152, 0.0722)))
+        return c * (1.0 - amount) + grey * amount
+    autumn = mute(autumn, 0.7) * 0.85 + spruce * 0.15
+    larch = mute(larch, 0.65)
     asl = z_cm / 100.0 + altitude_offset_m
     # Forest belts by altitude: deciduous below ~900 m, spruce/fir to ~1,500 m, larch to the treeline.
     t1 = np.clip((asl - 800.0) / 200.0, 0, 1)[:, None]

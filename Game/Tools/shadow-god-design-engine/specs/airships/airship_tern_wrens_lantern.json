@@ -1,0 +1,52 @@
+{
+  "kind": "airship",
+  "name": "Airship_Tern_WrensLantern",
+  "kit": "Airships",
+  "seed": 22,
+  "params": {
+    "class": "tern",
+    "variant_name": "WrensLantern",
+    "age": 0.2,
+    "livery_slots": {
+      "envelope_tape": "Cloth_Crimson",
+      "hull_wales": "Cloth_Crimson",
+      "pennant": "Cloth_Crimson"
+    },
+    "hull": {
+      "paint": [
+        {
+          "from": 0.74,
+          "to": 0.88,
+          "role": "hull_wales"
+        }
+      ]
+    },
+    "lights": {
+      "lanterns": [
+        {
+          "at": "bow",
+          "glow": "lamp",
+          "size": 70
+        },
+        {
+          "at": "side_port",
+          "glow": "lamp"
+        },
+        {
+          "at": "side_starboard",
+          "glow": "lamp"
+        },
+        {
+          "at": "stern",
+          "glow": "lamp"
+        }
+      ]
+    }
+  },
+  "inspired_by": [
+    "blueprint/airships.json",
+    "airships review sections 5-7",
+    "Ships/Ariship (genre language only)"
+  ],
+  "notes": "Wren's Lantern: the Captain's first command (Quest_Cap_FirstCommand), a Tern in the Guild post livery with crimson bands and a big bow lantern."
+}

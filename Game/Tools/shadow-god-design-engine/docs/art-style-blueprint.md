@@ -173,7 +173,19 @@ galleon family and is kept, but the references themselves sit nearer 2.
 ## Extending it
 
 Add entries to the existing files, or add a new `blueprint/<topic>.json` with any of the
-sections; the loader merges every file, and names must stay unique within a section. Run
+sections; the loader merges every file, and names must stay unique within a section.
+
+The four kingdoms add theirs in fragments instead, one file per continent and section, so their
+teams never edit the same file:
+- `blueprint/regions.d/<continent>.json` holds only `regions`, `families.d/` only `families`, and
+  `lighting.d/` only `lighting_moods` (any other section, or any other `*.d` folder, is an error).
+- The fragments are merged after the main files (folder order regions, families, lighting, then
+  file name), are validated like them, and a name defined twice anywhere is an error.
+- Each `regions.d/<continent>.json` parks the region entries its GDD document proposes under
+  `_proposed_regions`, which the loader ignores: they still lack required fields and use families
+  and lighting moods that do not exist yet. Complete an entry, move it into `regions`, then check.
+
+Run
 `python3 -m sgde blueprint check` after every change (it checks hex values, albedo ranges,
 0..1 parameters, references between sections, texture sets against the manifest and the airship
 classes against the brief), then `python3 -m unittest discover -s tests`.

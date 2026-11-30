@@ -1,0 +1,16 @@
+{
+  "kind": "airship",
+  "name": "Airship_Albatross",
+  "kit": "Airships",
+  "seed": 61,
+  "params": {
+    "class": "albatross",
+    "age": 0.3
+  },
+  "inspired_by": [
+    "blueprint/airships.json",
+    "airships review sections 5-7",
+    "Ships/Ariship (genre language only)"
+  ],
+  "notes": "Albatross heavy galleon, civic livery, merchant fit (cargo booms and nets, gunport lids closed): the West Pier's hauler."
+}
