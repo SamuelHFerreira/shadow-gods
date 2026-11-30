@@ -248,8 +248,11 @@ void AShadowGodsHUD::DrawVitals(const AShadowGodsPlayerCharacter& Character, con
 
 	const int32 Potions = PlayerState.InventoryComponent ? PlayerState.InventoryComponent->GetItemQuantity(UGA_DrinkPotion::PotionItemID) : 0;
 	const int32 Tonics = PlayerState.InventoryComponent ? PlayerState.InventoryComponent->GetItemQuantity(UGA_DrinkTonic::TonicItemID) : 0;
-	const int32 NextLevelXP = UShadowGodsProgressionSubsystem::GetExperienceForLevel(PlayerState.CharacterLevel + 1);
-	FString Line = FString::Printf(TEXT("Level %d   XP %d / %d   Gold %d   Potions %d [F]"), PlayerState.CharacterLevel, PlayerState.Experience, NextLevelXP, PlayerState.Currency, Potions);
+	// At the level cap there is no next level to count towards.
+	const FString Experience = PlayerState.CharacterLevel >= UShadowGodsProgressionSubsystem::MaxCharacterLevel
+		? FString::Printf(TEXT("XP %d (max)"), PlayerState.Experience)
+		: FString::Printf(TEXT("XP %d / %d"), PlayerState.Experience, UShadowGodsProgressionSubsystem::GetExperienceForLevel(PlayerState.CharacterLevel + 1));
+	FString Line = FString::Printf(TEXT("Level %d   %s   Gold %d   Potions %d [F]"), PlayerState.CharacterLevel, *Experience, PlayerState.Currency, Potions);
 	if (Tonics > 0)
 	{
 		Line += FString::Printf(TEXT("   Tonics %d [G]"), Tonics);

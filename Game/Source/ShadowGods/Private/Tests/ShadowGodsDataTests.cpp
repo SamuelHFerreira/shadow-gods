@@ -444,6 +444,10 @@ bool FShadowGodsExperienceCurveTest::RunTest(const FString& Parameters)
 		const int32 PreviousStep = UShadowGodsProgressionSubsystem::GetExperienceForLevel(Level - 1) - UShadowGodsProgressionSubsystem::GetExperienceForLevel(FMath::Max(1, Level - 2));
 		TestTrue(FString::Printf(TEXT("Level %d costs more than the one before"), Level), Step > PreviousStep || Level == 2);
 	}
+	// The four kingdoms take the cap from 10 to 20 on the same curve (GDD/world-map.md).
+	TestEqual(TEXT("The level cap is 20"), UShadowGodsProgressionSubsystem::MaxCharacterLevel, 20);
+	TestEqual(TEXT("Level 10 still needs 4,500 XP"), UShadowGodsProgressionSubsystem::GetExperienceForLevel(10), 4500);
+	TestEqual(TEXT("Level 20 needs 19,000 XP"), UShadowGodsProgressionSubsystem::GetExperienceForLevel(20), 19000);
 	return true;
 }
 

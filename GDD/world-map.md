@@ -251,9 +251,9 @@ Design notes:
 
 ## Recommended order and levels
 
-The slice ends near level 7 and the cap is 10 today. These kingdoms need a higher cap
-(`needs: LevelCap20`): the existing curve (each level costs 100 XP more than the last) puts level 20
-at 19,000 XP. Each kingdom's first-pass rewards are about 3,000 XP from its main thread and about
+The slice ends near level 7. These kingdoms need a higher cap than the slice's 10
+(`needs: LevelCap20`, now built: the cap is 20): the existing curve (each level costs 100 XP more
+than the last) puts level 20 at 19,000 XP. Each kingdom's first-pass rewards are about 3,000 XP from its main thread and about
 3,000 from its side storylines, before kills.
 
 | Band | Kingdoms | Levels |
