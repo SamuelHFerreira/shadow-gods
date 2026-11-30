@@ -37,6 +37,9 @@ public:
 	UDataTable* GetShops() const { return Shops; }
 	UDataTable* GetContinents() const { return Continents; }
 	UDataTable* GetQuests() const { return Quests; }
+	/** The sites' NPCs and enemies (World/ShadowGodsRosterTypes.h). */
+	UDataTable* GetRoster() const { return Roster; }
+	UDataTable* GetEncounters() const { return Encounters; }
 
 private:
 	UPROPERTY(Transient) TObjectPtr<UDataTable> Races;
@@ -47,4 +50,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UDataTable> Shops;
 	UPROPERTY(Transient) TObjectPtr<UDataTable> Continents;
 	UPROPERTY(Transient) TObjectPtr<UDataTable> Quests;
+	UPROPERTY(Transient) TObjectPtr<UDataTable> Roster;
+	UPROPERTY(Transient) TObjectPtr<UDataTable> Encounters;
 };

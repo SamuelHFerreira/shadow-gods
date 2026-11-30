@@ -7,6 +7,9 @@
 #include "World/ShadowGodsWorldClock.h"
 #include "ShadowGodsGameState.generated.h"
 
+/** The world-state tags changed (every machine; see AShadowGodsGameState::OnWorldStateTagsChanged). */
+DECLARE_MULTICAST_DELEGATE_OneParam(FShadowGodsWorldStateTagsChanged, const FGameplayTagContainer& /*WorldStateTags*/);
+
 /**
  * Replicated world state. EclipseTimerSeconds/WorldStateTags are the mechanical hook for the
  * Eric/eclipse main-story beat (see GDD/cosmology.md and GDD/continents/continent-01-valcrest.md) -
@@ -28,8 +31,14 @@ class SHADOWGODS_API AShadowGodsGameState : public AGameStateBase
 public:
 	AShadowGodsGameState();
 
-	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|World")
+	UPROPERTY(ReplicatedUsing = OnRep_WorldStateTags, BlueprintReadOnly, Category = "ShadowGods|World")
 	FGameplayTagContainer WorldStateTags;
+
+	/**
+	 * The world-state tags changed: broadcast by the server when SetWorldStateTag changes them, and
+	 * on clients when the change arrives. World variants (UShadowGodsWorldVariantComponent) follow it.
+	 */
+	FShadowGodsWorldStateTagsChanged OnWorldStateTagsChanged;
 
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|World")
 	float EclipseTimerSeconds = 0.f;
@@ -129,6 +138,9 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_WeatherState)
 	FShadowGodsWeatherState WeatherState;
+
+	UFUNCTION()
+	void OnRep_WorldStateTags();
 
 	/** Clients log what the server sent (the anchor only changes when the time or speed is set). */
 	UFUNCTION()

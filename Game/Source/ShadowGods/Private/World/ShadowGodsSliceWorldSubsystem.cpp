@@ -1,5 +1,9 @@
 #include "World/ShadowGodsSliceWorldSubsystem.h"
 #include "World/ShadowGodsBlockoutBuilder.h"
+#include "World/ShadowGodsWorldVariantComponent.h"
+#include "AIController.h"
+#include "BrainComponent.h"
+#include "GameFramework/Pawn.h"
 #include "Art/ShadowGodsArtSubsystem.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -442,6 +446,80 @@ void UShadowGodsSliceWorldSubsystem::ReleaseSiteArt(FName ContinentID)
 	State->ArtActors.Reset();
 	State->bArt = false;
 	UE_LOG(LogShadowGods, Log, TEXT("Site %s: art released."), *ContinentID.ToString());
+}
+
+void UShadowGodsSliceWorldSubsystem::RefreshActorSleep(AActor& Actor)
+{
+	APawn* Pawn = Cast<APawn>(&Actor);
+	if (!Pawn || Pawn->IsPlayerControlled())
+	{
+		return;
+	}
+	const UShadowGodsWorldVariantComponent* Variant = Actor.FindComponentByClass<UShadowGodsWorldVariantComponent>();
+	SetPawnAsleep(*Pawn, Variant && !Variant->IsActive());
+}
+
+void UShadowGodsSliceWorldSubsystem::SetPawnAsleep(APawn& Pawn, bool bAsleep)
+{
+	const TWeakObjectPtr<APawn> Key(&Pawn);
+	if (bAsleep == Sleepers.Contains(Key))
+	{
+		return;
+	}
+	TArray<AActor*> Actors = { &Pawn };
+	if (AController* Controller = Pawn.GetController())
+	{
+		Actors.Add(Controller);
+	}
+	if (bAsleep)
+	{
+		// Only what ticks now is put to sleep, so waking restores each tick as it was.
+		FSleeper& Sleeper = Sleepers.Add(Key);
+		for (AActor* Actor : Actors)
+		{
+			if (Actor->IsActorTickEnabled())
+			{
+				Actor->SetActorTickEnabled(false);
+				Sleeper.Actors.Add(Actor);
+			}
+			for (UActorComponent* Component : Actor->GetComponents())
+			{
+				if (Component && Component->IsComponentTickEnabled())
+				{
+					Component->SetComponentTickEnabled(false);
+					Sleeper.Components.Add(Component);
+				}
+			}
+			if (const AAIController* AI = Cast<AAIController>(Actor); AI && AI->GetBrainComponent())
+			{
+				AI->GetBrainComponent()->PauseLogic(TEXT("Asleep"));
+			}
+		}
+		return;
+	}
+	FSleeper Sleeper;
+	Sleepers.RemoveAndCopyValue(Key, Sleeper);
+	for (const TWeakObjectPtr<AActor>& Actor : Sleeper.Actors)
+	{
+		if (AActor* Woken = Actor.Get())
+		{
+			Woken->SetActorTickEnabled(true);
+		}
+	}
+	for (const TWeakObjectPtr<UActorComponent>& Component : Sleeper.Components)
+	{
+		if (UActorComponent* Woken = Component.Get())
+		{
+			Woken->SetComponentTickEnabled(true);
+		}
+	}
+	for (AActor* Actor : Actors)
+	{
+		if (const AAIController* AI = Cast<AAIController>(Actor); AI && AI->GetBrainComponent())
+		{
+			AI->GetBrainComponent()->ResumeLogic(TEXT("Asleep"));
+		}
+	}
 }
 
 void UShadowGodsSliceWorldSubsystem::BuildSky()

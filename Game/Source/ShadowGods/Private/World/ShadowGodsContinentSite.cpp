@@ -63,7 +63,3 @@ FName IShadowGodsContinentSite::GetAmbienceAt(const FVector& Location) const
 {
 	return TEXT("Amb_Wind");
 }
-
-void IShadowGodsContinentSite::SpawnGameplay(FShadowGodsSiteContext& Context)
-{
-}

@@ -7,7 +7,9 @@
 #include "World/ShadowGodsSliceLayout.h"
 #include "ShadowGodsSliceWorldSubsystem.generated.h"
 
+class APawn;
 class FShadowGodsBlockoutBuilder;
+class UActorComponent;
 struct FActorsInitializedParams;
 
 /**
@@ -58,6 +60,9 @@ public:
 	IShadowGodsContinentSite* GetSiteOfPoint(FName PointID) const;
 	/** Every site, the home site first. */
 	TArray<IShadowGodsContinentSite*> GetSites() const;
+
+	/** Makes a character sleep (no ticks, its AI paused) while its world variant hides it (UShadowGodsWorldVariantComponent). */
+	void RefreshActorSleep(AActor& Actor);
 
 	/** Named points of interest (quest waypoints, respawn points, NPC spots), of every site. */
 	bool GetPointOfInterest(FName PointID, FVector& OutLocation) const;
@@ -110,6 +115,14 @@ private:
 		TArray<TWeakObjectPtr<AActor>> ArtActors;
 	};
 
+	/** What a sleeping character (and its controller) had ticking, to wake it as it was. */
+	struct FSleeper
+	{
+		TArray<TWeakObjectPtr<AActor>> Actors;
+		TArray<TWeakObjectPtr<UActorComponent>> Components;
+	};
+
+	void SetPawnAsleep(APawn& Pawn, bool bAsleep);
 	void HandleActorsInitialized(const FActorsInitializedParams& Params);
 	bool ShouldBuildForWorld(const UWorld& World) const;
 	FSiteState* FindSiteState(FName ContinentID);
@@ -131,4 +144,5 @@ private:
 	TMap<FName, FVector> PointsOfInterest;
 	/** Which site each point of interest belongs to. */
 	TMap<FName, FName> PointSites;
+	TMap<TWeakObjectPtr<APawn>, FSleeper> Sleepers;
 };
