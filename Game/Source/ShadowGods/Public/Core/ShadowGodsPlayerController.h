@@ -113,6 +113,9 @@ public:
 	UFUNCTION(Exec)
 	void SGAutoPlay(const FString& ProfileName);
 
+	/** Sends a debug command to the server, as the SG* commands do (the sg.* time and weather commands use "World.<name>"). */
+	void SendServerDebugCommand(const FString& Command, const FString& Argument) { ServerDebugCommand(Command, Argument); }
+
 protected:
 	virtual void SetupInputComponent() override;
 	virtual void BeginPlay() override;
