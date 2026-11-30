@@ -43,13 +43,16 @@ which read them via `FPlatformMisc::GetEnvironmentVariable` and fall back to
    `http://<control-plane-host>:8787` (the admin panel is a normal web page, not something the
    game client needs).
 
-The `ShadowGodsServer` target leaves out the client-only `ShadowGodsUI` module, so a server
-can't name the game's HUD class and `AShadowGodsGameMode` keeps the stock `AHUD`. The server still
-tells each client which HUD to use, so the client swaps in its own:
+A dedicated server never loads the client-only `ShadowGodsUI` module, so it can't name the game's
+HUD class and `AShadowGodsGameMode` keeps the stock `AHUD`. That goes for a `ShadowGodsServer` build
+and for the editor binary started with `-server` as in step 2 (the engine skips `ClientOnly` modules
+when `IsRunningDedicatedServer()` is true, and an editor build reports that for `-server`). The
+server still tells each client which HUD to use, so the client swaps in its own:
 `AShadowGodsPlayerController::ClientSetHUD_Implementation` uses `ShadowGodsUI`'s HUD whenever the
-server names the stock one (test: `ShadowGods.UI.HudWhenTheServerNamesTheStockOne`). A server run
-from the editor binary, as in step 2, does load the module and names the HUD itself, so only a
-real `ShadowGodsServer` build takes this path.
+server names the stock one (the client log says `HUD: the server named 'HUD'; using
+'ShadowGodsHUD'.`; test: `ShadowGods.UI.HudWhenTheServerNamesTheStockOne`). Only single-process PIE,
+a listen server and a standalone game load the module on the server's side and name the HUD
+themselves.
 
 ## What "NPC via LLM" actually exercises end to end
 
@@ -69,13 +72,17 @@ server, which:
 
    The Control Plane takes at most 20 tags of up to 120 characters each; a request over either
    limit is a 400, which the player only sees as the NPC's fallback line. A player soon holds
-   more than 20 tags (the four kingdoms have 243 quest tags and 40 world events), so the server
-   sends the 20 most relevant: the newest completed quest and the newest world event, then the
-   next newest of each, and so on back (`ShadowGodsNpcDialogue::BuildWorldContextTags`, then
-   `FitWorldContextTags`, which also drops empty and over-long tags and logs when it trims). The
-   limits are `MaxWorldContextTags` and `MaxWorldContextTagLength` in
-   `ShadowGodsNpcDialogueProvider.h` and the schema in `ControlPlane/src/schemas/dialogue.ts`;
-   `ControlPlane/test/dialogue.test.ts` fails if the two disagree.
+   more than 20 tags (the game registers 239 quest tags and 40 world events, 199 and 36 of them in
+   the four kingdoms), so the NPC lists what the player has done most relevant first: the newest
+   completed quest and the newest world event, then the next newest of each, and so on back
+   (`AShadowGodsNPCActor::GetWorldContextTags`, which uses
+   `ShadowGodsNpcDialogue::BuildWorldContextTags`). The request body
+   (`ShadowGodsNpcDialogue::MakeDialogueRequestBody`, which a provider builds its request with)
+   sends the first 20 the Control Plane accepts - `FitWorldContextTags` also drops empty and
+   over-long tags - and logs when it cuts. The limits are `MaxWorldContextTags` and
+   `MaxWorldContextTagLength` in `ShadowGodsNpcDialogueProvider.h` and the schema in
+   `ControlPlane/src/schemas/dialogue.ts`; `ControlPlane/test/dialogue.test.ts` fails if the two
+   disagree.
 
 There is still no chat-input UI, so the "player line" sent is always `"Hello."`. Without the
 shared secret (or with the Control Plane down) the provider answers with a fallback line and the

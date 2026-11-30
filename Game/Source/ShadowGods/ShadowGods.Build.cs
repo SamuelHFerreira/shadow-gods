@@ -25,7 +25,7 @@ public class ShadowGods : ModuleRules
 		{
 			"Slate",
 			"SlateCore",
-			"Json", // autoplay playtest reports
+			"Json", // autoplay playtest reports, the NPC dialogue request body (Net/ShadowGodsNpcDialogueProvider.cpp)
 			"ProceduralMeshComponent", // the art layer's generated meshes (Art/ShadowGodsMeshBuilder)
 			"AudioMixer", // -SGAudioCapture records the game's audio output (Audio/ShadowGodsMusicDirector)
 			"RHI", "RenderCore", // the art review logs GPU, game and render thread times (Testing/ShadowGodsArtReviewDirector)

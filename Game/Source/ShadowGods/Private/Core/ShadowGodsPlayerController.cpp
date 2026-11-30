@@ -55,14 +55,15 @@ UClass* AShadowGodsPlayerController::LoadHUDClass()
 
 void AShadowGodsPlayerController::ClientSetHUD_Implementation(TSubclassOf<AHUD> NewHUDClass)
 {
+	const FString Named = NewHUDClass ? NewHUDClass->GetName() : FString(TEXT("none"));
 	if (!NewHUDClass || NewHUDClass == AHUD::StaticClass())
 	{
 		if (UClass* ModuleHUDClass = LoadHUDClass())
 		{
-			UE_LOG(LogShadowGods, Log, TEXT("The server named HUD class '%s'; using %s."), NewHUDClass ? *NewHUDClass->GetName() : TEXT("none"), *ModuleHUDClass->GetName());
 			NewHUDClass = ModuleHUDClass;
 		}
 	}
+	UE_LOG(LogShadowGods, Log, TEXT("HUD: the server named '%s'; using '%s'."), *Named, NewHUDClass ? *NewHUDClass->GetName() : TEXT("none"));
 	Super::ClientSetHUD_Implementation(NewHUDClass);
 }
 

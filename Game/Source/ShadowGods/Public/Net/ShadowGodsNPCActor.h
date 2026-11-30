@@ -5,6 +5,7 @@
 #include "Characters/ShadowGodsInteractable.h"
 #include "ShadowGodsNPCActor.generated.h"
 
+class APlayerState;
 class UCapsuleComponent;
 class UStaticMeshComponent;
 class UShadowGodsVendorComponent;
@@ -111,6 +112,12 @@ public:
 
 	/** True while the server waits for this NPC's LLM-voiced line (replicated, for the HUD and the autoplay bot). */
 	bool IsAwaitingDialogue() const { return bAwaitingDialogue; }
+
+	/**
+	 * What Player has done so far, for the LLM-voiced line to react to: their completed quests and the
+	 * world's events, most relevant first (ShadowGodsNpcDialogue::BuildWorldContextTags).
+	 */
+	TArray<FString> GetWorldContextTags(const APlayerState* Player) const;
 
 	virtual void OnInteract_Implementation(APawn* Interactor) override;
 	virtual FText GetInteractPrompt_Implementation() const override;

@@ -7,7 +7,7 @@
 
 DECLARE_DELEGATE_OneParam(FShadowGodsNpcDialogueDelegate, const FString& /*ResponseLine*/);
 
-/** The world-context tags of a dialogue request (what the player has done) and the limits the Control Plane puts on them. */
+/** What a dialogue request tells the Control Plane about the player (the world-context tags), and the limits the Control Plane puts on it. */
 namespace ShadowGodsNpcDialogue
 {
 	/**
@@ -32,6 +32,14 @@ namespace ShadowGodsNpcDialogue
 	 * the first MaxWorldContextTags (callers list the most relevant first). Returns how many it dropped.
 	 */
 	SHADOWGODS_API int32 FitWorldContextTags(TArray<FString>& Tags);
+
+	/**
+	 * The JSON body of POST /api/npcs/:id/dialogue: exactly the keys playerId, playerLine and
+	 * worldContextTags (the schema is strict), with the tags cut by FitWorldContextTags so they are always
+	 * inside the Control Plane's limits. Logs when it cuts. playerId (1-200 characters) and playerLine
+	 * (1-2000) are sent as given. A provider builds its request with this.
+	 */
+	SHADOWGODS_API FString MakeDialogueRequestBody(const FString& PlayerId, const FString& PlayerLine, const TArray<FString>& WorldContextTags);
 }
 
 /**
@@ -53,7 +61,8 @@ public:
 	/**
 	 * Fire-and-forget: OnComplete always fires with either a real line or a fallback line - dialogue latency/outages must never block gameplay.
 	 * WorldContextTags lists what the player has done, most relevant first (ShadowGodsNpcDialogue::BuildWorldContextTags);
-	 * an implementation sends as many as its backend takes, from the front.
+	 * an implementation builds its request with ShadowGodsNpcDialogue::MakeDialogueRequestBody, which sends as many as the
+	 * Control Plane takes, from the front.
 	 */
 	virtual void RequestDialogue(const FString& NpcControlPlaneId, const FString& PlayerId, const FString& PlayerLine, const TArray<FString>& WorldContextTags, FShadowGodsNpcDialogueDelegate OnComplete) {}
 

@@ -20,11 +20,14 @@ namespace ShadowGodsHudTests
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsHudFromServerTest, "ShadowGods.UI.HudWhenTheServerNamesTheStockOne", ShadowGodsHudTests::Flags)
 bool FShadowGodsHudFromServerTest::RunTest(const FString& Parameters)
 {
+	// An EditorContext test needs GIsEditor, which an editor started with -server clears, so this never runs
+	// in a dedicated server - the one kind of process that doesn't load the client-only UI module. A missing
+	// class here therefore means a broken lookup (a typo in its path, a renamed class or module) and the
+	// game would have no HUD anywhere: fail, don't skip.
 	UClass* ModuleHUDClass = AShadowGodsPlayerController::LoadHUDClass();
-	if (!ModuleHUDClass)
+	if (!TestNotNull(TEXT("The ShadowGodsUI module's HUD class loads"), ModuleHUDClass))
 	{
-		AddInfo(TEXT("The ShadowGodsUI module isn't loaded in this process (a dedicated server), so there is no HUD to swap in."));
-		return true;
+		return false;
 	}
 
 	FShadowGodsTestWorld TestWorld;

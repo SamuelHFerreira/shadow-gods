@@ -58,29 +58,9 @@ void UShadowGodsControlPlaneNpcProvider::Initialize(FSubsystemCollectionBase& Co
 
 void UShadowGodsControlPlaneNpcProvider::RequestDialogue(const FString& NpcControlPlaneId, const FString& PlayerId, const FString& PlayerLine, const TArray<FString>& WorldContextTags, FShadowGodsNpcDialogueDelegate OnComplete)
 {
-	const TSharedRef<FJsonObject> Body = MakeShared<FJsonObject>();
-	Body->SetStringField(TEXT("playerId"), PlayerId);
-	Body->SetStringField(TEXT("playerLine"), PlayerLine);
-
-	// The Control Plane rejects a request with more (or longer) tags than it allows, and the player
-	// would then only ever hear the canned line - so send what it accepts, the most relevant first.
-	TArray<FString> SentTags = WorldContextTags;
-	if (ShadowGodsNpcDialogue::FitWorldContextTags(SentTags) > 0)
-	{
-		UE_LOG(LogShadowGods, Log, TEXT("NPC dialogue: sending %d of %d world-context tags (the Control Plane takes at most %d, each up to %d characters)."),
-			SentTags.Num(), WorldContextTags.Num(), ShadowGodsNpcDialogue::MaxWorldContextTags, ShadowGodsNpcDialogue::MaxWorldContextTagLength);
-	}
-
-	TArray<TSharedPtr<FJsonValue>> TagsJson;
-	for (const FString& Tag : SentTags)
-	{
-		TagsJson.Add(MakeShared<FJsonValueString>(Tag));
-	}
-	Body->SetArrayField(TEXT("worldContextTags"), TagsJson);
-
-	FString RequestBody;
-	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&RequestBody);
-	FJsonSerializer::Serialize(Body, Writer);
+	// The tags are cut to the Control Plane's limits: it rejects a request with more (or longer) tags than
+	// it allows, and the player would then only ever hear the canned line.
+	const FString RequestBody = ShadowGodsNpcDialogue::MakeDialogueRequestBody(PlayerId, PlayerLine, WorldContextTags);
 
 	const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
 	Request->SetURL(FString::Printf(TEXT("%s/api/npcs/%s/dialogue"), *ControlPlaneBaseUrl, *NpcControlPlaneId));
