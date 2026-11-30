@@ -13,6 +13,10 @@ draws from its own random stream (seeded from the seed and the material name), s
 every material is defined in centimetres, so a small --size is a faithful low-resolution preview
 of the full-size result (fine detail is simply band-limited away).
 
+Per-continent sets: every textures/<continent>.py next to this file is imported after the built-in
+catalogue and adds its own sets with register_set(Spec(...)), so a continent's team never edits
+this file. The built-in sets and their order stay as they are; the extra sets follow them.
+
 Per material <Name> the output folder receives:
   T_<Name>_BC.png   base colour, sRGB, RGB 8-bit (for metals the metallic pixels hold F0)
   T_<Name>_N.png    tangent-space normal map, RGB 8-bit, DirectX / Unreal convention (see below)
@@ -55,10 +59,13 @@ lookups use wrap-around cell indices and torus distances, row layouts wrap in bo
 and every blur/derivative uses wrap-around boundaries, so all maps repeat seamlessly.
 """
 import argparse
+import importlib.util
 import json
 import math
 import os
+import re
 import sys
+import tempfile
 import time
 import zlib
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -69,6 +76,11 @@ from scipy import fft as sfft
 from scipy import ndimage
 from scipy.interpolate import PchipInterpolator
 from scipy.special import ndtr
+
+# Run as a script, this module is __main__ (__mp_main__ in a spawned worker). Register it under its
+# own name too, so `from generate_textures import ...` in a textures/ module gets this module
+# rather than a second copy with its own catalogue.
+sys.modules.setdefault('generate_textures', sys.modules[__name__])
 
 F32 = np.float32
 FFT_WORKERS = 2
@@ -2675,6 +2687,72 @@ CATALOG = [
          family='dark', lum=(None, 62, None), band=(52, 75), rough=(0.03, 0.35), slope=(8, 40)),
 ]
 CAT = {s.name: s for s in CATALOG}
+BUILTIN_SETS = len(CATALOG)
+
+
+# ----------------------------------------------------------------------- per-continent set modules
+# Extra sets live in textures/<module>.py next to this file, one module per continent (ashveil.py,
+# thistlewind.py, tidemarch.py, sunwound.py), so a team adds sets without editing this file. A
+# module imports what it needs from here (`from generate_textures import Spec, register_set, ...`)
+# and calls register_set(Spec(...)) at import time. The modules load in file-name order after the
+# built-in catalogue, so the built-in sets and their order never change; the extra sets follow in
+# the manifest and the contact sheet, and --only and --qa take their names like any other set.
+EXTENSION_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'textures')
+SET_NAME = re.compile(r'^[A-Z][A-Za-z0-9]*_[A-Z][A-Za-z0-9]*$')
+_SET_SOURCE = {}            # extra set name -> the module that registered it
+_LOADING = []               # the textures/ module being imported, for error messages
+
+
+def register_set(spec):
+    """Add a set from a textures/ module to the catalogue and return it. Raises TypeError for
+    anything but a Spec and ValueError for a malformed or already-taken name (built-in or another
+    module's), an unknown family, a missing material function or a tile size that is not positive."""
+    if not isinstance(spec, Spec):
+        raise TypeError('register_set expects a Spec, got %r' % (spec,))
+    where = _LOADING[-1] if _LOADING else 'register_set'
+    if not SET_NAME.match(spec.name):
+        raise ValueError('%s: texture set name %r must be Category_Variant (letters and digits)' % (where, spec.name))
+    if spec.name in CAT:
+        raise ValueError('%s: texture set %r is already defined in %s'
+                         % (where, spec.name, _SET_SOURCE.get(spec.name, 'generate_textures.py')))
+    if not callable(spec.fn):
+        raise ValueError('%s: texture set %r has no material function' % (where, spec.name))
+    if spec.family not in FAMILIES:
+        raise ValueError('%s: texture set %r: unknown family %r (%s)' % (where, spec.name, spec.family, ', '.join(FAMILIES)))
+    if not spec.tile > 0:
+        raise ValueError('%s: texture set %r: tile must be a positive size in centimetres' % (where, spec.name))
+    CATALOG.append(spec)
+    CAT[spec.name] = spec
+    _SET_SOURCE[spec.name] = where
+    return spec
+
+
+def load_extensions(folder=EXTENSION_DIR):
+    """Import every <folder>/*.py once, in file-name order (names starting with '_' are skipped), and
+    return their names. An error in a module stops the tool: its sets would otherwise drop out of
+    the manifest without a word."""
+    loaded = []
+    if not os.path.isdir(folder):
+        return loaded
+    for fname in sorted(os.listdir(folder)):
+        if not fname.endswith('.py') or fname.startswith('_'):
+            continue
+        stem = fname[:-3]
+        modname = 'generate_textures_ext_%s_%08x' % (stem, zlib.crc32(os.path.abspath(folder).encode('utf-8')))
+        if modname not in sys.modules:
+            spec = importlib.util.spec_from_file_location(modname, os.path.join(folder, fname))
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[modname] = module
+            _LOADING.append(os.path.join(os.path.basename(folder), fname))
+            try:
+                spec.loader.exec_module(module)
+            except BaseException:
+                del sys.modules[modname]
+                raise
+            finally:
+                _LOADING.pop()
+        loaded.append(stem)
+    return loaded
 
 
 # ------------------------------------------------------------------------------- map finalisation
@@ -3320,7 +3398,47 @@ def selftest():
     if not np.array_equal(back.astype(np.uint16), h16):
         print('FAIL: 16-bit height')
         ok = False
+    ok &= _selftest_extensions()
     print('SELFTEST', 'PASS' if ok else 'FAIL')
+    return ok
+
+
+def _selftest_extensions():
+    """The per-continent modules: built-in sets first and unchanged in order, every extra name
+    unique, a taken name refused, and a module in a scratch folder registers a set that builds."""
+    ok = True
+    extra = [s.name for s in CATALOG[BUILTIN_SETS:]]
+    print('set modules: %s; %d built-in set(s), %d extra' % (', '.join(EXTENSIONS) or 'none', BUILTIN_SETS, len(extra)))
+    if len(CAT) != len(CATALOG) or any(CAT[s.name] is not s for s in CATALOG):
+        print('FAIL: catalogue and name index disagree')
+        ok = False
+    for bad in (Spec(CATALOG[0].name, 100, 'test', m_ground_mud, 'taken'), Spec('no_caps', 100, 'test', m_ground_mud, 'name')):
+        try:
+            register_set(bad)
+            print('FAIL: register_set accepted %r' % bad.name)
+            ok = False
+        except ValueError:
+            pass
+    before = len(CATALOG)
+    with tempfile.TemporaryDirectory() as tmp:
+        with open(os.path.join(tmp, 'zz_selftest.py'), 'w', encoding='utf-8') as fh:
+            fh.write('from generate_textures import Spec, m_ground_mud, register_set\n'
+                     "register_set(Spec('Selftest_Module', 100, 'test', m_ground_mud, 'selftest', lum=(52, 85, 132)))\n")
+        try:
+            loaded = load_extensions(tmp)
+            name, st = build_material('Selftest_Module', 256, 1, tmp, False)
+            built = os.path.exists(os.path.join(tmp, 'T_Selftest_Module_BC.png'))
+            print('module set: loaded %s, built %s at 256 px (luma p50 %.0f)' % (loaded, name, st['lumP50']))
+            if loaded != ['zz_selftest'] or CATALOG[-1].name != 'Selftest_Module' or not built:
+                print('FAIL: a set module was not loaded or its set did not build')
+                ok = False
+        finally:
+            for spec in CATALOG[before:]:
+                CAT.pop(spec.name, None)
+                _SET_SOURCE.pop(spec.name, None)
+            del CATALOG[before:]
+            for key in [k for k in sys.modules if k.startswith('generate_textures_ext_zz_selftest_')]:
+                del sys.modules[key]
     return ok
 
 
@@ -3403,6 +3521,10 @@ def _report(name, st):
           % (name, st['time'], st['lumP5'], st['lumP50'], st['lumP95'], 100 * st['black'], st['roughP50'],
              st['slopeP50'], st['slopeP95'], 100 * st['eLo'], 100 * st['eMid'], 100 * st['eHi'], f0,
              'ok' if not st['fails'] else 'FAIL: ' + '; '.join(st['fails'])), flush=True)
+
+
+# Last, once every name above exists for the modules to import (workers load them too).
+EXTENSIONS = load_extensions()
 
 
 if __name__ == '__main__':

@@ -85,6 +85,23 @@ only the resolution.
 | Fabric | Cloth_Rough 50 (plain wool), Cloth_Linen 25, Cloth_Twill 40, Cloth_Velvet 50, Canvas_Sailcloth 100, Envelope_Fabric 400, Leather_Worn 80, Rope_Hemp 10 |
 | Organic, foliage, glass | Bone_Aged 60, Fur_Coarse 60, Skin_Stylised 30, Hair_Strands 20, Foliage_Autumn 200, Foliage_Dark 200, Glass_Leaded 60 |
 
+**Per-continent sets.** Each kingdom adds its sets in its own module,
+`Game/Tools/art/textures/<continent>.py` (`ashveil.py`, `thistlewind.py`, `tidemarch.py`,
+`sunwound.py`; empty until the continent's kit package fills them), never in
+`generate_textures.py`:
+- A module writes a material function like the built-in `m_*` ones and calls
+  `register_set(Spec(...))` at import time; `from generate_textures import ...` gives it the
+  helpers. The docstring of each module has a template.
+- The generator imports every `textures/*.py` (in file-name order; names starting with `_` are
+  skipped) after its built-in catalogue, in the main process and in every worker. The built-in sets
+  and their order never change. The extra sets follow them in `manifest.json` and on the contact
+  sheet, and `--only` and `--qa` accept their names.
+- `register_set` refuses a name that is already taken (built-in or another module's), a name that
+  is not `Category_Variant`, an unknown family and a missing material function. An error in a
+  module stops the run, so a set never drops out of the manifest without a word.
+- `--selftest` loads a throwaway module from a scratch folder and builds its set, besides checking
+  the catalogue.
+
 **Calibration.** The dark mood comes from the lighting, not from the albedo. Each set belongs to a
 family, and after its material function runs, a monotone, chroma-preserving remap puts the luma
 (sRGB-weighted, 0-255) of its dielectric pixels on the set's p5 / p50 / p95 targets:
@@ -254,6 +271,21 @@ samples, nothing downloaded): 47 sounds in 87 files, about 105 MB of WAV.
 
 Most effects come in 2 to 6 variants, and the game picks one at random with a little pitch
 variation.
+
+**Per-continent sounds.** Each kingdom adds its music set (`Music_<C>_Explore`, `_Combat`, `_Boss`,
+with `<C>` = AV, TM, TW or SW) and its ambience beds (`Amb_<Zone>`) in its own module,
+`Game/Tools/audio/kingdoms/<continent>.py`, never in `generate_audio.py`:
+- A module writes a render function like the built-in ones and calls `register_sound(name,
+  category, channels, loop, variants, loudness, fn, description, cost=...)` at import time, with
+  the fields of a `CATALOG` entry. The docstring of each module has a template.
+- The generator imports every `kingdoms/*.py` (in file-name order) after its built-in catalogue,
+  in every worker too. The built-in sounds and their order never change; the extra sounds follow
+  them in `manifest.json`, and `--only` accepts their names.
+- `register_sound` refuses a taken name and fields the renderer can't use (category, channels,
+  variants, loudness). `--selftest` also loads and renders a throwaway module.
+- `review_audio.py` holds exact integrated targets only for the built-in music loops; a new
+  `Music_<C>_*` loop is measured but not held to a target until its name is added to
+  `INTEGRATED_TARGETS` there. `Amb_*` beds get the ambience target automatically.
 
 How the sounds are built:
 - **Synthesis:** anti-aliased oscillators, formant filters for the choir and creatures, and modal
