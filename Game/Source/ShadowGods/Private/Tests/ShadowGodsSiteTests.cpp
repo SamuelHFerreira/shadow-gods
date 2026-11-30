@@ -9,6 +9,7 @@
 #include "Core/ShadowGodsGameState.h"
 #include "Data/ShadowGodsDataSubsystem.h"
 #include "Engine/DataTable.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "GameFramework/PlayerStart.h"
 #include "Net/ShadowGodsNPCActor.h"
@@ -223,6 +224,42 @@ bool FShadowGodsVariantRowsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Clearing the event brings the first row back"), Shows(First));
 	TestFalse(TEXT("...and hides the second"), Shows(Second));
 	TestTrue(TEXT("...and wakes the enemy"), Shows(Enemy) && Enemy->IsActorTickEnabled());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsSitesSleepTest, "ShadowGods.World.EmptySitesSleep", ShadowGodsSiteTests::Flags)
+bool FShadowGodsSitesSleepTest::RunTest(const FString& Parameters)
+{
+	// The server puts the AI of a site with no player to sleep once its grace is over, and wakes it
+	// as soon as one arrives.
+	FShadowGodsTestWorld TestWorld(true);
+	UShadowGodsSliceWorldSubsystem* Sites = UShadowGodsSliceWorldSubsystem::Get(TestWorld.World);
+	if (!TestNotNull(TEXT("Sites"), Sites))
+	{
+		return false;
+	}
+	FVector Herald;
+	Sites->GetPointOfInterest(UShadowGodsSliceWorldSubsystem::POI_Herald, Herald);
+	auto Awake = [&TestWorld]()
+	{
+		int32 Count = 0;
+		for (TActorIterator<AShadowGodsEnemyCharacterBase> It(TestWorld.World); It; ++It)
+		{
+			Count += It->IsActorTickEnabled() && It->GetCharacterMovement()->IsComponentTickEnabled() ? 1 : 0;
+		}
+		return Count;
+	};
+	const int32 Enemies = Awake();
+	TestTrue(TEXT("Valcrest's enemies are awake once built"), Enemies > 20);
+
+	Sites->UpdateSites(UShadowGodsSliceWorldSubsystem::SleepAfterSeconds * 0.5, {});
+	TestFalse(TEXT("Within its grace, an empty site stays awake"), Sites->IsSiteAsleep(ShadowGodsSites::Valcrest));
+	Sites->UpdateSites(1000.0, {});
+	TestTrue(TEXT("With nobody there, Valcrest sleeps"), Sites->IsSiteAsleep(ShadowGodsSites::Valcrest));
+	TestEqual(TEXT("...all its enemies"), Awake(), 0);
+	Sites->UpdateSites(1001.0, { Herald });
+	TestFalse(TEXT("A player in Millhaven wakes it"), Sites->IsSiteAsleep(ShadowGodsSites::Valcrest));
+	TestEqual(TEXT("...all its enemies, as they were"), Awake(), Enemies);
 	return true;
 }
 

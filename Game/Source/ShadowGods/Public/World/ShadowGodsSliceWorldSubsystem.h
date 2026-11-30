@@ -35,6 +35,7 @@ public:
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 
 	/** Builds the home site if this world should have it. Safe to call repeatedly. */
 	void EnsureBuilt();
@@ -61,8 +62,20 @@ public:
 	/** Every site, the home site first. */
 	TArray<IShadowGodsContinentSite*> GetSites() const;
 
-	/** Makes a character sleep (no ticks, its AI paused) while its world variant hides it (UShadowGodsWorldVariantComponent). */
+	/**
+	 * Makes a character sleep (no ticks, its AI paused) while its world variant hides it
+	 * (UShadowGodsWorldVariantComponent) or, on the server, while its site sleeps; wakes it otherwise.
+	 */
 	void RefreshActorSleep(AActor& Actor);
+
+	/**
+	 * Server: AI dormancy. A site's characters sleep once no player has been on the site for
+	 * SleepAfterSeconds, and wake as soon as one arrives (players at PlayerLocations, at time Now).
+	 * Called every second with the players' pawns; public for the tests.
+	 */
+	void UpdateSites(double Now, const TArray<FVector>& PlayerLocations);
+	bool IsSiteAsleep(FName ContinentID) const;
+	static constexpr double SleepAfterSeconds = 10.0;
 
 	/** Named points of interest (quest waypoints, respawn points, NPC spots), of every site. */
 	bool GetPointOfInterest(FName PointID, FVector& OutLocation) const;
@@ -113,6 +126,11 @@ private:
 		bool bArt = false;
 		/** Lights and art actors (ReleaseSiteArt removes them). */
 		TArray<TWeakObjectPtr<AActor>> ArtActors;
+		/** The characters its gameplay layer spawned (they sleep with the site). */
+		TArray<TWeakObjectPtr<APawn>> Characters;
+		bool bAsleep = false;
+		/** When a player was last on the site (world seconds). */
+		double LastOccupiedSeconds = 0.0;
 	};
 
 	/** What a sleeping character (and its controller) had ticking, to wake it as it was. */
@@ -123,6 +141,8 @@ private:
 	};
 
 	void SetPawnAsleep(APawn& Pawn, bool bAsleep);
+	/** Every second: builds the sites players' pawns stand on (a safety net under the voyage's handshake), then UpdateSites. */
+	void HandleSiteTimer();
 	void HandleActorsInitialized(const FActorsInitializedParams& Params);
 	bool ShouldBuildForWorld(const UWorld& World) const;
 	FSiteState* FindSiteState(FName ContinentID);
@@ -145,4 +165,5 @@ private:
 	/** Which site each point of interest belongs to. */
 	TMap<FName, FName> PointSites;
 	TMap<TWeakObjectPtr<APawn>, FSleeper> Sleepers;
+	FTimerHandle SiteTimer;
 };

@@ -4,6 +4,8 @@
 #include "AIController.h"
 #include "BrainComponent.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "TimerManager.h"
 #include "Art/ShadowGodsArtSubsystem.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -95,8 +97,18 @@ void UShadowGodsSliceWorldSubsystem::Initialize(FSubsystemCollectionBase& Collec
 	}
 }
 
+void UShadowGodsSliceWorldSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	InWorld.GetTimerManager().SetTimer(SiteTimer, FTimerDelegate::CreateUObject(this, &UShadowGodsSliceWorldSubsystem::HandleSiteTimer), 1.f, true);
+}
+
 void UShadowGodsSliceWorldSubsystem::Deinitialize()
 {
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(SiteTimer);
+	}
 	FWorldDelegates::OnWorldInitializedActors.Remove(ActorsInitializedHandle);
 	Sites.Reset();
 	Super::Deinitialize();
@@ -389,9 +401,22 @@ void UShadowGodsSliceWorldSubsystem::BuildSiteCollision(FSiteState& State)
 
 void UShadowGodsSliceWorldSubsystem::BuildSiteGameplay(FSiteState& State)
 {
+	UWorld* World = GetWorld();
 	State.bGameplay = true;
-	FShadowGodsSiteContext Context{ *GetWorld(), *State.Blockout, State.Blockout->GetFrame() };
+	// Awake at first: whoever the site was built for is on the way.
+	State.LastOccupiedSeconds = World->GetTimeSeconds();
+	// The characters spawned now are the site's: they sleep while nobody is there.
+	const FOnActorSpawned::FDelegate Record = FOnActorSpawned::FDelegate::CreateLambda([&State](AActor* Actor)
+	{
+		if (APawn* Pawn = Cast<APawn>(Actor))
+		{
+			State.Characters.Add(Pawn);
+		}
+	});
+	const FDelegateHandle RecordHandle = World->AddOnActorSpawnedHandler(Record);
+	FShadowGodsSiteContext Context{ *World, *State.Blockout, State.Blockout->GetFrame() };
 	State.Site->SpawnGameplay(Context);
+	World->RemoveOnActorSpawnedHandler(RecordHandle);
 }
 
 void UShadowGodsSliceWorldSubsystem::BuildSiteArt(FSiteState& State)
@@ -456,7 +481,88 @@ void UShadowGodsSliceWorldSubsystem::RefreshActorSleep(AActor& Actor)
 		return;
 	}
 	const UShadowGodsWorldVariantComponent* Variant = Actor.FindComponentByClass<UShadowGodsWorldVariantComponent>();
-	SetPawnAsleep(*Pawn, Variant && !Variant->IsActive());
+	bool bSiteAsleep = false;
+	for (const FSiteState& State : Sites)
+	{
+		bSiteAsleep |= State.bAsleep && State.Characters.Contains(Pawn);
+	}
+	SetPawnAsleep(*Pawn, bSiteAsleep || (Variant && !Variant->IsActive()));
+}
+
+bool UShadowGodsSliceWorldSubsystem::IsSiteAsleep(FName ContinentID) const
+{
+	const FSiteState* State = FindSiteState(ContinentID);
+	return State && State->bAsleep;
+}
+
+void UShadowGodsSliceWorldSubsystem::UpdateSites(double Now, const TArray<FVector>& PlayerLocations)
+{
+	for (FSiteState& State : Sites)
+	{
+		if (!State.bGameplay)
+		{
+			continue;
+		}
+		for (const FVector& Location : PlayerLocations)
+		{
+			if (GetSiteAt(Location) == State.Site.Get())
+			{
+				State.LastOccupiedSeconds = Now;
+				break;
+			}
+		}
+		const bool bAsleep = Now - State.LastOccupiedSeconds > SleepAfterSeconds;
+		if (bAsleep == State.bAsleep)
+		{
+			continue;
+		}
+		State.bAsleep = bAsleep;
+		int32 Count = 0;
+		for (const TWeakObjectPtr<APawn>& Character : State.Characters)
+		{
+			if (APawn* Pawn = Character.Get())
+			{
+				RefreshActorSleep(*Pawn);
+				++Count;
+			}
+		}
+		UE_LOG(LogShadowGods, Log, TEXT("Site %s: %d characters %s."), *State.Site->GetContinentID().ToString(), Count, bAsleep ? TEXT("asleep (no player there)") : TEXT("awake (a player arrived)"));
+	}
+}
+
+void UShadowGodsSliceWorldSubsystem::HandleSiteTimer()
+{
+	UWorld* World = GetWorld();
+	if (!World || !bSliceActive)
+	{
+		return;
+	}
+	TArray<FVector> Players;
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* Controller = It->Get();
+		const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
+		const IShadowGodsContinentSite* Site = Pawn ? GetSiteAt(Pawn->GetActorLocation()) : nullptr;
+		if (!Site)
+		{
+			continue;
+		}
+		Players.Add(Pawn->GetActorLocation());
+		// A pawn on a site this machine has not built (a debug teleport, a voyage without the
+		// handshake): build what this machine needs of it now.
+		if (World->GetNetMode() != NM_Client)
+		{
+			EnsureSiteBuilt(Site->GetContinentID(), EShadowGodsSiteLayer::Gameplay);
+		}
+		if (Controller->IsLocalController())
+		{
+			EnsureSiteBuilt(Site->GetContinentID(), EShadowGodsSiteLayer::Art);
+		}
+	}
+	if (World->GetNetMode() != NM_Client)
+	{
+		UpdateSites(World->GetTimeSeconds(), Players);
+	}
 }
 
 void UShadowGodsSliceWorldSubsystem::SetPawnAsleep(APawn& Pawn, bool bAsleep)
