@@ -1,0 +1,18 @@
+{
+ "kind": "arch_kit",
+ "name": "Gildmaw_TributeStair",
+ "kit": "Sunwound",
+ "seed": 43,
+ "params": {
+  "piece": "tribute_stair",
+  "style": "sunwound_gilt",
+  "continent": "sunwound",
+  "count": 60,
+  "width_cm": 800.0,
+  "landing_cm": 1200.0
+ },
+ "inspired_by": [
+  "GDD/continents/continent-07-sunwound.md, Art direction (architecture kit)"
+ ],
+ "notes": "A flight of the Tribute Stair: 60 steps 8 m wide (16 cm risers, 40 cm treads) to a 12 x 12 m landing, a gilt edge-strip on every tenth step, worn treads, soot-basalt cheek walls."
+}

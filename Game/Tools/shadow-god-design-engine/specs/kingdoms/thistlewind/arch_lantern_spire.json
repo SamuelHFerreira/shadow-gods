@@ -1,0 +1,17 @@
+{
+ "kind": "arch_kit",
+ "name": "Hush_LanternSpire",
+ "kit": "Thistlewind",
+ "seed": 23,
+ "params": {
+  "piece": "lantern_spire",
+  "style": "thistlewind_coral",
+  "continent": "thistlewind",
+  "height_cm": 600.0,
+  "thickness_cm": 40.0
+ },
+ "inspired_by": [
+  "GDD/continents/continent-04-thistlewind.md, Art direction (architecture kit)"
+ ],
+ "notes": "A street lantern-spire: 6 m of twisted storm-glass strands round a vein-light core on a coral footing, branching into a fulgurite crown with copper-tipped rods (it is a lightning rod)."
+}

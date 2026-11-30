@@ -1,4 +1,97 @@
 {
-  "_comment": "The Sunwound's material families (package SW-K). The new families proposed in GDD/continents/continent-07-sunwound.md, \"Art direction\": Stone_SootBasalt, Lacquer_Malachite, Scale_BurnedIvory, Glass_Scorch, Glow_Wound.",
-  "families": {}
+  "_comment": "The Sunwound's material families (package SW-K). The new families proposed in GDD/continents/continent-07-sunwound.md, \"Art direction\": Stone_SootBasalt, Lacquer_Malachite, Scale_BurnedIvory, Glass_Scorch, Glow_Wound. P1-K0 added them for the SGDE kit generators (arch_kit, coastline), plus Stone_BurntCliff for the coastline kind.",
+  "families": {
+    "Stone_SootBasalt": {
+      "description": "Soot basalt: Gildmaw's retaining walls, the rim, the Teeth, house walls; soot-darkened at the top edges.",
+      "base_color": "#3a3433",
+      "roughness": 0.85,
+      "metallic": 0.0,
+      "texture_set": "Stone_Masonry",
+      "edge_wear": 0.35,
+      "grime": 0.6,
+      "tags": [
+        "stone",
+        "sunwound",
+        "gildmaw"
+      ],
+      "notes": "GDD Sunwound primary #3a3433 (new family)."
+    },
+    "Lacquer_Malachite": {
+      "description": "Malachite lacquer: Kindled armour, doors, lattice screens, inlay.",
+      "base_color": "#1f5c45",
+      "roughness": 0.3,
+      "metallic": 0.0,
+      "texture_set": "Wood_Planks",
+      "edge_wear": 0.25,
+      "grime": 0.2,
+      "tags": [
+        "lacquer",
+        "sunwound",
+        "accent"
+      ],
+      "notes": "GDD Sunwound accent #1f5c45 (new family), gloss 0.7."
+    },
+    "Scale_BurnedIvory": {
+      "description": "Burned ivory scale with soot-black edges: Arkhmuth, the Sloughs of his line, Kindled scale patches.",
+      "base_color": "#d9ccb0",
+      "roughness": 0.55,
+      "metallic": 0.0,
+      "texture_set": "Bone_Aged",
+      "edge_wear": 0.4,
+      "grime": 0.5,
+      "tags": [
+        "scale",
+        "sunwound",
+        "creature"
+      ],
+      "notes": "GDD Sunwound secondary #d9ccb0 (new family); soot edge #2e2a28 from vertex colour."
+    },
+    "Glass_Scorch": {
+      "description": "Fused black-green scorch glass: the Scorch, Vesk, the Glass Drake.",
+      "base_color": "#2b3a33",
+      "roughness": 0.2,
+      "metallic": 0.0,
+      "texture_set": null,
+      "edge_wear": 0.1,
+      "grime": 0.3,
+      "tags": [
+        "glass",
+        "sunwound"
+      ],
+      "notes": "GDD Sunwound new family #2b3a33."
+    },
+    "Glow_Wound": {
+      "description": "Wound-light white-gold: the rift, the Collar-Scar, the Great Slough's inside.",
+      "base_color": "#7d715b",
+      "roughness": 0.6,
+      "metallic": 0.0,
+      "texture_set": "Bone_Aged",
+      "emissive": {
+        "color": "#fff1c2",
+        "intensity": 40.0
+      },
+      "edge_wear": 0.0,
+      "grime": 0.0,
+      "tags": [
+        "glow",
+        "sunwound"
+      ],
+      "notes": "GDD Sunwound glow #fff1c2, strength about 40 like Glow_Corona."
+    },
+    "Stone_BurntCliff": {
+      "description": "Red-black rock of the Burnt Coast's 300-600 m sea cliffs.",
+      "base_color": "#5a4038",
+      "roughness": 0.85,
+      "metallic": 0.0,
+      "texture_set": "Stone_Rock",
+      "edge_wear": 0.3,
+      "grime": 0.5,
+      "tags": [
+        "stone",
+        "sunwound",
+        "coast"
+      ],
+      "notes": "Coastline kit (P1-K0); GDD geography: sheer red-black sea cliffs."
+    }
+  }
 }

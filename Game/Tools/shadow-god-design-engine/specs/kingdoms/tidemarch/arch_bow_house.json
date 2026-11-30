@@ -1,0 +1,15 @@
+{
+ "kind": "arch_kit",
+ "name": "Moonhythe_BowHouse",
+ "kit": "Tidemarch",
+ "seed": 31,
+ "params": {
+  "piece": "bow_house",
+  "style": "tidemarch_brick",
+  "continent": "tidemarch"
+ },
+ "inspired_by": [
+  "GDD/continents/continent-06-tidemarch.md, Art direction (kit pieces)"
+ ],
+ "notes": "A Low Town bow-house: 6 x 12 m, two storeys of 3 m in salt-glazed brick on 1.5 m tarred piles, the bow end (radius 3 m) to the west, black glazed pantiles at 42 degrees, the door up a 1.5 m stair with a boat-ring, battered 1.5 degrees landward, salt crust below the tide-line."
+}

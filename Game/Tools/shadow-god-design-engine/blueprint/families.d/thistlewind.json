@@ -1,4 +1,173 @@
 {
-  "_comment": "Thistlewind's material families (package TW-K). The new families proposed in GDD/continents/continent-04-thistlewind.md, \"Art direction\": Coral_Bone, Coral_Rose, Glass_Storm, Glass_StormClear, Metal_WhiteBronze, Cloth_ThistleGauze, Glow_Vein, Glow_Lightning, Foliage_Jungle, Foliage_GiantThistle.",
-  "families": {}
+  "_comment": "Thistlewind's material families (package TW-K). The new families proposed in GDD/continents/continent-04-thistlewind.md, \"Art direction\": Coral_Bone, Coral_Rose, Glass_Storm, Glass_StormClear, Metal_WhiteBronze, Cloth_ThistleGauze, Glow_Vein, Glow_Lightning, Foliage_Jungle, Foliage_GiantThistle. P1-K0 added them for the SGDE kit generators (arch_kit, coastline), plus Ground_CoralSand for the coastline kind.",
+  "families": {
+    "Coral_Bone": {
+      "description": "Grown coral, bone tone: Hush's causeways, pod-houses and the Choir-Spire's ribs. Porous, lobed growth bands every 20-40 cm.",
+      "base_color": "#d8c8b8",
+      "roughness": 0.85,
+      "metallic": 0.0,
+      "texture_set": "Stone_Rock",
+      "edge_wear": 0.25,
+      "grime": 0.35,
+      "tags": [
+        "coral",
+        "thistlewind",
+        "hush"
+      ],
+      "notes": "GDD Thistlewind primary #d8c8b8 (new family)."
+    },
+    "Coral_Rose": {
+      "description": "Rose coral breaking up the bone white on the Terraces.",
+      "base_color": "#c9a69a",
+      "roughness": 0.85,
+      "metallic": 0.0,
+      "texture_set": "Stone_Rock",
+      "edge_wear": 0.25,
+      "grime": 0.35,
+      "tags": [
+        "coral",
+        "thistlewind",
+        "hush"
+      ],
+      "notes": "GDD Thistlewind second coral tone #c9a69a (new family)."
+    },
+    "Glass_Storm": {
+      "description": "Fulgurite storm-glass, smoky green-black: the Hushway's deck, spire glass, lantern-spires.",
+      "base_color": "#3e4b47",
+      "roughness": 0.35,
+      "metallic": 0.0,
+      "texture_set": null,
+      "edge_wear": 0.1,
+      "grime": 0.2,
+      "tags": [
+        "glass",
+        "thistlewind",
+        "hush"
+      ],
+      "notes": "GDD Thistlewind secondary #3e4b47 (new family); sand-pitted surface, branching internal veins."
+    },
+    "Glass_StormClear": {
+      "description": "Clarified storm-glass for windows and lanterns.",
+      "base_color": "#b9c4c0",
+      "roughness": 0.12,
+      "metallic": 0.0,
+      "texture_set": null,
+      "edge_wear": 0.0,
+      "grime": 0.25,
+      "tags": [
+        "glass",
+        "thistlewind"
+      ],
+      "notes": "GDD Thistlewind new family."
+    },
+    "Metal_WhiteBronze": {
+      "description": "White bronze, the elves' iron-free metal: mooring rings, pins, glaive ferrules.",
+      "base_color": "#d9cfb8",
+      "roughness": 0.35,
+      "metallic": 1.0,
+      "texture_set": "Metal_DarkSteel",
+      "edge_wear": 0.3,
+      "grime": 0.2,
+      "tags": [
+        "metal",
+        "thistlewind"
+      ],
+      "notes": "GDD Thistlewind metal #d9cfb8 (new family)."
+    },
+    "Cloth_ThistleGauze": {
+      "description": "Translucent layered gauze in pearl and storm-grey.",
+      "base_color": "#a7a9a8",
+      "roughness": 0.8,
+      "metallic": 0.0,
+      "texture_set": "Cloth_Rough",
+      "uv_scale": 0.25,
+      "edge_wear": 0.1,
+      "grime": 0.2,
+      "tags": [
+        "cloth",
+        "thistlewind"
+      ],
+      "notes": "GDD Thistlewind new family; subsurface 0.3 in the material."
+    },
+    "Glow_Vein": {
+      "description": "Vein-light under the lagoon, the Veinreef and the lantern-spires' cores; a slow 6-8 s breathing pulse.",
+      "base_color": "#7c8496",
+      "roughness": 0.3,
+      "metallic": 0.0,
+      "texture_set": null,
+      "emissive": {
+        "color": "#d6e4ff",
+        "intensity": 8.0
+      },
+      "edge_wear": 0.0,
+      "grime": 0.0,
+      "tags": [
+        "glow",
+        "thistlewind"
+      ],
+      "notes": "GDD Thistlewind glow #d6e4ff, emissive about 8."
+    },
+    "Glow_Lightning": {
+      "description": "Lightning flash on the Wheel's wall face (very high strength for 0.1 s).",
+      "base_color": "#7c8496",
+      "roughness": 0.3,
+      "metallic": 0.0,
+      "texture_set": null,
+      "emissive": {
+        "color": "#e8f0ff",
+        "intensity": 60.0
+      },
+      "edge_wear": 0.0,
+      "grime": 0.0,
+      "tags": [
+        "glow",
+        "thistlewind",
+        "weather"
+      ],
+      "notes": "GDD Thistlewind new family."
+    },
+    "Foliage_Jungle": {
+      "description": "Broad jungle leaves and thorn-palm fronds of Tern Isle and the Thornwood.",
+      "base_color": "#2f4a33",
+      "roughness": 0.7,
+      "metallic": 0.0,
+      "texture_set": "Foliage_Dark",
+      "edge_wear": 0.0,
+      "grime": 0.1,
+      "tags": [
+        "foliage",
+        "thistlewind"
+      ],
+      "notes": "GDD Thistlewind wilds green #2f4a33 (new family)."
+    },
+    "Foliage_GiantThistle": {
+      "description": "The Thornwood's giant thistle heads (stems use Foliage_Jungle).",
+      "base_color": "#5a4a6a",
+      "roughness": 0.75,
+      "metallic": 0.0,
+      "texture_set": "Foliage_Dark",
+      "edge_wear": 0.0,
+      "grime": 0.1,
+      "tags": [
+        "foliage",
+        "thistlewind"
+      ],
+      "notes": "GDD Thistlewind: heads #5a4a6a, stems #4c5a3e."
+    },
+    "Ground_CoralSand": {
+      "description": "Pale coral sand of the Eye's beaches and reef flats; the Glass Sands' dunes.",
+      "base_color": "#cfc6b4",
+      "roughness": 0.9,
+      "metallic": 0.0,
+      "texture_set": "Ground_Mud",
+      "edge_wear": 0.0,
+      "grime": 0.15,
+      "tags": [
+        "ground",
+        "thistlewind",
+        "coast"
+      ],
+      "notes": "Coastline kit (P1-K0); not in the GDD's list."
+    }
+  }
 }

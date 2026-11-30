@@ -1,0 +1,17 @@
+{
+ "kind": "arch_kit",
+ "name": "Moonhythe_HumpbackBridge",
+ "kit": "Tidemarch",
+ "seed": 33,
+ "params": {
+  "piece": "humpback_bridge",
+  "style": "tidemarch_brick",
+  "continent": "tidemarch",
+  "span_cm": 800.0,
+  "clearance_cm": 250.0
+ },
+ "inspired_by": [
+  "GDD/continents/continent-06-tidemarch.md, Art direction (kit pieces)"
+ ],
+ "notes": "A canal bridge: an 8 m segmental brick arch in two rowlock rings with 2.5 m clearance, a humped sett deck, brick parapets with white copings, and the quay walls 1.2 m above mean canal level."
+}

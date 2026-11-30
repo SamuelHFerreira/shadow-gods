@@ -1,0 +1,17 @@
+{
+ "kind": "arch_kit",
+ "name": "Moonhythe_SmockMill",
+ "kit": "Tidemarch",
+ "seed": 32,
+ "params": {
+  "piece": "smock_mill",
+  "style": "tidemarch_brick",
+  "continent": "tidemarch",
+  "height_cm": 1150.0,
+  "sail_span_cm": 1600.0
+ },
+ "inspired_by": [
+  "GDD/continents/continent-06-tidemarch.md, Art direction (kit pieces)"
+ ],
+ "notes": "A Moonhythe pump-mill: an octagonal brick smock-mill 14 m tall with a boat-shaped tarred cap, sails 16 m across, a tailpole and the Archimedes screw housing running to a culvert."
+}

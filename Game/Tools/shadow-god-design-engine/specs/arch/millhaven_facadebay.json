@@ -1,0 +1,19 @@
+{
+ "kind": "arch_kit",
+ "name": "Millhaven_FacadeBay",
+ "kit": "Arch",
+ "seed": 52,
+ "params": {
+  "piece": "facade_bay",
+  "style": "millhaven_gothic",
+  "storeys_count": 2,
+  "parapet": {
+   "kind": "crenellated",
+   "height_cm": 160.0
+  }
+ },
+ "inspired_by": [
+  "blueprint/regions.json"
+ ],
+ "notes": "Millhaven preset check: coursed fieldstone rubble, pointed arches with quoined jambs, a crenellated parapet (blueprint regions.millhaven proportions)."
+}

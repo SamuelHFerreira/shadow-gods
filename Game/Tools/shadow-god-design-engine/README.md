@@ -121,6 +121,12 @@ target divided by the texture set's measured mean albedo.
 | `mountain_panorama` (`Landform` slot) | bare rock | forest |
 | `mountain_panorama` stacks | ledge vegetation | run-off streaks |
 | `mountain_panorama`, continued | G here is **snow**, not wear | |
+| `mountain_panorama`, `Landform_Shore` faces | wet | bare rock |
+| `coastline` (all its meshes, stacks included) | wet: 1 below high water, fading over the splash height | bare rock |
+| `coastline` and `Landform_Shore`, continued | G here is the **surf line** (foam band around sea level) | |
+| `arch_kit` | per-unit random value (each stone, brick, slate, tile, board or voussoir) | grime: rising damp, run-off streaks under sills, bands and cornices, cavity dirt; **salt** below the tide-line for Tidemarch pieces, settled **ash** on up-facing faces for Ashveil's ledge |
+| `arch_kit` coral pieces | rose-patch noise | wet towards the water line and in cavities |
+| `sdf_creature` | per-scale random value | soot: blackened scale edges and crevices |
 
 `M_SG_Kit` reads B as a brightness variation (`VariationStrength`) and A as dirt
 (`DirtStrength`, `DirtColor`). Set either strength to 0 for kinds that use B or A for
@@ -146,7 +152,16 @@ something else.
 Examples live in `specs/`:
 - `rock_boulder_vale` and `rock_outcrop_bedded`;
 - `barrel_tarred`, `crate_cargo` and `lathe_urn_limestone`;
-- `mountain_panorama_vale`, the review's horizon.
+- `mountain_panorama_vale`, the review's horizon;
+- `kingdoms/<continent>/`: the four kingdoms' signature pieces (`arch_*`), coasts
+  (`coast_*`) and sea horizons (`horizon_*`), built with
+  `python3 -m sgde build specs/kingdoms --preview`;
+- `kingdoms/sunwound/creature_arkhmuth.json`: Arkhmuth's head, neck and forelimbs
+  (`sdf_creature`);
+- `arch/`: a Galeport and a Millhaven facade bay, to check the old cities' `arch_kit` presets.
+
+The kingdoms' review sheets are copied to `<art root>/Source/Design/previews/kingdoms/<continent>/`
+(the specs set `"continent"` in their params).
 
 ## Generator kinds
 
@@ -184,6 +199,103 @@ Examples live in `specs/`:
   - a 360° strip and telephoto views from the centre at eye height, with sun shadows and
     aerial haze;
   - top-down relief maps.
+  - **Sea** (optional `sea` block; without it a panorama builds exactly as before):
+    - a sea level and a seabed;
+    - `open` bearing ranges where the horizon is water: beyond a wobbly shore distance the ground
+      falls over a shelf to the seabed, and before it the land eases down to the shore height;
+    - `island` features (rounded, peak, mesa, caldera or ridge; optional sea-cliff rings) that the
+      erosion carves like any land.
+
+    The erosion takes the sea level as base level, so rivers reach the coast, and coastal plains
+    keep their lowest `plain_m` above the water. Faces at or below the shore band go to
+    `Landform_Shore` with the coastline's masks. Previews add a curved water disc at sea level.
+- **`coastline`**: a site's shore, from the playable edge down to the seabed, as Nanite sectors in the
+  site's local frame (pivot `world`, like the panorama).
+  - The input is the playable edge as a polyline (`polyline`, cm; `closed` for an island) with the
+    sea on one side (`sea_side`), its height (`edge_height_cm`, one value or one per point), the sea
+    level, the tide range and the seabed (about -30 m).
+  - A profile per polyline segment (`segments`), blended over `blend_m` at every vertex:
+    - `cliff`: plateau, rounded brink, a near-vertical face in strata, a talus apron and a wave-cut platform;
+    - `beach`: dunes, berm, a beach face with cusps, a low-tide terrace and a longshore bar;
+    - `revetment`: an armoured dyke face of dressed blocks, a rip-rap toe, timber breakwater piles
+      and a waling (Moonhythe);
+    - `mangrove` and `reed`: tidal mud flats with prop-root tangles or reed clumps;
+    - `sea_stacks`: a broken rocky shore with columnar-basalt or bedded stacks offshore.
+
+    Any profile number can be overridden per segment or per kind (`profiles`); the module
+    docstrings list them. Stacks can also be placed with `stacks`.
+  - The edge is pinned exactly: the strip's first row is the polyline at `edge_height_cm`, so the
+    site's ground meets it without a gap. Sectors (`sector_m`) share their boundary rows.
+  - Detail reuses `terrain.py`:
+    - gullies carved by stream power down cliff faces, with strata, joints and bays in plan;
+    - boulder aprons, platform ledges and pools, dunes, beach cusps;
+    - tidal creeks carved by stream power on the flats.
+  - UVs are (along the shore, across the profile) in centimetres, so cliff faces are not stretched.
+    Slots are each segment's `rock`, `sediment` and `top` families, plus the dressing's.
+  - With `--preview` it renders oblique views over a water plane at sea level, a close-up per
+    segment and a mask sheet, and copies them to `previews/kingdoms/<continent>/`.
+- **`arch_kit`**: parametric architecture. `piece` picks the piece and `style` a culture
+  preset, and every dimension is a parameter (the module docstrings list the fields):
+  - **Styles** (`sgde/generators/arch_styles.py`): `ashveil_basalt`, `thistlewind_coral`,
+    `tidemarch_brick`, `sunwound_gilt`, `galeport_limestone` and `millhaven_gothic`. A style
+    sets the slot families, the masonry (ashlar, rubble, or a running, English or Flemish brick
+    bond; course height, unit lengths, joint, mortar recess, chamfer, unit depth and relief),
+    wall and storey sizes, the default window and door (arch, reveal, surround, glazing, leaf),
+    the mouldings, roof type and covering, and the batter. The numbers come from each GDD
+    document's kit table, and from `blueprint/regions.json` for Galeport and Millhaven. A
+    spec's `style_overrides` deep-merges over the preset.
+  - **Generic pieces:** `wall_bay` (any openings), `facade_bay` (storeys, floor bands,
+    plinth, cornice, an optional parapet, wall lamps), `corbel` (stepped, ogee, quarter,
+    scroll), `parapet` (solid, crenellated, iron rail on a kerb with hazard paint,
+    balustrade), `balustrade`, `stair_flight` (steps with nosings, landings, masonry cheek
+    walls with copings, gilt strips), `column` (lathe base, shaft with entasis and fluting,
+    capital and abacus), `dome` (hemisphere, saucer, pointed or onion, drum, ribs, lap
+    courses, lantern; `half` for a half-dome), `roof` (gable, hip, cone, onion, flat),
+    `chimney` and `door_leaf`.
+  - **Culture pieces:** Ashveil `gallery_ledge` and `lift_cage`; Thistlewind
+    `coral_pod_house`, `coral_bridge` and `lantern_spire`; Tidemarch `bow_house`,
+    `smock_mill`, `humpback_bridge` and `revetment_segment`; Sunwound `gold_wall_panel`,
+    `tooth_column` and `tribute_stair`.
+  - **Walls are built, not textured.** Every stone or brick is a chamfered unit fitted round
+    the openings, surrounds and bands in front of a recessed mortar plane. Openings have real
+    reveals (outer reveal, frame plane, inner reveal), and arch heads can be flat, shouldered,
+    segmental, round, pointed, oval or horseshoe, or a full oculus. Surrounds are voussoirs
+    (curved or stepped extrados, a proud keystone, brick rowlock rings), quoined jambs,
+    weathered sills with horns, plain or stepped lintels and threshold steps. Windows get
+    frames, glazing bars and glass (or a lit glow slot); doors get boarded leaves with strap
+    hinges, nail heads, studs and a ring pull, or panelled leaves with raised fields.
+  - **Roof coverings are geometry:** slates, plain tiles and shingles are individual units
+    lifted at the tail, pantiles have an S section, scales are round-ended, and copper is sheets
+    with standing seams and welts. Ridge and hip tiles cover the joins.
+  - **Grid snapping:** a wall piece runs along Y with its face at X = 0 looking +X, and its
+    foot at Z = 0. Sockets `Bay_L` and `Bay_R` mark its ends, `Floor_N` and `Top` its levels,
+    and `Door_N`, `Light_N` and others its fittings. The masonry pattern repeats every
+    `period_cm` of the style (300-400 cm) and every random choice in it is keyed by the style,
+    not the spec. Units cut by a bay end are left square, so bays whose width is a multiple of
+    the period continue each other's courses without a seam, and the AO bake sees a copy of
+    the bay on each side.
+  - **Coral is grown:** the pod-house is an SDF sculpt (lobes, a reef foot, growth bands,
+    pores, grown lips round the openings), the bridge a displaced loft with grown ribs and
+    abutments, the spire twisted storm-glass round a vein-light core.
+
+  Its previews use the blueprint colours, with glow families shown at their emission colour.
+- **`sdf_creature`**: an SDF sculpt of a large monster as one static Nanite mesh (a boss
+  set-piece). Its parts are chains of round cones through control points with a radius at each
+  point, smoothly unioned:
+  - a spine (the neck and as much body as shows) with dorsal plates;
+  - a head: cranium, snout, the bridge of the nose, brows, cheekbones, eye sockets with eyes and
+    gold rims, nostrils, a hinged lower jaw (`jaw_open_deg`) and rows of teeth;
+  - horns (curved, tapering chains) and limbs (shoulder, elbow, wrist, hand) with muscle bulges,
+    digits and claws.
+
+  Scales are displacement: 3D Worley cells (finer on the head) raised into domed scales with
+  grooves, transverse plates under the neck, and a raised, knotted collar ring in its own glow
+  slot. Parts are evaluated together with a box test per part, so a hundred parts stay cheap.
+  The defaults are Arkhmuth (GDD continent-07): a 14 m head resting on the Crown of Teeth's ledge
+  (Z = 0) facing +X, the neck curving back over the lip and down the Wound's wall, two forelimbs
+  with their claws dug into the ledge, and the Collar-Scar. Slots: `Scale_BurnedIvory`,
+  `Horn_Pale`, `Bone_Aged`, `Metal_Gilt` and `Glow_Wound`. With `--preview` it renders a turntable
+  sheet and the visitor's view from 25 m in front of the nose over a stand-in ledge.
 - **`lathe_prop`**: a turned profile (Catmull-Rom smoothed), optionally hollow, with fluting
   and proud bands in other slots.
 - **`crate`**: plank panels, proud frames and braces, iron corner brackets with rivets.
@@ -240,8 +352,8 @@ The contract:
     validate;
   - `sgde.parametric`: loft, lathe, sweep_tube, rope, ribbon, extrude, bevel_box, planks,
     profiles and Catmull-Rom;
-  - `sgde.sdf` plus `sgde.mesher.mesh_sdf`: primitives, smooth booleans, domain ops,
-    displacement, AO and convexity;
+  - `sgde.sdf` plus `sgde.mesher.mesh_sdf`: primitives (including `round_cone`, a capsule
+    whose radius changes along it), smooth booleans, domain ops, displacement, AO and convexity;
   - `sgde.terrain`: noise, erosion, flow, masks and heightfield meshing;
   - `sgde.noise`.
 
@@ -279,6 +391,8 @@ whose `.glb` has gone are dropped. Each asset has these fields:
 | `sgde/palette.py` | slot colours and Unreal hints from the blueprint (guarded import; grey fallback) |
 | `sgde/specs.py` | specs, build, manifest |
 | `sgde/generators/` | generator kinds |
+| `sgde/generators/arch_*.py` | `arch_kit`: the kind (`arch_kit`), styles, wall-plane masonry (`arch_masonry`), the wall builder (`arch_wall`), generic parts, culture pieces (`arch_signature`, `arch_coral`) and the colour bake (`arch_bake`) |
+| `sgde/generators/coastline*.py`, `kingdom_palette.py` | `coastline` and its profiles; the kingdoms' preview colours and review folder |
 | `ue/import_meshes.py` | the Unreal import step |
 
 ## References
@@ -313,3 +427,23 @@ The style blueprint (`blueprint/*.json`, `sgde blueprint …`) is documented in
   builds finish.
 - **Collision count:** `get_simple_collision_count` counts boxes, spheres and capsules only.
   The 26-DOP that `simple` adds is a convex element.
+- **Coastline:** the seaward radius of curvature must exceed the strip width (the sweep folds
+  otherwise). Stacks are surface-nets meshes and log a few non-manifold notes. Mangrove crowns
+  are sockets only. `Landform_Shore` has no import material yet and falls back to
+  `MI_SGDE_Default`.
+- **arch_kit:**
+  - Seamless tiling holds for bays of one style whose widths are multiples of its
+    `period_cm`; bays of different widths meet with a clean joint (use a pilaster or a
+    drainpipe there).
+  - Units are fitted to outlines that a vertical line crosses once (every arch head, gable
+    and stair cheek is); other domains need splitting.
+  - Brick pieces are heavy for their size (the bow-house is about 460k triangles, the smock
+    mill and the humpback bridge 250-290k): Nanite only. The build logs "directed edges
+    repeated" notes where instanced tiles and units touch; they are separate closed parts,
+    not holes.
+  - The coral pod-house is a voxel sculpt (4-5 cm voxels): its lips and growth bands are
+    softer than the hard-surface pieces' chamfers.
+- **sdf_creature:** a 40 m sculpt meshes at 10 cm voxels at best (the mesher's 420-cell
+  limit), so scales are 30-60 cm cells and teeth and claws are a few voxels thick. It is one
+  static mesh with no skeleton; the boss actor animates nothing but what it attaches to the
+  sockets (head, eyes, Collar-Scar, lip). Building it at 10 cm takes several minutes.

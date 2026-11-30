@@ -1,0 +1,14 @@
+{
+ "kind": "sdf_creature",
+ "name": "Gildmaw_Arkhmuth",
+ "kit": "Sunwound_Creatures",
+ "seed": 44,
+ "params": {
+  "continent": "sunwound",
+  "voxel_cm": 10.0
+ },
+ "inspired_by": [
+  "GDD/continents/continent-07-sunwound.md: Arkhmuth, the Jaw That Remains; Where the ruler sits; npc_sunwound_arkhmuth appearance"
+ ],
+ "notes": "Arkhmuth's head (14 m), neck and forelimbs over the lip of the Crown of Teeth, the Collar-Scar at the base of the neck, burned-ivory scale with soot edges, white eyes with gold rims. Static Nanite set-piece for the boss art actor (P1-B); the ledge surface is Z = 0, the lip at X = -7.5 m, the head faces +X (west, the Throat)."
+}

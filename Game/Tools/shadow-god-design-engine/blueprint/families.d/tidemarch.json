@@ -1,4 +1,155 @@
 {
-  "_comment": "Tidemarch's material families (package TM-K). The new families proposed in GDD/continents/continent-06-tidemarch.md, \"Art direction\": Brick_SaltGlazed, Tile_GlazedBlack, Metal_Pewter, Cloth_Saffron, Cloth_InkWool, Ground_WetSand, Ground_SaltCrust, Ground_Peat, Glow_OilLamp.",
-  "families": {}
+  "_comment": "Tidemarch's material families (package TM-K). The new families proposed in GDD/continents/continent-06-tidemarch.md, \"Art direction\": Brick_SaltGlazed, Tile_GlazedBlack, Metal_Pewter, Cloth_Saffron, Cloth_InkWool, Ground_WetSand, Ground_SaltCrust, Ground_Peat, Glow_OilLamp. P1-K0 added them for the SGDE kit generators (arch_kit, coastline), plus Stone_ShaleBlack for the coastline kind.",
+  "families": {
+    "Brick_SaltGlazed": {
+      "description": "Salt-glazed blue-grey brick: Moonhythe's houses, mills and the Tallyhouse's lower walls. Faintly glossy.",
+      "base_color": "#5f6b73",
+      "roughness": 0.45,
+      "metallic": 0.0,
+      "texture_set": "Stone_Masonry",
+      "uv_scale": 2.0,
+      "edge_wear": 0.3,
+      "grime": 0.45,
+      "tags": [
+        "brick",
+        "tidemarch",
+        "moonhythe"
+      ],
+      "notes": "GDD Tidemarch primary #5f6b73 (new family). Salt crust below the high-water line comes from vertex colour A."
+    },
+    "Tile_GlazedBlack": {
+      "description": "Black glazed pantiles on Moonhythe's 40-45 degree roofs.",
+      "base_color": "#3a3d44",
+      "roughness": 0.35,
+      "metallic": 0.0,
+      "texture_set": "Roof_Slate",
+      "edge_wear": 0.3,
+      "grime": 0.35,
+      "tags": [
+        "roof",
+        "tidemarch"
+      ],
+      "notes": "GDD Tidemarch new family #3a3d44."
+    },
+    "Metal_Pewter": {
+      "description": "Pewter: seals, tally inlays, lamp cages, the Crown in Fee.",
+      "base_color": "#b4b6b3",
+      "roughness": 0.4,
+      "metallic": 1.0,
+      "texture_set": "Metal_DarkSteel",
+      "edge_wear": 0.3,
+      "grime": 0.3,
+      "tags": [
+        "metal",
+        "tidemarch"
+      ],
+      "notes": "GDD Tidemarch metal #b4b6b3 (new family); brightest channel 182, at the metal floor."
+    },
+    "Cloth_Saffron": {
+      "description": "Saffron: royal sashes, the Tide Hall's banners, the paint bands on lock gates.",
+      "base_color": "#d49a1f",
+      "roughness": 0.85,
+      "metallic": 0.0,
+      "texture_set": "Cloth_Rough",
+      "edge_wear": 0.15,
+      "grime": 0.3,
+      "tags": [
+        "cloth",
+        "tidemarch",
+        "accent"
+      ],
+      "notes": "GDD Tidemarch accent #d49a1f (new family)."
+    },
+    "Cloth_InkWool": {
+      "description": "Ink-black wool: Ledger cloth, notary coats and awnings.",
+      "base_color": "#2a2a31",
+      "roughness": 0.9,
+      "metallic": 0.0,
+      "texture_set": "Cloth_Rough",
+      "edge_wear": 0.1,
+      "grime": 0.3,
+      "tags": [
+        "cloth",
+        "tidemarch"
+      ],
+      "notes": "GDD Tidemarch second accent #2a2a31 (new family)."
+    },
+    "Ground_WetSand": {
+      "description": "Wet grey sand and mud of the Flats and the tide-line.",
+      "base_color": "#8c8676",
+      "roughness": 0.45,
+      "metallic": 0.0,
+      "texture_set": "Ground_Mud",
+      "edge_wear": 0.0,
+      "grime": 0.2,
+      "tags": [
+        "ground",
+        "tidemarch",
+        "coast"
+      ],
+      "notes": "GDD Tidemarch new family #8c8676."
+    },
+    "Ground_SaltCrust": {
+      "description": "White salt crust on everything below the high-water line, and the Sallowmere pans.",
+      "base_color": "#d8d5cc",
+      "roughness": 0.9,
+      "metallic": 0.0,
+      "texture_set": "Ground_Mud",
+      "edge_wear": 0.0,
+      "grime": 0.1,
+      "tags": [
+        "ground",
+        "tidemarch",
+        "coast"
+      ],
+      "notes": "GDD Tidemarch new family #d8d5cc."
+    },
+    "Ground_Peat": {
+      "description": "Peat of the High Heath: cutting-banks and bog.",
+      "base_color": "#3b3128",
+      "roughness": 0.85,
+      "metallic": 0.0,
+      "texture_set": "Ground_Mud",
+      "edge_wear": 0.0,
+      "grime": 0.2,
+      "tags": [
+        "ground",
+        "tidemarch"
+      ],
+      "notes": "GDD Tidemarch new family #3b3128."
+    },
+    "Glow_OilLamp": {
+      "description": "Oil-lamp amber in windows and on the High Walks.",
+      "base_color": "#7d715b",
+      "roughness": 0.6,
+      "metallic": 0.0,
+      "texture_set": "Bone_Aged",
+      "emissive": {
+        "color": "#ffb347",
+        "intensity": 5.0
+      },
+      "edge_wear": 0.0,
+      "grime": 0.0,
+      "tags": [
+        "glow",
+        "tidemarch"
+      ],
+      "notes": "GDD Tidemarch glow #ffb347 (new family); strength as Glow_Candle."
+    },
+    "Stone_ShaleBlack": {
+      "description": "Black shale of Tidemarch's headlands and cliffs: thin, flaking beds.",
+      "base_color": "#4a4846",
+      "roughness": 0.85,
+      "metallic": 0.0,
+      "texture_set": "Stone_Rock",
+      "edge_wear": 0.3,
+      "grime": 0.5,
+      "tags": [
+        "stone",
+        "tidemarch",
+        "coast"
+      ],
+      "notes": "Coastline kit (P1-K0); GDD geography: black shale headlands."
+    }
+  }
 }

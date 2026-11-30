@@ -1,0 +1,18 @@
+{
+ "kind": "arch_kit",
+ "name": "Hush_CoralBridge",
+ "kit": "Thistlewind",
+ "seed": 22,
+ "params": {
+  "piece": "coral_bridge",
+  "style": "thistlewind_coral",
+  "continent": "thistlewind",
+  "span_cm": 4000.0,
+  "width_cm": 600.0,
+  "clearance_cm": 400.0
+ },
+ "inspired_by": [
+  "GDD/continents/continent-04-thistlewind.md, Art direction (architecture kit)"
+ ],
+ "notes": "An arched coral bridge between two rings: 6 m wide, a 40 m span with 4 m clearance for canoes, lobed parapets, growth bands, feet flaring into the lagoon."
+}

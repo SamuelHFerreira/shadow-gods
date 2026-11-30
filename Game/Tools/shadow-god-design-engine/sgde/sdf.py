@@ -173,6 +173,36 @@ def capsule(a, b, radius):
     return SDF(f, (np.minimum(a, b) - radius, np.maximum(a, b) + radius))
 
 
+def round_cone(a, b, r_a, r_b):
+    """A capsule whose radius changes from r_a at a to r_b at b (Quilez's round cone): the hull of
+    two spheres. Exact distance."""
+    a = np.asarray(a, np.float64)
+    b = np.asarray(b, np.float64)
+    ba = b - a
+    l2 = float(np.dot(ba, ba)) or 1e-12
+    rr = float(r_a) - float(r_b)
+    a2 = l2 - rr * rr
+    il2 = 1.0 / l2
+
+    def f(p):
+        pa = p - a
+        y = pa @ ba
+        z = y - l2
+        x = pa * l2 - y[:, None] * ba
+        x2 = np.einsum("ij,ij->i", x, x)
+        y2 = y * y * l2
+        z2 = z * z * l2
+        k = np.sign(rr) * rr * rr * x2
+        out = (np.sqrt(x2 * a2 * il2) + y * rr) * il2 - r_a
+        cap_b = np.sign(z) * a2 * z2 > k
+        cap_a = np.sign(y) * a2 * y2 < k
+        out = np.where(cap_b, np.sqrt(x2 + z2) * il2 - r_b, out)
+        out = np.where(cap_a & ~cap_b, np.sqrt(x2 + y2) * il2 - r_a, out)
+        return out
+    r = max(float(r_a), float(r_b))
+    return SDF(f, (np.minimum(a - r_a, b - r_b) - 0.0, np.maximum(a + r_a, b + r_b)))
+
+
 def cylinder(radius, half_height, center=(0.0, 0.0, 0.0)):
     """Capped cylinder along Z."""
     c = np.asarray(center, np.float64)

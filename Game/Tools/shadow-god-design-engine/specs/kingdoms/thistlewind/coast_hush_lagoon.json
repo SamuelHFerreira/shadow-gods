@@ -1,0 +1,27 @@
+{
+  "kind": "coastline",
+  "name": "Coast_HushLagoon",
+  "kit": "Thistlewind_Coast",
+  "seed": 4101,
+  "params": {
+    "continent": "thistlewind",
+    "polyline": [[0, -24000], [2500, -10000], [1500, 4000], [-1500, 14000], [-1000, 24000]],
+    "edge_height_cm": [260, 240, 220, 900, 1100],
+    "sea_level_cm": 0,
+    "tide_range_cm": 80,
+    "seabed_cm": -1400,
+    "nearshore_slope": 0.1,
+    "segments": [
+      {"profile": "beach", "sediment": "Ground_CoralSand", "rock": "Coral_Bone", "dune_m": 0.8, "berm_cm": 40, "face_slope": 0.07,
+       "cusp_m": 18, "cusp_cm": 16},
+      {"profile": "mangrove", "sediment": "Ground_Mud", "rock": "Coral_Bone", "flat_cm": 10, "flat_m": 55, "flat_drop_cm": 50},
+      {"profile": "beach", "sediment": "Ground_CoralSand", "rock": "Coral_Bone", "dune_m": 0.5, "berm_cm": 35},
+      {"profile": "cliff", "rock": "Stone_Rock", "sediment": "Ground_CoralSand", "top": "Moss_Forest", "top_m": 4, "face_deg": 70,
+       "talus": 0.35, "platform_m": 34, "platform_cm": -30, "bed_m": 1.6, "bays_m": 6, "boulder_m": 0.5}
+    ],
+    "quad_m": 0.8,
+    "sector_m": 100
+  },
+  "inspired_by": ["GDD/continents/continent-04-thistlewind.md: the Eye's lagoon, the Lowtide Quarter's mangroves on the north-east shore, the caldera's inner slope"],
+  "notes": "Example coastline for Hush's caldera lagoon: coral-sand beaches, a mangrove flat (the Lowtide Quarter's shore) and a low caldera headland whose wave-cut platform is a reef flat. Small lagoon tide; shallow lagoon floor."
+}

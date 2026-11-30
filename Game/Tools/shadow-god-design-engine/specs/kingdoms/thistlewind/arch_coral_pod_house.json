@@ -1,0 +1,18 @@
+{
+ "kind": "arch_kit",
+ "name": "Hush_CoralPodHouse",
+ "kit": "Thistlewind",
+ "seed": 21,
+ "params": {
+  "piece": "coral_pod_house",
+  "style": "thistlewind_coral",
+  "continent": "thistlewind",
+  "diameter_cm": 620.0,
+  "height_cm": 520.0,
+  "voxel_cm": 4.5
+ },
+ "inspired_by": [
+  "GDD/continents/continent-04-thistlewind.md, Art direction (architecture kit)"
+ ],
+ "notes": "A Hush pod-house grown in bone and rose coral: 6.2 m across, 5.2 m tall, two lobes, an oval door 1.2 x 2.2 m with a gauze curtain, round storm-glass windows 0.6-0.8 m with grown lips, growth bands and a reef foot."
+}

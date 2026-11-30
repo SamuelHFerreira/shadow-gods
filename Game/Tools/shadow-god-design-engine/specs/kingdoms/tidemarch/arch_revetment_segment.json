@@ -1,0 +1,17 @@
+{
+ "kind": "arch_kit",
+ "name": "Moonhythe_RevetmentSegment",
+ "kit": "Tidemarch",
+ "seed": 34,
+ "params": {
+  "piece": "revetment_segment",
+  "style": "tidemarch_brick",
+  "continent": "tidemarch",
+  "length_cm": 2000.0,
+  "drop_cm": 1700.0
+ },
+ "inspired_by": [
+  "GDD/continents/continent-06-tidemarch.md, Art direction (kit pieces)"
+ ],
+ "notes": "A 20 m module of the Ring-Dyke's seaward face: granite revetment at 1:2, the crest promenade with a 1.1 m parapet, a timber toe beam and rip-rap, breakwater piles every 4 m with a waling, salt below the high-water line."
+}

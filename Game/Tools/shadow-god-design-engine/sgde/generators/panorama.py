@@ -52,9 +52,35 @@ FEATURES (all optional, in "features": [...], applied in order):
 VALLEY GAPS: {"name", "bearing_deg", "width_deg" or "width_km", "r0_km", "r1_km",
    "floor_asl_m": [near, far], "depth" (0..1), "meander_deg", "shape": "v"|"u"|"terraced",
    "terraces", "terrace_m" (terraced: benches stepping up from the river)}.
+  {"type": "island", "name", "bearing_deg", "distance_km", "radius_km", "height_asl_m",
+   "shape": "rounded" (default) | "peak" | "mesa" | "caldera" | "ridge", "elongation" (>= 1, along
+   "axis_bearing_deg"), "shelf_km" (underwater slope to the seabed), "beach_m" (height of the
+   low coastal fringe), "wobble" (0..1 coast irregularity), "lagoon_asl_m" (caldera: the flooded
+   floor)} - an island rising from the sea floor; the erosion cascade carves it like any land.
+   Needs a "sea" block (its shore and seabed come from it).
+
+SEA (optional "sea": {...}; absent or empty keeps the land-only behaviour bit for bit):
+  "sea_level_asl_m"  the water surface (default 0).
+  "seabed_asl_m"     open-water floor (default -40): sectors drop below the water to it.
+  "open": [{"from_deg", "to_deg", "shore_km", "shelf_km", "taper_km", "shore_height_m",
+            "blend_deg", "wobble_km"}, ...]   bearings where the horizon is water: beyond
+           shore_km (wobbled by up to wobble_km into bays and headlands) the ground falls over
+           shelf_km to the seabed; over taper_km before it the land eases down to shore_height_m
+           above the sea (a few metres for beaches and flats, tens for cliffs). from > to wraps
+           through north; [0, 360] is all round.
+  "shore_m"          height band above the sea where fine detail is calmed (beaches stay smooth).
+  "surf_m", "wet_m"  the surf band half-height and the wet band height (masks below).
+  "shore_slot"       slot of faces at or below the shore band (default "Landform_Shore"); their
+                     vertex colours follow the coastline kind: R AO, G surf line (foam), B wet,
+                     A bare rock. Faces above keep "Landform" and its masks.
+  "preview": {"center": "water" | "land", "water": [r, g, b], "layers": {"Grass": family, ...},
+              "shore_family"}   preview-only colours (the water is a curved disc at sea level).
+  The erosion uses the sea level as base level in sea mode: every node below it is a fixed
+  outlet, so rivers drain to the coast; relief is measured from the sea, not the inner edge.
 """
 import math
 import time
+from pathlib import Path
 
 import numpy as np
 from scipy import ndimage
@@ -233,6 +259,8 @@ class Macro:
         h = inner["height_asl_m"] + (h - inner["height_asl_m"]) * ramp
         for gap in self.p.get("valley_gaps", []):
             h = self._gap(gap, x, y, r_km, bearing, h)
+        if self.p.get("sea"):
+            h = apply_sea(self.p["sea"], x, y, r_km, bearing, h, self.seed)
         if features:
             for feature in self.p.get("features", []):
                 h = apply_feature(feature, x, y, h, self.seed, self.base)
@@ -309,6 +337,12 @@ def feature_anchor(feature, base_asl):
                 "summit_cm": [round(float(xy[0] * 100.0), 1), round(float(xy[1] * 100.0), 1),
                               round((float(feature["summit_asl_m"]) - base_asl) * 100.0, 1)],
                 "summit_radius_cm": float(feature.get("summit_radius_m", 180.0)) * 100.0}
+    if feature["type"] == "island":
+        xy = _polar_to_xy(feature["bearing_deg"], feature["distance_km"])
+        return {"name": feature.get("name", "Island"), "type": "island",
+                "centre_cm": [round(float(xy[0] * 100.0), 1), round(float(xy[1] * 100.0), 1),
+                              round((float(feature.get("sea_level_asl_m", 0.0)) - base_asl) * 100.0, 1)],
+                "radius_cm": float(feature["radius_km"]) * 1e5}
     if feature["type"] == "peak":
         xy = _polar_to_xy(feature["bearing_deg"], feature["distance_km"])
         return {"name": feature.get("name", "Peak"), "type": "peak",
@@ -349,7 +383,138 @@ def apply_feature(f, x, y, h, seed, base_asl, protect=None):
         return _spur(f, x, y, h, seed, base_asl, protect)
     if kind == "escarpment":
         return _escarpment(f, x, y, h, seed, protect)
+    if kind == "island":
+        return _island(f, x, y, h, seed, protect)
     raise ValueError(f"unknown feature type '{kind}'")
+
+
+# ------------------------------------------------------------------------------------ the sea
+
+ISLAND_SHAPES = ("rounded", "peak", "mesa", "caldera", "ridge")
+
+
+def _sea_levels(sea):
+    return float(sea.get("sea_level_asl_m", 0.0)), float(sea.get("seabed_asl_m", -40.0))
+
+
+def resolve_sea(params):
+    """Params with every island feature told the sea level and seabed (a copy; params without a
+    sea block are returned as they are, so land-only panoramas are untouched)."""
+    sea = params.get("sea")
+    if not sea:
+        return params
+    import copy
+    out = copy.deepcopy(params)
+    level, bed = _sea_levels(sea)
+    for feature in out.get("features", []):
+        if feature.get("type") == "island":
+            feature.setdefault("sea_level_asl_m", level)
+            feature.setdefault("seabed_asl_m", bed)
+            if feature.get("shape", "rounded") not in ISLAND_SHAPES:
+                raise ValueError(f"island {feature.get('name')}: shape must be one of {ISLAND_SHAPES}")
+    return out
+
+
+def apply_sea(sea, x, y, r_km, bearing, h, seed):
+    """Open-sea bearings: beyond each entry's (wobbled) shore distance the ground falls to the
+    seabed over shelf_km; before it the land eases down to shore_height_m over taper_km."""
+    level, bed = _sea_levels(sea)
+    out = h
+    for k, entry in enumerate(sea.get("open", [])):
+        a0 = float(entry.get("from_deg", 0.0))
+        a1 = float(entry.get("to_deg", 360.0))
+        width = (a1 - a0) % 360.0
+        if width == 0.0 and a1 != a0:
+            wa = np.ones_like(out)
+        else:
+            blend = float(entry.get("blend_deg", 10.0))
+            off = np.abs(_angdiff(bearing, a0 + width / 2.0))
+            wa = 1.0 - smoothstep(width / 2.0 - blend / 2.0, width / 2.0 + blend / 2.0, off)
+        if not np.any(wa > 0.0):
+            continue
+        noise = Noise(seed + 8000 + 31 * k)
+        b = np.radians(bearing)
+        wavelength = float(entry.get("wobble_wavelength_km", 4.0))
+        shore_km = float(entry["shore_km"])
+        ring = shore_km / wavelength
+        shore = shore_km + float(entry.get("wobble_km", 0.4)) * noise.fbm2(np.cos(b) * ring, np.sin(b) * ring, 1.0, 4)
+        d = r_km - shore
+        taper = max(float(entry.get("taper_km", 1.0)), 1e-3)
+        shelf = max(float(entry.get("shelf_km", 1.5)), 1e-3)
+        shore_h = level + float(entry.get("shore_height_m", 2.0))
+        t_land = smoothstep(-taper, 0.0, d)
+        t_sea = smoothstep(0.0, shelf, d)
+        floor = bed + 4.0 * noise.fbm2(x / 1500.0, y / 1500.0, 1.0, 3)
+        target = shore_h + (floor - shore_h) * t_sea
+        out = out + (target - out) * (wa * t_land)
+    return out
+
+
+def _island(f, x, y, h, seed, protect=None):
+    """An island: a shaped mass inside a wobbly coast at sea level, a shallow shelf down to the
+    seabed outside it; joined to the ground below by a smooth maximum."""
+    level = float(f.get("sea_level_asl_m", 0.0))
+    bed = float(f.get("seabed_asl_m", -40.0))
+    c = _polar_to_xy(f["bearing_deg"], f["distance_km"])
+    radius = float(f["radius_km"]) * 1000.0
+    shape = f.get("shape", "rounded")
+    elong = max(1.0, float(f.get("elongation", 3.0 if shape == "ridge" else 1.0)))
+    axis = math.radians(float(f.get("axis_bearing_deg", float(f["bearing_deg"]) + 90.0)))
+    shelf = float(f.get("shelf_km", 0.5)) * 1000.0 / radius
+    reach = radius * elong * (1.0 + shelf) * 1.5
+    out = h.copy()
+    near = (np.abs(x - c[0]) < reach) & (np.abs(y - c[1]) < reach)
+    if not near.any():
+        return out
+    xs, ys = x[near] - c[0], y[near] - c[1]
+    u = (xs * math.cos(axis) + ys * math.sin(axis)) / (radius * elong)
+    v = (-xs * math.sin(axis) + ys * math.cos(axis)) / radius
+    rho = np.hypot(u, v)
+    theta = np.arctan2(v, u)
+    noise = Noise(seed + 6100 + int(float(f["bearing_deg"]) * 10.0 + float(f["distance_km"]) * 100.0))
+    wobble = float(f.get("wobble", 0.6))
+    coast = 1.0 + wobble * (0.5 * noise.fbm2(np.cos(theta) * 1.6, np.sin(theta) * 1.6, 1.0, 4)
+                            + 0.25 * noise.fbm2(np.cos(theta) * 4.5 + 7.0, np.sin(theta) * 4.5, 1.0, 3)
+                            + 0.12 * noise.fbm2(xs / (radius * 0.18), ys / (radius * 0.18), 1.0, 3))
+    d = rho / np.maximum(coast, 0.3)
+    inland = np.clip(1.0 - d, 0.0, 1.0)
+    top = float(f["height_asl_m"])
+    beach = float(f.get("beach_m", 3.0))
+    if shape == "peak":
+        prof = inland ** 1.7
+    elif shape == "mesa":
+        prof = smoothstep(0.05, 0.3, inland) * (0.96 + 0.04 * inland)
+    elif shape == "caldera":
+        prof = np.exp(-((d - 0.62) / 0.2) ** 2)
+    elif shape == "ridge":
+        prof = (1.0 - (1.0 - inland) ** 2) ** 1.2 * (0.8 + 0.2 * noise.ridged2(xs / radius, ys / radius, 2.0, 3))
+    else:
+        prof = (1.0 - (1.0 - inland) ** 2) ** 1.5
+    rim = np.clip(inland / 0.06, 0.0, 1.0)
+    land = level + beach * rim * (2.0 - rim) + max(top - level - beach, 0.0) * prof
+    cliff = float(f.get("cliff_m", 0.0))
+    if cliff > 0:
+        # Sea cliffs: the land rises to cliff_m within cliff_run_m of the coast (a headland, a
+        # stack-girt islet); the erosion is told to hold the ring (protect).
+        run = float(f.get("cliff_run_m", 30.0)) / radius
+        wall = np.clip(inland / max(run, 1e-6), 0.0, 1.0) ** 0.6
+        land = np.maximum(land, level + cliff * wall * (1.0 - 0.3 * inland))
+    if shape == "caldera":
+        lagoon = float(f.get("lagoon_asl_m", level - 8.0))
+        land = np.where(d < 0.45, lagoon + (land - lagoon) * smoothstep(0.25, 0.45, d), land)
+    t = np.clip((d - 1.0) / shelf, 0.0, 1.0)
+    under = level - (level - bed) * t * (2.0 - t)
+    target = np.where(d <= 1.0, land, under)
+    k = 6.0
+    hs = out[near]
+    diff = target - hs
+    blend = np.clip(0.5 + 0.5 * diff / k, 0.0, 1.0)
+    out[near] = hs + diff * blend + k * blend * (1.0 - blend) * 0.5
+    if protect is not None and float(f.get("cliff_m", 0.0)) > 0:
+        ring = np.zeros(x.shape)
+        ring[near] = np.where((d > 0.75) & (d < 1.08), 1.0, 0.0)
+        np.maximum(protect, ring, out=protect)
+    return out
 
 
 def _spur(f, x, y, h, seed, base_asl, protect):
@@ -530,24 +695,34 @@ def _erode_level(level, macro, params, seed, previous, log):
     r_km = np.hypot(x, y) / 1000.0
     inner = params["inner"]
     floor = float(inner["height_asl_m"])
+    sea = params.get("sea")
+    # Base level of the relief: the inner floor on land; the sea level when there is a sea.
+    base_level = _sea_levels(sea)[0] if sea else floor
     protect = np.zeros_like(x)
     design = macro.height(x, y, features=False)
     for feature in params.get("features", []):
         design = apply_feature(feature, x, y, design, seed, macro.base, protect)
     level.macro = design
-    relief = np.maximum(design - floor, 0.0)
+    relief = np.maximum(design - base_level, 0.0)
     erosion = params["erosion"]
     u_dt = float(erosion.get("uplift_m", 12.0))
     uplift = u_dt * relief / 2000.0
     fixed = r_km < inner["radius_km"] * 0.92
+    wet = None
+    if sea:
+        # Every node under the water is a fixed outlet at its designed depth: rivers reach the sea.
+        wet = (design < base_level - 0.25) & ~fixed
+        fixed = fixed | wet
     if previous is None:
-        h = floor + 0.05 * relief + 2.0 * rng.random(x.shape)
+        h = base_level + 0.05 * relief + 2.0 * rng.random(x.shape)
     else:
         coarse = previous.sample(previous.h_ss, x, y, order=3)
-        coarse_relief = np.maximum(previous.sample(previous.macro, x, y, order=3) - floor, 0.0)
+        coarse_relief = np.maximum(previous.sample(previous.macro, x, y, order=3) - base_level, 0.0)
         h = coarse + 0.05 * (relief - coarse_relief)
         # A finer level keeps the coarser result on its border, so the two agree there.
         fixed[:2, :] = fixed[-2:, :] = fixed[:, :2] = fixed[:, -2:] = True
+    if wet is not None:
+        h = np.where(wet, design, h)
     h = np.where(r_km < inner["radius_km"] * 0.92, floor, h)
     h = T.fill_depressions(h, fixed, epsilon=1e-3 * level.cell, jitter=0.9, seed=seed)
     strength = float(erosion.get("strength", 1.0))
@@ -559,9 +734,11 @@ def _erode_level(level, macro, params, seed, previous, log):
     sigma_m = float(erosion.get("transfer_km", 2.5)) * 1000.0 * min(1.0, level.radius / 40000.0) ** 0.5
     sigma = max(2.0, sigma_m / level.cell)
     want = ndimage.gaussian_filter(relief, sigma, mode="nearest")
-    have = ndimage.gaussian_filter(np.maximum(h - floor, 0.0), sigma, mode="nearest")
+    have = ndimage.gaussian_filter(np.maximum(h - base_level, 0.0), sigma, mode="nearest")
     ratio = np.clip(want / np.maximum(have, 1.0), 0.0, 6.0)
-    h = floor + np.maximum(h - floor, 0.0) * ratio
+    h = base_level + np.maximum(h - base_level, 0.0) * ratio
+    if wet is not None:
+        h = np.where(wet, design, h)
     h = np.where(fixed & (r_km < inner["radius_km"]), floor, h)
     kappa = _band_param_map(macro, r_km, "kappa") * (1.0 - protect)
     diffuse_its = int(np.max([b.get("diffuse", CHARACTERS[b.get("character", "alpine")]["diffuse"]) for b in macro.bands]))
@@ -577,6 +754,12 @@ def _erode_level(level, macro, params, seed, previous, log):
     talus_map = np.where(protect > 0.3, 80.0, talus_map)
     h = T.thermal(h, level.cell, talus_map=talus_map, iterations=int(erosion.get("thermal_iterations", 40)), rate=0.5,
                   mask=1.0 - fixed)
+    if wet is not None:
+        h = np.where(wet, design, h)
+        # Coastal plains sit on their own deposits: the lowest plain_m of the designed relief is
+        # kept above the sea, so flats and polders do not erode down to the waterline.
+        plain = float(sea.get("plain_m", 8.0))
+        h = np.where(wet, h, np.maximum(h, base_level + 0.9 * np.clip(design - base_level, 0.0, plain)))
     for feature in params.get("features", []):
         if feature["type"] in ("spur", "escarpment"):
             h = apply_feature(feature, x, y, h, seed, macro.base)
@@ -598,6 +781,7 @@ def _erode_level(level, macro, params, seed, previous, log):
 
 
 def build_levels(params, seed, log=print):
+    params = resolve_sea(params)
     macro = Macro(params, seed)
     quality = float(params.get("quality", 1.0))
     levels = []
@@ -729,6 +913,7 @@ class Surface:
 
     def height(self, x, y, rock=None):
         h = self._sample(None, x, y, 3)
+        h0 = h  # the eroded surface without mesh-resolution detail (the sea calms detail near it)
         h = self.rock_detail(x, y, h, rock)
         r = np.hypot(x, y)
         amp = np.zeros_like(r)
@@ -746,6 +931,12 @@ class Surface:
                 det_alt = self.noise.ridged2(u, np.where(theta < 0, theta + 2 * math.pi, theta) / k, 1.0, 4, 2.1, 0.5)
                 det = det * (1.0 - 0.5 * seam) + det_alt * 0.5 * seam
             h = h + amp * (det - 0.45) * (0.35 + 0.65 * (rock if rock is not None else 0.5))
+        sea = self.params.get("sea")
+        if sea:
+            # Beaches and the sea floor stay smooth: no rock detail in the shore band or below it.
+            level = _sea_levels(sea)[0]
+            calm = smoothstep(level + 0.5, level + float(sea.get("shore_m", 12.0)), h0)
+            h = h0 + (h - h0) * calm
         for feature in self.params.get("features", []):
             if feature["type"] in ("spur", "escarpment"):
                 h = apply_feature(feature, x, y, h, self.seed, self.macro.base)
@@ -806,7 +997,37 @@ def _sector_mesh(surface, band, r0_m, r1_m, a0_deg, a1_deg, quad_deg, skirt_m, s
     del side0, side1
     for strip in ([outer] if innermost else [outer, inner]):
         mesh = _skirt_strip(mesh, np.array(strip), depth)
+    if surface.params.get("sea"):
+        mesh = _shore_split(mesh, surface, base_asl)
     return mesh
+
+
+def _shore_split(mesh, surface, base_asl):
+    """Faces at or below the shore band go to the shore slot with the coastline kind's vertex
+    colours (R AO, G surf line, B wet, A bare rock); their vertices are duplicated, so the land
+    faces keep the landform masks. Positions and normals are shared, so nothing opens."""
+    sea = surface.params["sea"]
+    level = _sea_levels(sea)[0]
+    shore_m = float(sea.get("shore_m", 12.0))
+    xy = mesh.positions[:, :2] / 100.0
+    h = mesh.positions[:, 2] / 100.0 + base_asl + surface.drop(xy[:, 0], xy[:, 1])
+    shore_faces = h[mesh.faces].max(axis=1) < level + shore_m
+    if not shore_faces.any():
+        return mesh
+    land = mesh.subset(~shore_faces)
+    shore = mesh.subset(shore_faces)
+    hs = shore.positions[:, 2] / 100.0 + base_asl + surface.drop(shore.positions[:, 0] / 100.0, shore.positions[:, 1] / 100.0)
+    surf_m = float(sea.get("surf_m", 1.5))
+    wet_m = float(sea.get("wet_m", 2.5))
+    noise = Noise(surface.seed + 930)
+    patch = noise.fbm2(shore.positions[:, 0] / 4000.0, shore.positions[:, 1] / 4000.0, 1.0, 3)
+    surf = np.exp(-((hs - level) / surf_m) ** 2) * np.clip(0.8 + 0.4 * patch, 0.0, 1.0)
+    wet = 1.0 - smoothstep(level, level + wet_m, hs)
+    colors = np.stack([shore.colors[:, 0], surf, wet, shore.colors[:, 2]], axis=1)
+    shore.colors = np.clip(colors, 0.0, 1.0)
+    shore.set_slot(sea.get("shore_slot", "Landform_Shore"))
+    from ..mesh import merge
+    return merge([land, shore])
 
 
 def params_curvature(surface):
@@ -985,6 +1206,8 @@ def _map_image(levels, params, extent_km, size):
 def preview_panorama(spec, params, assets, out_dir):
     """Views from the centre at eye height (a 360-degree strip plus telephoto views) with sun
     shadows and aerial perspective, and top-down relief maps of the near and far grids."""
+    if params.get("sea"):
+        return preview_sea(spec, params, assets, out_dir)
     from PIL import Image, ImageDraw
     from .. import preview as pv
     from ..mesh import merge
@@ -1031,6 +1254,155 @@ def preview_panorama(spec, params, assets, out_dir):
     return out
 
 
+def _water_disc(params, radius_m, curvature):
+    """A preview-only water surface at sea level, curved with the Earth like the sectors."""
+    sea = params["sea"]
+    level = _sea_levels(sea)[0]
+    base = float(params["base_asl_m"])
+    n_r, n_a = 90, 720
+    radii = np.concatenate([[0.0], radius_m * np.geomspace(1e-4, 1.0, n_r)])
+    angles = np.linspace(0.0, 2 * math.pi, n_a, endpoint=False)
+    rr, aa = np.meshgrid(radii[1:], angles, indexing="ij")
+    drop = rr * rr / (2.0 * float(params["earth_radius_km"]) * 1000.0) if curvature else 0.0 * rr
+    z = (level - base) - drop
+    pts = np.concatenate([[[0.0, 0.0, level - base]], np.stack([rr * np.cos(aa), rr * np.sin(aa), z], -1).reshape(-1, 3)]) * 100.0
+    faces = [[0, 1 + (k + 1) % n_a, 1 + k] for k in range(n_a)]
+    for i in range(n_r - 1):
+        for k in range(n_a):
+            a0, b0 = 1 + i * n_a + k, 1 + i * n_a + (k + 1) % n_a
+            faces += [[a0, a0 + n_a, b0], [b0, a0 + n_a, b0 + n_a]]
+    mesh = Mesh(pts, np.array(faces), slot="Preview_Water")
+    mesh.compute_normals(180.0)
+    mesh.colors[:] = (1.0, 0.0, 0.0, 0.0)
+    return mesh
+
+
+def _sea_layers(params):
+    """Landform layer colours for a sea panorama's preview: (family, linear RGB) per layer."""
+    from . import kingdom_palette as kp
+    from .. import palette
+    layers = dict(palette.LANDFORM_LAYERS)
+    for name, value in ((params["sea"].get("preview") or {}).get("layers") or {}).items():
+        if isinstance(value, str):
+            layers[name] = (value, kp.slot_color(value))
+        else:
+            layers[name] = (layers.get(name, ("", (0.2, 0.2, 0.2)))[0], tuple(float(v) for v in value))
+    return layers
+
+
+def _sea_map(levels, params, extent_km, size, water_rgb):
+    """Top-down shaded relief with the sea tinted by depth."""
+    from ..preview import _srgb
+    img = _map_image(levels, params, extent_km, size).astype(np.float64) / 255.0
+    xs = np.linspace(extent_km, -extent_km, size) * 1000.0
+    ys = np.linspace(-extent_km, extent_km, size) * 1000.0
+    X, Y = np.meshgrid(xs, ys, indexing="ij")
+    h = np.full(X.shape, np.nan)
+    for level in sorted(levels, key=lambda l: -l.cell):
+        inside = (np.abs(X) < level.radius - 2 * level.cell) & (np.abs(Y) < level.radius - 2 * level.cell)
+        if inside.any():
+            h[inside] = level.sample(level.h, X[inside], Y[inside], 1)
+    sea_level, bed = _sea_levels(params["sea"])
+    depth = np.clip((sea_level - np.nan_to_num(h, nan=sea_level)) / max(sea_level - bed, 1.0), 0.0, 1.0)
+    shallow = np.asarray(_srgb(np.clip(np.asarray(water_rgb) * 2.2, 0, 1)))
+    deep = np.asarray(_srgb(np.asarray(water_rgb)))
+    water = shallow[None, None, :] * (1 - depth[..., None]) + deep[None, None, :] * depth[..., None]
+    wet = (np.nan_to_num(h, nan=sea_level) < sea_level)[..., None]
+    out = np.where(wet, 0.25 * img + 0.75 * water, img)
+    return (np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)
+
+
+def preview_sea(spec, params, assets, out_dir):
+    """Sea panoramas: eye-level views over a curved water disc at sea level (with the inner area
+    as water or land), telephoto views and top-down maps with the sea tinted; copies go to the
+    kingdom review folder."""
+    from PIL import Image, ImageDraw
+    from .. import palette
+    from .. import preview as pv
+    from ..mesh import merge
+    from . import kingdom_palette as kp
+    params = resolve_sea(params)
+    cfg = params["preview"]
+    sea = params["sea"]
+    scfg = sea.get("preview") or {}
+    out = []
+    folder = out_dir / spec.kit
+    folder.mkdir(parents=True, exist_ok=True)
+    far = max(b["r1_km"] for b in params["bands"]) * 1000.0
+    parts = [a.mesh for a in assets]
+    if scfg.get("center", "water") == "land":
+        disc = _vale_disc(params, params["inner"]["radius_km"] * 1000.0 + 50.0)
+        disc.positions[:, 2] = (float(params["inner"]["height_asl_m"]) - float(params["base_asl_m"])) * 100.0
+        parts.append(disc)
+    parts.append(_water_disc(params, far * 1.05, params.get("curvature", True)))
+    mesh = merge(parts)
+    water_rgb = tuple(scfg.get("water", (0.03, 0.07, 0.08)))
+    slot_colors = {"Preview_Water": water_rgb}
+    shore_slot = sea.get("shore_slot", "Landform_Shore")
+    slot_colors[shore_slot] = tuple(0.8 * c for c in kp.slot_color(scfg.get("shore_family", "Ground_WetSand")))
+    for name in mesh.slot_names:
+        if name not in slot_colors and name != "Landform":
+            slot_colors[name] = kp.slot_color(name)
+    light = pv.Lighting.outdoor(cfg["sun_bearing_deg"], cfg["sun_elevation_deg"])
+    t0 = time.time()
+    saved = dict(palette.LANDFORM_LAYERS)
+    # The preview's landform layers (palette.LANDFORM_LAYERS, read at render time) take the
+    # spec's colours for the duration of this preview only.
+    palette.LANDFORM_LAYERS.update(_sea_layers(params))
+    try:
+        shadow = pv.ShadowMap(mesh, light.key[0], 8192)
+        sky_top, sky_horizon = tuple(scfg.get("sky_top", (0.16, 0.25, 0.42))), tuple(scfg.get("sky_horizon", (0.58, 0.66, 0.76)))
+        fog = {"color": sky_horizon, "distance": float(cfg["fog_km"]) * 1e5, "max": 0.92}
+        eye = np.array([0.0, 0.0, (float(scfg.get("eye_asl_m", params["inner"]["height_asl_m"])) + float(cfg["eye_m"])
+                                   - float(params["base_asl_m"])) * 100.0])
+        w, hgt, ss = int(cfg["width"]), int(cfg["height"]), int(cfg["ss"])
+        tiles = []
+        for bearing, fov in cfg["views"]:
+            cam = pv.Camera.look(eye, bearing, 2.0, fov, near=50.0)
+            img = pv.render(mesh, cam, w, hgt, ss, lighting=light, background=(sky_top, sky_horizon), fog=fog,
+                            shadows=shadow, altitude_offset_m=params["base_asl_m"], slot_colors=slot_colors)
+            tile = Image.fromarray(img)
+            ImageDraw.Draw(tile).text((10, 8), f"bearing {bearing:.0f} deg, FOV {fov:.0f}", fill=(20, 20, 30), font=pv._font(18))
+            tiles.append(tile)
+        strip = Image.new("RGB", (w * 2, hgt * ((len(tiles) + 1) // 2)), (0, 0, 0))
+        for i, tile in enumerate(tiles):
+            strip.paste(tile, ((i % 2) * w, (i // 2) * hgt))
+        path = folder / f"{spec.name}_views.png"
+        pv.save_png(strip, path)
+        out.append(path)
+        for k, (bearing, fov, pitch) in enumerate(cfg.get("telephoto", [])):
+            cam = pv.Camera.look(eye, bearing, pitch, fov, near=50.0)
+            img = pv.render(mesh, cam, w, hgt, ss, lighting=light, background=(sky_top, sky_horizon), fog=fog,
+                            shadows=shadow, altitude_offset_m=params["base_asl_m"], slot_colors=slot_colors)
+            path = folder / f"{spec.name}_tele_{k:02d}_{bearing:.0f}.png"
+            pv.save_png(img, path)
+            out.append(path)
+        if cfg.get("map", True) and spec.name in _LAST:
+            _, levels = _LAST[spec.name]
+            for extent in sorted({float(params["levels"][-1]["radius_km"]) if params.get("levels") else 16.0,
+                                  far / 1000.0}):
+                path = folder / f"{spec.name}_map_{extent:.0f}km.png"
+                pv.save_png(_sea_map(levels, params, extent, 1200, water_rgb), path)
+                out.append(path)
+    finally:
+        palette.LANDFORM_LAYERS.clear()
+        palette.LANDFORM_LAYERS.update(saved)
+    continent = scfg.get("continent")
+    if not continent:
+        parts_ = Path(spec.path or "").parts
+        if "kingdoms" in parts_ and parts_.index("kingdoms") + 1 < len(parts_) - 1:
+            continent = parts_[parts_.index("kingdoms") + 1]
+    if continent:
+        dest = kp.kingdom_preview_dir(continent)
+        dest.mkdir(parents=True, exist_ok=True)
+        for p_ in list(out):
+            target = dest / p_.name
+            target.write_bytes(p_.read_bytes())
+            out.append(target)
+    print(f"  sea panorama previews {time.time() - t0:.1f}s")
+    return out
+
+
 @generator("mountain_panorama", DEFAULTS, "true-distance ring of eroded ranges in depth bands, one Nanite mesh per sector",
            preview=preview_panorama)
 def build_panorama(spec, params, log=print):
@@ -1038,6 +1410,7 @@ def build_panorama(spec, params, log=print):
         if band.get("character", "alpine") not in CHARACTERS:
             raise ValueError(f"band {band['name']}: character must be one of {sorted(CHARACTERS)}")
     t0 = time.time()
+    params = resolve_sea(params)
     macro, levels = build_levels(params, spec.seed, log)
     base = float(params["base_asl_m"])
     assets = []
@@ -1053,6 +1426,9 @@ def build_panorama(spec, params, log=print):
                       "base_asl_m": base}
             if index == 0 and band is params["bands"][0]:
                 extras["anchors"] = anchors
+            if params.get("sea"):
+                extras["sea_level_asl_m"] = _sea_levels(params["sea"])[0]
+                extras["shore_slot"] = params["sea"].get("shore_slot", "Landform_Shore")
             assets.append(Asset(name, mesh, nanite=True, collision="none", pivot="world",
                                 two_sided_distance_field=True, full_precision_uvs=True, preview=False, extras=extras))
     for feature in params.get("features", []):

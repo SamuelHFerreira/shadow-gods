@@ -1,0 +1,27 @@
+{
+  "kind": "coastline",
+  "name": "Coast_MoonhytheDyke",
+  "kit": "Tidemarch_Coast",
+  "seed": 6101,
+  "params": {
+    "continent": "tidemarch",
+    "polyline": [[0, -27000], [800, -13000], [600, 0], [-2500, 12000], [-1500, 27000]],
+    "edge_height_cm": [1500, 1500, 620, 650, 2200],
+    "sea_level_cm": 0,
+    "tide_range_cm": 1000,
+    "seabed_cm": -3000,
+    "segments": [
+      {"profile": "revetment", "rock": "Stone_GraniteAshlar", "sediment": "Ground_WetSand", "pile": "Wood_Weathered",
+       "waling": "Wood_Tarred", "slope": 2.0, "pile_spacing_m": 4.0},
+      {"profile": "reed", "sediment": "Ground_Mud", "rock": "Stone_ShaleBlack", "flat_cm": 430, "flat_m": 45, "flat_drop_cm": 260,
+       "creek_cm": 90},
+      {"profile": "beach", "sediment": "Ground_WetSand", "rock": "Stone_ShaleBlack", "berm_cm": 50, "face_slope": 0.06, "dune_m": 1.2},
+      {"profile": "sea_stacks", "rock": "Stone_ShaleBlack", "sediment": "Ground_WetSand", "top": "Grass_Straw", "stack_kind": "bedded",
+       "count": 2, "height_m": [12, 20], "radius_m": [4, 6], "bed_m": 1.1, "bed_relief_m": 0.4, "joint_m": 6.0, "face_deg": 78}
+    ],
+    "quad_m": 0.8,
+    "sector_m": 100
+  },
+  "inspired_by": ["GDD/continents/continent-06-tidemarch.md: the Ring-Dyke's seaward face (granite revetment at 1:2, timber breakwater piles every 4 m), the Flats, salt marsh, black shale headlands; moon-tides of 5 m either side"],
+  "notes": "Example coastline for Moonhythe: the Ring-Dyke's armoured seaward face with its breakwater piles, a salt marsh of reeds, a grey sand beach and a black shale headland with two bedded stacks. Tide range 10 m (the normal moon-tide)."
+}

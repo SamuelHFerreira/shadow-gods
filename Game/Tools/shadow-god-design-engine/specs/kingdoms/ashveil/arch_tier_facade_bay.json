@@ -1,0 +1,63 @@
+{
+ "kind": "arch_kit",
+ "name": "Ballast_TierFacadeBay",
+ "kit": "Ashveil",
+ "seed": 11,
+ "params": {
+  "piece": "facade_bay",
+  "style": "ashveil_basalt",
+  "continent": "ashveil",
+  "width_cm": 600.0,
+  "storeys": [
+   {
+    "height": 350.0,
+    "openings": [
+     {
+      "kind": "door",
+      "u": 0.0,
+      "bottom": 15.0
+     },
+     {
+      "kind": "window",
+      "u": -195.0,
+      "bottom": 110.0
+     },
+     {
+      "kind": "window",
+      "u": 195.0,
+      "bottom": 110.0,
+      "lit": true
+     }
+    ]
+   },
+   {
+    "height": 350.0,
+    "openings": [
+     {
+      "kind": "window",
+      "u": -150.0
+     },
+     {
+      "kind": "window",
+      "u": 150.0,
+      "lit": true
+     }
+    ]
+   }
+  ],
+  "lamps": [
+   {
+    "u": -95.0,
+    "v": 255.0
+   },
+   {
+    "u": 95.0,
+    "v": 255.0
+   }
+  ]
+ },
+ "inspired_by": [
+  "GDD/continents/continent-03-ashveil.md, Art direction (architecture kit)"
+ ],
+ "notes": "A tier facade bay of Ballast: 6 m wide, 7 m tall, carved into the shaft wall; a segmental-arch door 1.6 x 2.1 m with stepped voussoirs, windows 1.2 x 0.9 m with 0.8 m reveals and stepped lintels, iron strap bands with rivets every 1.1 m, ember lamps."
+}

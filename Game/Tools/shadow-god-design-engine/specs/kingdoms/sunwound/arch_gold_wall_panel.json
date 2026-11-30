@@ -1,0 +1,17 @@
+{
+ "kind": "arch_kit",
+ "name": "Gildmaw_GoldWallPanel",
+ "kit": "Sunwound",
+ "seed": 41,
+ "params": {
+  "piece": "gold_wall_panel",
+  "style": "sunwound_gilt",
+  "continent": "sunwound",
+  "width_cm": 800.0,
+  "height_cm": 640.0
+ },
+ "inspired_by": [
+  "GDD/continents/continent-07-sunwound.md, Art direction (architecture kit)"
+ ],
+ "notes": "A Gold Wall panel: 8 x 6.4 m, no openings; gilt leaf squares over limewash plaster, broken towards the top and bottom edges, on a soot-basalt plinth under a plain coping. Tiles along the street."
+}

@@ -1,0 +1,19 @@
+{
+ "kind": "arch_kit",
+ "name": "Gildmaw_ToothColumn",
+ "kit": "Sunwound",
+ "seed": 42,
+ "params": {
+  "piece": "tooth_column",
+  "style": "sunwound_gilt",
+  "continent": "sunwound",
+  "height_cm": 4000.0,
+  "base_cm": 600.0,
+  "tip_cm": 200.0,
+  "curve_deg": 5.0
+ },
+ "inspired_by": [
+  "GDD/continents/continent-07-sunwound.md, Art direction (architecture kit)"
+ ],
+ "notes": "A tooth column of the Crown of Teeth: 40 m of soot basalt in turned drums, 6 m thick at the base tapering to 2 m, curved 5 degrees towards the Wound (+X), a 3 m gilt band near the tip."
+}

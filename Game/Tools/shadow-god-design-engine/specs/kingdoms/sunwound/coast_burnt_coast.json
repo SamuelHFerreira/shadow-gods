@@ -1,0 +1,28 @@
+{
+  "kind": "coastline",
+  "name": "Coast_BurntCoast",
+  "kit": "Sunwound_Coast",
+  "seed": 7101,
+  "params": {
+    "continent": "sunwound",
+    "polyline": [[0, -24000], [4000, -9000], [3000, 6000], [0, 24000]],
+    "edge_height_cm": [8500, 9000, 7000, 8000],
+    "sea_level_cm": 0,
+    "tide_range_cm": 200,
+    "seabed_cm": -3500,
+    "width_m": 130,
+    "segments": [
+      {"profile": "cliff", "rock": "Stone_BurntCliff", "sediment": "Ground_Scorched", "top": "Ground_Scorched", "face_deg": 84,
+       "bed_m": 4.5, "bed_relief_m": 0.8, "gully_m": 2.6, "joint_m": 16, "joint_depth_m": 1.6, "talus": 0.16, "bays_m": 12, "bay_m": 90,
+       "platform_m": 16},
+      {"profile": "sea_stacks", "rock": "Stone_BurntCliff", "sediment": "Ground_Scorched", "top": "Ground_Scorched", "face_deg": 80,
+       "stack_kind": "bedded", "count": 3, "height_m": [30, 55], "radius_m": [6, 10], "offset_m": [45, 85], "bed_m": 4.0, "bays_m": 14},
+      {"profile": "cliff", "rock": "Stone_BurntCliff", "sediment": "Ground_Scorched", "top": "Ground_Scorched", "face_deg": 82,
+       "bed_m": 3.8, "gully_m": 2.2, "bays_m": 10}
+    ],
+    "quad_m": 0.9,
+    "sector_m": 110
+  },
+  "inspired_by": ["GDD/continents/continent-07-sunwound.md: the Burnt Coast, sheer red-black sea cliffs rising from the Gilt Deep"],
+  "notes": "Example coastline for the Sunwound's Burnt Coast where the Inflow lifts ships onto the plateau: 70-90 m red-black cliffs in thick beds with gullies, a broken stretch with bedded stacks. The real cliffs are 300-600 m; this is a landing-scale section."
+}

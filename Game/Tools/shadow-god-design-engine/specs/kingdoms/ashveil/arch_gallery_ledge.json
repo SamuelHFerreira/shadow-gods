@@ -1,0 +1,19 @@
+{
+ "kind": "arch_kit",
+ "name": "Ballast_GalleryLedge",
+ "kit": "Ashveil",
+ "seed": 12,
+ "params": {
+  "piece": "gallery_ledge",
+  "style": "ashveil_basalt",
+  "continent": "ashveil",
+  "arc_cm": 1200.0,
+  "depth_cm": 1500.0,
+  "radius_cm": 3750.0,
+  "hazard": true
+ },
+ "inspired_by": [
+  "GDD/continents/continent-03-ashveil.md, Art direction (architecture kit)"
+ ],
+ "notes": "A gallery ledge module: 12 m of arc round the shaft (void edge at 37.5 m), 15 m deep, stepped corbels every 3 m projecting 1.2 m, a 1.0 m iron rail on a 0.4 m kerb with sulphur hazard paint."
+}

@@ -1,0 +1,26 @@
+{
+  "kind": "coastline",
+  "name": "Coast_CinderCoast",
+  "kit": "Ashveil_Coast",
+  "seed": 3101,
+  "params": {
+    "continent": "ashveil",
+    "polyline": [[0, -26000], [3500, -13000], [2500, 0], [-500, 13000], [0, 26000]],
+    "edge_height_cm": [2600, 2400, 520, 480, 1600],
+    "sea_level_cm": 0,
+    "tide_range_cm": 250,
+    "seabed_cm": -3000,
+    "segments": [
+      {"profile": "cliff", "rock": "Stone_CitadelBasalt", "sediment": "Ground_BlackSand", "top": "Ground_AshFall",
+       "bed_m": 3.2, "bed_relief_m": 0.55, "joint_m": 3.6, "joint_depth_m": 0.7, "face_deg": 83, "bays_m": 9},
+      {"profile": "beach", "sediment": "Ground_BlackSand", "rock": "Stone_CitadelBasalt", "dune_m": 1.8, "face_slope": 0.11},
+      {"profile": "beach", "sediment": "Ground_BlackSand", "rock": "Stone_CitadelBasalt", "dune_m": 1.0, "face_slope": 0.1},
+      {"profile": "sea_stacks", "rock": "Stone_CitadelBasalt", "sediment": "Ground_BlackSand", "top": "Ground_AshFall",
+       "stack_kind": "columns", "count": 3, "height_m": [14, 26], "radius_m": [4, 7], "joint_m": 3.0, "bed_m": 2.6}
+    ],
+    "quad_m": 0.8,
+    "sector_m": 100
+  },
+  "inspired_by": ["GDD/continents/continent-03-ashveil.md: the Cinder Coast (black sand, pumice rafts, sea-stacks of cooled lava) and Pumice Quay"],
+  "notes": "Example coastline for Ashveil's Cinder Coast near Pumice Quay: a basalt cliff in thick lava beds, two black-sand beaches and a broken rocky shore with three columnar-basalt stacks offshore. Site-local; the sea lies on the -X side."
+}

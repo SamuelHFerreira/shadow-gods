@@ -58,6 +58,27 @@ class SdfTests(unittest.TestCase):
             self.assertGreater(m.n_faces, 100)
             self.assertGreater(m.volume(), 0)
 
+    def test_round_cone(self):
+        a, b = np.array([0.0, 0.0, 0.0]), np.array([0.0, 0.0, 100.0])
+        cone = sdf.round_cone(a, b, 20.0, 5.0)
+        pts = np.array([[0.0, 0.0, -20.0], [0.0, 0.0, 105.0], [20.0, 0.0, 0.0], [0.0, 0.0, 50.0], [0.0, 0.0, -30.0], [40.0, 0.0, 0.0]])
+        d = cone(pts)
+        np.testing.assert_allclose(d[:3], 0.0, atol=1e-6)        # on the end spheres and the wide rim
+        self.assertLess(d[3], -5.0)                               # inside on the axis
+        self.assertAlmostEqual(d[4], 10.0, places=6)              # beyond the wide end
+        self.assertAlmostEqual(d[5], 20.0, places=4)              # beside the wide end
+        # Its distance is exact: brute force against the surface of the swept spheres.
+        t = np.linspace(0.0, 1.0, 2001)[:, None]
+        rng = np.random.default_rng(1)
+        q = rng.uniform(-60.0, 160.0, (200, 3))
+        centres = a + t * (b - a)
+        radii = 20.0 + t[:, 0] * (5.0 - 20.0)
+        brute = (np.linalg.norm(q[:, None, :] - centres[None], axis=2) - radii[None]).min(axis=1)
+        outside = brute > 0
+        np.testing.assert_allclose(cone(q)[outside], brute[outside], atol=0.05)
+        m = mesher.mesh_sdf(cone, 1.5)
+        self.assertEqual(m.validate(watertight=True), [])
+
     def test_ao_and_convexity(self):
         shape = sdf.box((20, 20, 20))
         pts = np.array([[20.0, 0, 0], [20.0, 20.0, 0]])

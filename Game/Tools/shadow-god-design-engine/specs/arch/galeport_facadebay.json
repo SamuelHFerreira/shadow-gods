@@ -1,0 +1,19 @@
+{
+ "kind": "arch_kit",
+ "name": "Galeport_FacadeBay",
+ "kit": "Arch",
+ "seed": 51,
+ "params": {
+  "piece": "facade_bay",
+  "style": "galeport_limestone",
+  "storeys_count": 3,
+  "parapet": {
+   "kind": "balustrade",
+   "height_cm": 80.0
+  }
+ },
+ "inspired_by": [
+  "blueprint/regions.json"
+ ],
+ "notes": "Galeport preset check: rusticated limestone ashlar, round-arched door and windows with keystones, floor bands, cornice and balustrade (blueprint regions.galeport proportions)."
+}

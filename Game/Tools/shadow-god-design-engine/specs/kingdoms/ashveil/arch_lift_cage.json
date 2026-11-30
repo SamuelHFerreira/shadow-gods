@@ -1,0 +1,18 @@
+{
+ "kind": "arch_kit",
+ "name": "Ballast_LiftCage",
+ "kit": "Ashveil",
+ "seed": 13,
+ "params": {
+  "piece": "lift_cage",
+  "style": "ashveil_basalt",
+  "continent": "ashveil",
+  "width_cm": 500.0,
+  "depth_cm": 400.0,
+  "height_cm": 300.0
+ },
+ "inspired_by": [
+  "GDD/continents/continent-03-ashveil.md, Art direction (architecture kit)"
+ ],
+ "notes": "A tier-lift cage: 5 x 4 x 3 m, riveted angle-iron frame, barred walls, a scissor gate, sulphur hazard bands, guide shoes on the slot's I-beam rails, a hoist shackle and a caged ember lamp."
+}
