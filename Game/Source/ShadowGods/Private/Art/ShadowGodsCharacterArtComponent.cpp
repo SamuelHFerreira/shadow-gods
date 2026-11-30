@@ -1,5 +1,6 @@
 #include "Art/ShadowGodsCharacterArtComponent.h"
 #include "Art/ShadowGodsArtSubsystem.h"
+#include "Art/ShadowGodsGearKit.h"
 #include "Art/ShadowGodsImpactFlash.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Art/ShadowGodsMeshBuilder.h"
@@ -10,12 +11,16 @@
 #include "Animation/AnimSequenceBase.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "Rendering/SkeletalMeshRenderData.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "ProceduralMeshComponent.h"
+#include "ShadowGods.h"
 #include "ShadowGodsGameplayTags.h"
 
 namespace ShadowGodsCharacterArt
@@ -528,6 +533,14 @@ bool UShadowGodsCharacterArtComponent::TryDress()
 	}
 
 	const FLook Look = MakeLook(Archetype, Race);
+	if (TryDressKit(Look, Archetype, Race))
+	{
+		bCaster = Look.bCaster;
+		bKitDressed = true;
+		DressedArchetype = Archetype;
+		bDressed = true;
+		return true;
+	}
 	USkeletalMesh* Skeletal = Art->GetMannequin(Look.bFemale);
 	UClass* AnimClass = Art->GetMannequinAnimClass();
 	if (!Skeletal || !AnimClass)
@@ -585,7 +598,7 @@ bool UShadowGodsCharacterArtComponent::TryDress()
 
 void UShadowGodsCharacterArtComponent::Undress()
 {
-	for (UProceduralMeshComponent* Piece : Gear)
+	for (UPrimitiveComponent* Piece : Gear)
 	{
 		if (Piece)
 		{
@@ -593,6 +606,30 @@ void UShadowGodsCharacterArtComponent::Undress()
 		}
 	}
 	Gear.Reset();
+	for (USkeletalMeshComponent* Garment : Garments)
+	{
+		if (Garment)
+		{
+			Garment->DestroyComponent();
+		}
+	}
+	Garments.Reset();
+	KitPieces.Reset();
+	KitPhase2.Reset();
+	BodyBaseColors.Reset();
+	if (TargetMesh)
+	{
+		for (int32 LOD = 0; LOD < TargetMesh->GetNumLODs(); ++LOD)
+		{
+			TargetMesh->ShowAllMaterialSections(LOD);
+		}
+		if (bHeadBoneHidden)
+		{
+			TargetMesh->UnHideBoneByName(TEXT("head"));
+		}
+	}
+	bHeadBoneHidden = false;
+	bKitDressed = false;
 	ShieldPiece = nullptr;
 	ShieldMaterials.Reset();
 	WeaponMaterials.Reset();
@@ -1129,6 +1166,289 @@ void UShadowGodsCharacterArtComponent::BuildGear(const FLook& Look)
 	}
 }
 
+bool UShadowGodsCharacterArtComponent::TryDressKit(const FLook& Look, FName Archetype, FName Race)
+{
+	using namespace ShadowGodsGearKit;
+	UShadowGodsArtSubsystem* Art = UShadowGodsArtSubsystem::Get(GetOwner());
+	USkeletalMeshComponent* Mesh = TargetMesh;
+	const FGearLook* Kit = FindLook(Archetype);
+	if (!Art || !Mesh || !Kit || FParse::Param(FCommandLine::Get(), TEXT("NoGearKit")))
+	{
+		return false;
+	}
+	const bool bQuinn = FCString::Strcmp(Kit->Body, TEXT("Quinn")) == 0;
+	UClass* AnimClass = Art->GetMannequinAnimClass();
+	if (!AnimClass)
+	{
+		return false;
+	}
+
+	// Every piece must exist, or the figure keeps its procedural look whole.
+	struct FItem
+	{
+		const FGearPiece* Piece;
+		UStaticMesh* StaticMesh;
+		FString Side;
+		bool bAnySide;
+		EGearRole Role;
+	};
+	TArray<FItem> Items;
+	TArray<FString> Missing;
+	auto AddItem = [&](const FString& Name, const TCHAR* Side, EGearRole Role)
+	{
+		const FGearPiece* Piece = FindPiece(Name);
+		UStaticMesh* StaticMesh = Piece ? Art->GetGearMesh(Piece->Kit, Piece->Name) : nullptr;
+		if (!StaticMesh || Attaches(*Piece, bQuinn).Num() == 0)
+		{
+			Missing.Add(Name);
+			return;
+		}
+		Items.Add({ Piece, StaticMesh, Side ? FString(Side) : FString(), Side == nullptr, Role });
+	};
+	TArray<FString> Hide = SplitList(Kit->Hide);
+	const FGearRaceHead* RaceHead = FindRaceHead(Race, bQuinn);
+	if (Kit->bRaceHead && RaceHead)
+	{
+		const TArray<FString> Hair = SplitList(RaceHead->Hair);
+		for (const FString& Name : SplitList(RaceHead->Pieces))
+		{
+			if (Kit->bRaceHair || !Hair.Contains(Name))
+			{
+				AddItem(Name, nullptr, EGearRole::None);
+			}
+		}
+		Hide.AddUnique(TEXT("Body_Head"));
+	}
+	for (int32 Index = 0; Index < Kit->NumItems; ++Index)
+	{
+		AddItem(Kit->Items[Index].Piece, Kit->Items[Index].Side, Kit->Items[Index].Role);
+	}
+	if (Missing.Num() > 0)
+	{
+		static TSet<FName> Reported;
+		if (!Reported.Contains(Archetype))
+		{
+			Reported.Add(Archetype);
+			UE_LOG(LogShadowGods, Display, TEXT("Art: gear kit incomplete for %s (missing %s); using the procedural look."), *Archetype.ToString(), *FString::Join(Missing, TEXT(", ")));
+		}
+		return false;
+	}
+
+	// The region-split body with its garments; without them the plain mannequin dressed in the
+	// garments' cloth families (still clothing, not a tinted nude body).
+	const TArray<TPair<FString, FString>> GarmentList = SplitPairs(Kit->Garments);
+	USkeletalMesh* Body = Art->GetGarmentBody(bQuinn);
+	TArray<TPair<USkeletalMesh*, FString>> GarmentMeshes;
+	bool bSkinned = Body != nullptr;
+	for (const TPair<FString, FString>& Garment : GarmentList)
+	{
+		USkeletalMesh* GarmentMesh = Art->GetGarment(bQuinn, Garment.Key);
+		bSkinned &= GarmentMesh != nullptr;
+		GarmentMeshes.Emplace(GarmentMesh, Garment.Value);
+	}
+	USkeletalMesh* Skeletal = bSkinned ? Body : Art->GetMannequin(bQuinn);
+	if (!Skeletal)
+	{
+		return false;
+	}
+
+	Mesh->SetSkeletalMeshAsset(Skeletal);
+	Mesh->SetAnimInstanceClass(AnimClass);
+	Mesh->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -FigureHalfHeight), FRotator(0.f, -90.f, 0.f));
+	Mesh->SetRelativeScale3D(Look.Scale);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetVisibility(true);
+	Mesh->bCastDynamicShadow = true;
+	if (UAnimInstance* Instance = Mesh->GetAnimInstance())
+	{
+		Instance->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+	}
+
+	BodyMaterials.Reset();
+	BodyBaseColors.Reset();
+	auto Dress = [&](UMeshComponent* Component, int32 Slot, const FString& Family)
+	{
+		UMaterialInterface* Base = Art->GetFamily(Family);
+		if (!Base)
+		{
+			Base = Art->GetFamily(TEXT("Default"));
+		}
+		UMaterialInstanceDynamic* Material = Base ? Component->CreateDynamicMaterialInstance(Slot, Base) : nullptr;
+		if (Material)
+		{
+			// Garment UVs are in centimetres; families tuned for sails and awnings tile over metres,
+			// which would turn a shirt's weave into burlap squares. Nothing on a character tiles
+			// coarser than 40 cm.
+			float UVScale = 0.f;
+			if (Component != Mesh && Material->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("UVScale")), UVScale) && UVScale > 0.f && UVScale < 1.f / 40.f)
+			{
+				Material->SetScalarParameterValue(TEXT("UVScale"), 1.f / 40.f);
+			}
+			FLinearColor Color = FLinearColor::White;
+			Material->GetVectorParameterValue(FHashedMaterialParameterInfo(ColorParameter), Color);
+			BodyMaterials.Add(Material);
+			BodyBaseColors.Add(Color);
+		}
+	};
+	if (bSkinned)
+	{
+		TMap<FString, FString> Slots;
+		for (const TPair<FString, FString>& Pair : SplitPairs(Kit->BodySlots))
+		{
+			Slots.Add(Pair.Key, Pair.Value);
+		}
+		const TArray<FName> SlotNames = Mesh->GetMaterialSlotNames();
+		for (int32 Slot = 0; Slot < SlotNames.Num(); ++Slot)
+		{
+			const FString* Family = Slots.Find(SlotNames[Slot].ToString());
+			Dress(Mesh, Slot, Family ? *Family : FString(Kit->Skin));
+		}
+		// Hide the regions the garments cover, and the look's own (a replaced head, a wraith's legs).
+		TSet<FString> Hidden(Hide);
+		bool bTunic = false;
+		bool bTrousers = false;
+		for (const TPair<FString, FString>& Garment : GarmentList)
+		{
+			Hidden.Append(GarmentCovers(bQuinn, Garment.Key));
+			bTunic |= Garment.Key == TEXT("Tunic");
+			bTrousers |= Garment.Key == TEXT("Trousers");
+		}
+		if (bTunic && bTrousers)
+		{
+			Hidden.Add(TEXT("Body_Pelvis"));
+		}
+		if (const FSkeletalMeshRenderData* Render = Skeletal->GetResourceForRendering())
+		{
+			for (int32 LOD = 0; LOD < Render->LODRenderData.Num(); ++LOD)
+			{
+				const TArray<FSkelMeshRenderSection>& Sections = Render->LODRenderData[LOD].RenderSections;
+				for (int32 Section = 0; Section < Sections.Num(); ++Section)
+				{
+					const int32 MaterialIndex = Sections[Section].MaterialIndex;
+					if (SlotNames.IsValidIndex(MaterialIndex) && Hidden.Contains(SlotNames[MaterialIndex].ToString()))
+					{
+						Mesh->ShowMaterialSection(MaterialIndex, Section, false, LOD);
+					}
+				}
+			}
+		}
+		for (const TPair<USkeletalMesh*, FString>& Garment : GarmentMeshes)
+		{
+			USkeletalMeshComponent* Component = NewObject<USkeletalMeshComponent>(GetOwner());
+			Component->SetupAttachment(Mesh);
+			Component->SetSkeletalMeshAsset(Garment.Key);
+			Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Component->SetCanEverAffectNavigation(false);
+			Component->bCastDynamicShadow = true;
+			Component->RegisterComponent();
+			Component->SetLeaderPoseComponent(Mesh);
+			for (int32 Slot = 0; Slot < Component->GetNumMaterials(); ++Slot)
+			{
+				Dress(Component, Slot, Garment.Value);
+			}
+			Garments.Add(Component);
+		}
+	}
+	else
+	{
+		// The mannequin's two slots (legs and head, torso) in the trousers' and tunic's cloth.
+		const FString Torso = GarmentList.Num() > 0 ? GarmentList[0].Value : FString(Kit->Skin);
+		const FString Legs = GarmentList.Num() > 1 ? GarmentList[1].Value : Torso;
+		for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
+		{
+			Dress(Mesh, Slot, Slot == 0 ? Legs : Torso);
+		}
+		if (Hide.Contains(TEXT("Body_Head")))
+		{
+			Mesh->HideBoneByName(TEXT("head"), EPhysBodyOp::PBO_None);
+			bHeadBoneHidden = true;
+		}
+	}
+
+	// Rigid pieces on the bones. Head pieces keep true proportions whatever the race's body scale.
+	const float ArchetypeScale = MakeLook(Archetype, NAME_None).Scale.X;
+	const float HeadScale = ArchetypeScale * (RaceHead ? RaceHead->HeadScale : 1.f);
+	for (const FItem& Item : Items)
+	{
+		for (const FGearAttach& Attach : Attaches(*Item.Piece, bQuinn))
+		{
+			if (!Item.bAnySide && Item.Side != Attach.Side)
+			{
+				continue;
+			}
+			UStaticMeshComponent* Piece = NewObject<UStaticMeshComponent>(GetOwner());
+			const FName Bone(Attach.Bone);
+			const FTransform Relative(FQuat(Attach.Rotation), FVector(Attach.Translation), FVector(Attach.Scale));
+			const bool bHead = Bone == TEXT("head");
+			Piece->SetupAttachment(Mesh, Bone);
+			Piece->SetRelativeTransform(Relative);
+			Piece->SetStaticMesh(Item.StaticMesh);
+			Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Piece->SetCanEverAffectNavigation(false);
+			Piece->SetUsingAbsoluteScale(bHead);
+			Piece->RegisterComponent();
+			if (bHead)
+			{
+				Piece->SetWorldScale3D(FVector(Attach.Scale) * HeadScale);
+			}
+			Gear.Add(Piece);
+			KitPieces.Add(FString(Item.Piece->Name) + TEXT(":") + Attach.Side, Piece);
+			if (Item.Role == EGearRole::Main || Item.Role == EGearRole::Off)
+			{
+				for (int32 Slot = 0; Slot < Piece->GetNumMaterials(); ++Slot)
+				{
+					if (UMaterialInstanceDynamic* Material = Piece->CreateDynamicMaterialInstance(Slot))
+					{
+						WeaponMaterials.Add(Material);
+					}
+				}
+			}
+			else if (Item.Role == EGearRole::Shield && !ShieldPiece)
+			{
+				ShieldPiece = Piece;
+				ShieldRest = Relative;
+				for (int32 Slot = 0; Slot < Piece->GetNumMaterials(); ++Slot)
+				{
+					ShieldMaterials.Add(Piece->CreateDynamicMaterialInstance(Slot));
+				}
+			}
+		}
+	}
+	KitPhase2 = SplitPairs(Kit->Phase2);
+	BaseBodyTint = FLinearColor::White;
+	return true;
+}
+
+void UShadowGodsCharacterArtComponent::SetKitEnraged(bool bEnraged)
+{
+	// The body and garments flush ember-red; a phase change swaps pieces (the beast's head turns).
+	const FLinearColor Flush = bEnraged ? FLinearColor(1.25f, 0.5f, 0.42f) : FLinearColor::White;
+	for (int32 Index = 0; Index < BodyMaterials.Num(); ++Index)
+	{
+		if (BodyMaterials[Index] && BodyBaseColors.IsValidIndex(Index))
+		{
+			BodyMaterials[Index]->SetVectorParameterValue(ColorParameter, BodyBaseColors[Index] * Flush);
+		}
+	}
+	UShadowGodsArtSubsystem* Art = UShadowGodsArtSubsystem::Get(GetOwner());
+	for (const TPair<FString, FString>& Swap : KitPhase2)
+	{
+		const ShadowGodsGearKit::FGearPiece* Piece = ShadowGodsGearKit::FindPiece(bEnraged ? Swap.Value : Swap.Key);
+		UStaticMesh* StaticMesh = (Piece && Art) ? Art->GetGearMesh(Piece->Kit, Piece->Name) : nullptr;
+		if (!StaticMesh)
+		{
+			continue;
+		}
+		for (const TPair<FString, TObjectPtr<UStaticMeshComponent>>& Entry : KitPieces)
+		{
+			if (Entry.Value && Entry.Key.StartsWith(Swap.Key + TEXT(":")))
+			{
+				Entry.Value->SetStaticMesh(StaticMesh);
+			}
+		}
+	}
+}
+
 UAnimMontage* UShadowGodsCharacterArtComponent::PlayAnimation(UAnimSequenceBase* Animation, float PlayRate, float StartAt, float BlendIn, int32 LoopCount)
 {
 	UAnimInstance* Instance = TargetMesh ? TargetMesh->GetAnimInstance() : nullptr;
@@ -1443,7 +1763,14 @@ void UShadowGodsCharacterArtComponent::TickComponent(float DeltaTime, ELevelTick
 	if (Owner->IsEnraged() != bWasEnraged)
 	{
 		bWasEnraged = Owner->IsEnraged();
-		SetBodyTint(bWasEnraged ? BaseBodyTint * FLinearColor(1.25f, 0.5f, 0.42f) : BaseBodyTint);
+		if (bKitDressed)
+		{
+			SetKitEnraged(bWasEnraged);
+		}
+		else
+		{
+			SetBodyTint(bWasEnraged ? BaseBodyTint * FLinearColor(1.25f, 0.5f, 0.42f) : BaseBodyTint);
+		}
 	}
 
 	UpdateGuard(DeltaTime, Owner->HasGameplayTag(ShadowGodsGameplayTags::State_Blocking));

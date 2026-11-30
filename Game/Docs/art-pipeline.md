@@ -116,20 +116,28 @@ Art is skipped on dedicated servers and in `-nullrhi` runs.
   - the barrow's ruined masonry, flagstones, sarcophagus, skull piles and banners bearing Antiga
     Alexandria's crescent-and-star;
   - the eclipse and its corona.
-- **Characters** (`UShadowGodsCharacterArtComponent`): the mannequin, with these looks.
-
-  | Character | Look |
-  |---|---|
-  | Warrior | Dark steel armour, sword, crimson kite shield, great helm |
-  | Cleric | Pale robes over mail, mace, buckler |
-  | Sorcerer | Violet robes, hood, rune staff |
-  | Rogue | Leather, hood, two daggers |
-  | Wights | Bone and rust, glowing green eyes |
-  | Cultists | Violet robes with green-fire staffs |
-  | Beastkin Alpha | Fur and horns, turns red in its second phase |
-  | Barrow Warden | Rusted plate, horned helm, great blade |
-
-  Race changes the build: dwarves are stocky, halflings small, elves slender.
+- **Characters** (`UShadowGodsCharacterArtComponent`): the mannequin, dressed from the generated
+  gear kit (the SGDE toolkit, `Game/Tools/shadow-god-design-engine`, specs in `specs/gear`,
+  `specs/heads` and `specs/garments`):
+  - **Body and undersuit.** `SKM_SGBody_<Manny|Quinn>` is the mannequin split into one material
+    slot per body region. Skinned garments (`SKM_Garment_<Body>_Tunic`, `_Trousers`, `_Boots`) on
+    the same skeleton follow it with `SetLeaderPoseComponent`; the regions they cover are hidden
+    (`ShowMaterialSection`), and each look dresses them in blueprint material families
+    (`MI_SGDE_<Family>`). The garments' importer is `sgde/skinning_ue.py`.
+  - **Rigid pieces** (`/ShadowGodsArt/Meshes/Gear/SM_Gear_*`): helmets and hats, stylised heads
+    with hair and beards (the mannequin's head is hidden under them), skulls, beast heads, hoods
+    and masks, armour plates, belts and straps, split skirt and coat-tail panels on the thigh
+    bones, capes, weapons at rest angles from the idle pose, and shields. Where each attaches
+    (bone, transform, per body and side) and what every look wears come from one generated table,
+    `Private/Art/ShadowGodsGearKitTable.inl` (`python3 -m sgde.generators.gear_table`, from the
+    SGDE manifest and `specs/gear/_looks.json`).
+  - **Races** choose the head (a dwarf's broad face and braided beard, an elf's pointed ears, a
+    halfling's rounder face) and keep its true proportions whatever the body's race scale.
+  - **Fallbacks.** Without the garments the plain mannequin is dressed in the garments' cloth
+    families; when any kit piece is missing the look reverts to the earlier procedural one (shapes
+    built at load time, a tinted mannequin). `-NoGearKit` forces that procedural look.
+  - `python3 -m sgde.generators.gear_preview all` renders every look on the idle-posed body
+    (`<art root>/Source/Design/previews/gear`) before Unreal sees it.
 
   Animation follows replicated gameplay state:
   - attack swings are time-stretched so the impact lands when the hit does, while the weapon

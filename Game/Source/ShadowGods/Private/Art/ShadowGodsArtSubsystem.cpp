@@ -2,6 +2,7 @@
 #include "Animation/AnimSequenceBase.h"
 #include "Engine/GameInstance.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -180,6 +181,29 @@ USkeletalMesh* UShadowGodsArtSubsystem::GetMannequin(bool bFemale)
 {
 	const TCHAR* Leaf = bFemale ? TEXT("SKM_Quinn_Simple") : TEXT("SKM_Manny_Simple");
 	return Cast<USkeletalMesh>(LoadCached(FString::Printf(TEXT("%s/Characters/Mannequins/Meshes/%s.%s"), MountRoot, Leaf, Leaf), USkeletalMesh::StaticClass()));
+}
+
+UStaticMesh* UShadowGodsArtSubsystem::GetGearMesh(const FString& Kit, const FString& Name)
+{
+	return Cast<UStaticMesh>(LoadCached(FString::Printf(TEXT("%s/Meshes/%s/SM_%s.SM_%s"), MountRoot, *Kit, *Name, *Name), UStaticMesh::StaticClass()));
+}
+
+USkeletalMesh* UShadowGodsArtSubsystem::GetGarmentBody(bool bFemale)
+{
+	const TCHAR* Leaf = bFemale ? TEXT("SKM_SGBody_Quinn") : TEXT("SKM_SGBody_Manny");
+	return Cast<USkeletalMesh>(LoadCached(FString::Printf(TEXT("%s/Meshes/Garments/%s.%s"), MountRoot, Leaf, Leaf), USkeletalMesh::StaticClass()));
+}
+
+USkeletalMesh* UShadowGodsArtSubsystem::GetGarment(bool bFemale, const FString& Name)
+{
+	const FString Leaf = FString::Printf(TEXT("SKM_Garment_%s_%s"), bFemale ? TEXT("Quinn") : TEXT("Manny"), *Name);
+	return Cast<USkeletalMesh>(LoadCached(FString::Printf(TEXT("%s/Meshes/Garments/%s.%s"), MountRoot, *Leaf, *Leaf), USkeletalMesh::StaticClass()));
+}
+
+UMaterialInterface* UShadowGodsArtSubsystem::GetFamily(const FString& Family)
+{
+	const FString Leaf = FString::Printf(TEXT("MI_SGDE_%s"), *Family);
+	return Cast<UMaterialInterface>(LoadCached(FString::Printf(TEXT("%s/Materials/%s.%s"), MountRoot, *Leaf, *Leaf), UMaterialInterface::StaticClass()));
 }
 
 UClass* UShadowGodsArtSubsystem::GetMannequinAnimClass()

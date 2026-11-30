@@ -9,8 +9,10 @@ class AShadowGodsCharacterBase;
 class UAnimMontage;
 class UAnimSequenceBase;
 class UMaterialInstanceDynamic;
+class UPrimitiveComponent;
 class UProceduralMeshComponent;
 class USkeletalMeshComponent;
+class UStaticMeshComponent;
 
 /**
  * Dresses a character with the ShadowGodsArt plugin's mannequin (Game/Docs/art-pipeline.md): a
@@ -26,6 +28,12 @@ class USkeletalMeshComponent;
  *    the fall (the mesh is put back on the capsule if the character is revived).
  * Purely cosmetic: never created on dedicated servers, and the placeholder shapes return when the
  * art plugin is missing.
+ *
+ * Looks come from the generated gear kit first (ShadowGodsGearKit, built by the SGDE toolkit): the
+ * mannequin split into body regions, skinned undersuit garments that follow it through
+ * SetLeaderPoseComponent (the regions they cover are hidden), stylised heads, and rigid pieces
+ * (helmets, armour, belts, cloth panels, weapons, shields) on the bones. When any kit asset is
+ * missing the figure keeps the procedural look below (generated shapes, tinted mannequin).
  */
 UCLASS()
 class SHADOWGODS_API UShadowGodsCharacterArtComponent : public UActorComponent
@@ -56,6 +64,9 @@ private:
 	static FLook MakeLook(FName Archetype, FName Race);
 
 	bool TryDress();
+	/** Dresses the figure from the gear kit; false (nothing changed) when the kit can't dress it. */
+	bool TryDressKit(const FLook& Look, FName Archetype, FName Race);
+	void SetKitEnraged(bool bEnraged);
 	/** Removes the gear and outfit so the next tick dresses the figure afresh. */
 	void Undress();
 	void BuildGear(const FLook& Look);
@@ -89,7 +100,21 @@ private:
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> ShieldMaterials;
 
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UProceduralMeshComponent>> Gear;
+	TArray<TObjectPtr<UPrimitiveComponent>> Gear;
+
+	/** The kit's undersuit garments, following TargetMesh's pose. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<USkeletalMeshComponent>> Garments;
+
+	/** Kit pieces by name (a phase change swaps a piece's mesh). */
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UStaticMeshComponent>> KitPieces;
+
+	/** Body and garment materials' own colours, for the enraged tint. */
+	TArray<FLinearColor> BodyBaseColors;
+	TArray<TPair<FString, FString>> KitPhase2;
+	bool bKitDressed = false;
+	bool bHeadBoneHidden = false;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> AttackMontage;
@@ -99,7 +124,7 @@ private:
 
 	/** The shield (kite or buckler), swung upright in front of the fist while guarding. */
 	UPROPERTY(Transient)
-	TObjectPtr<UProceduralMeshComponent> ShieldPiece;
+	TObjectPtr<UPrimitiveComponent> ShieldPiece;
 	FTransform ShieldRest;
 	float GuardBlend = 0.f;
 	bool bWasBlocking = false;
