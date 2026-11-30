@@ -32,7 +32,10 @@ int32 FShadowGodsMeshBuilder::AddVertex(FSection& Target, const FVector& Positio
 	Target.Vertices.Add(Position);
 	Target.Normals.Add(Normal);
 	Target.UVs.Add(UV);
-	Target.Colors.Add(Color);
+	// Vertex colours are SGDE-style masks to M_SG_Surface v2 (R occlusion, G edge wear, B and A
+	// spare): the default white would put full edge wear on every builder mesh, so it becomes
+	// "no masks", (255, 0, 0, 0). Only AddGrid passes real colours (terrain weights).
+	Target.Colors.Add(Color == FColor::White ? FColor(255, 0, 0, 0) : Color);
 	return Target.Vertices.Num() - 1;
 }
 

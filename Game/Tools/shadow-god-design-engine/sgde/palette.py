@@ -32,8 +32,8 @@ def _blueprint():
 @functools.lru_cache(maxsize=None)
 def family(name):
     """Look and Unreal hints for a slot: base_color (linear), roughness, metallic, ue_material,
-    texture_set, tile_cm, edge_wear, grime, emissive (linear or None) and known (False when the
-    blueprint is missing or doesn't define the family)."""
+    texture_set, tile_cm, edge_wear, grime, emissive (linear or None), tags and known (False when
+    the blueprint is missing or doesn't define the family)."""
     bp = _blueprint()
     if bp is not None:
         try:
@@ -51,12 +51,13 @@ def family(name):
                     "edge_wear": float(getattr(fam, "edge_wear", 0.0) or 0.0),
                     "grime": float(getattr(fam, "grime", 0.0) or 0.0),
                     "emissive": tuple(float(c) for c in emissive) if emissive else None,
+                    "tags": tuple(str(t) for t in getattr(fam, "tags", ()) or ()),
                     "known": True,
                 }
         except Exception:
             pass
     return {"base_color": NEUTRAL_GREY, "roughness": 0.8, "metallic": 0.0, "ue_material": None, "texture_set": None,
-            "tile_cm": None, "edge_wear": 0.0, "grime": 0.0, "emissive": None, "known": False}
+            "tile_cm": None, "edge_wear": 0.0, "grime": 0.0, "emissive": None, "tags": (), "known": False}
 
 
 def landform_layer(name):

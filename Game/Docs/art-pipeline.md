@@ -21,7 +21,7 @@ stays as it is, so the playtest results in `playtest-report.md` still hold.
   Source\Audio\                 generate_audio.py output: Music\, Ambience\, SFX\, UI\ (48 kHz WAV), manifest.json, _review\
   Plugins\ShadowGodsArt\        the content plugin the game mounts
     Content\Textures\           imported textures (BC1 colour, BC5 normals, BC7 linear ORM, G16 linear height)
-    Content\Materials\          M_SG_Surface, M_SG_Terrain and their instances
+    Content\Materials\          M_SG_Surface, M_SG_Terrain, M_SG_Kit, M_SG_Landform, MPC_SG_World and the instances
     Content\Audio\              the imported sounds (Music, Ambience, SFX, UI)
     Content\Characters\Mannequins\  the UE5 mannequin, its anim blueprint and animations, plus Anims\Guard\MM_Guard_Additive
   Builder\                      throwaway project the import runs in (safe to delete)
@@ -69,6 +69,163 @@ the plugin holds its texture packages: close it before a run that includes the `
 
 The log says `Art: ShadowGodsArt plugin found` when it's mounted. `-NoArt` forces the blockout look.
 Art is skipped on dedicated servers and in `-nullrhi` runs.
+
+## Rebuilding the plugin after the 2026-11 recalibration
+
+The recalibrated texture sets (2026-11-29) and the v2 materials go into the plugin in one rebuild.
+It changes the masters every instance depends on, so it runs with every editor closed.
+
+**What changes:**
+- **Textures:** the 38 recalibrated sets are re-imported, with their heights (`T_<Name>_H`, capped
+  at 1024 px). New shared maps from `Game/Tools/art/shared_maps.py`, written to
+  `<art root>\Source\Shared` when missing: `T_SG_Macro`, `T_SG_Grunge` and `T_SG_DetailNormal`.
+  Also new: `T_Default_H`.
+- **`M_SG_Surface` v2:** the layer stack is in `Game/Tools/art/material_layers.py`, one Custom node
+  whose HLSL is compiled offline by the tests. Every v1 parameter keeps its name and meaning, and so
+  do the `world` step's `Porosity`, `WetRoughness`, `EmissiveDay` and `EmissiveNight`. It adds:
+  - a value-preserving dye (`DyeColor`, `DyeAmount`, `DyeValueMatch`, `ValueScale`);
+  - macro variation and anti-tiling (switch `UseMacro`);
+  - a detail normal (`UseDetail`);
+  - vertex-mask edge wear and cavity dirt (`VertexMaskAmount`, 0 by default) and dirt at the
+    foot of tall walls;
+  - moss, dust and snow on up-facing parts;
+  - wetness and puddles from `MPC_SG_World`, placed by the height map (`UseHeight`);
+  - emissive scaled by `NightFactor`.
+
+  The master reads `MPC_SG_World` itself, so the `world` step leaves it alone. `MI_<Name>` turn on
+  the three switches and get moss, porosity and dust by texture category. `MI_Char_<Name>` and
+  `MI_Glow_<Name>` keep them off.
+- **`M_SG_Terrain`:** the darkening layer tints (`L0_Tint` was 0.62) are back to 1.
+- **SGDE (`ue/import_meshes.py`, material version `sgde-materials-6`):**
+  - `M_SG_Kit` v2 adds the same layers on top of its vertex masks and is flagged for Nanite,
+    instanced and skeletal meshes. `M_SG_Landform` reads `Wetness` and `Snow`.
+  - `MI_SGDE_<Family>` sample the new sets named in `blueprint/families.json` (brass, gilt, bronze
+    and copper metals on Metal_Brass; verdigris and sheathing on Copper_Verdigris; envelopes on
+    Envelope_Fabric; canvas on Canvas_Sailcloth; hull oak and tar on Wood_HullPlanks; whitewash
+    and limewash; rope; limestone; glass).
+  - Their tint clamp keeps the hue: brass used to come out `#a4a66a` instead of `#cfae6a`.
+  - The Kittiwake's wale band uses the new `Paint_NavyWale` family (edge wear 0.08).
+  - Every SGDE mesh is re-imported, with a Nanite fallback relative error of 0.5 (it was 0.05,
+    `SGDE_NANITE_FALLBACK_ERROR`). The game runs Shader Model 6 with Nanite on, so the fallback is
+    mostly the ray-tracing proxy.
+  - The exception is the 29 meshes with complex collision: airship hulls, coasts and the gangway.
+    Their collision is cooked from the fallback, so they keep 0.05
+    (`SGDE_NANITE_COLLISION_FALLBACK_ERROR`); at 0.5 a 300 m coast's ground could move by more
+    than a metre.
+- **Game code** (`ShadowGodsArtSubsystem.cpp`, `ShadowGodsMeshBuilder.cpp`): builder surfaces that
+  a new set covers are mapped onto it. Examples: `Stone_Masonry:Pale` to Limestone_PaleAshlar,
+  `Plaster_Daub:Pale` to Plaster_Whitewash, `Roof_Slate:Copper` to Copper_Verdigris and
+  `Metal_DarkSteel:Gold` to Metal_Brass. Other tints become dyes on a v2 master. The builder's
+  default vertex colour is (255, 0, 0, 0), meaning no masks. The code works with either plugin
+  version: a mapping applies only when its `MI_<Set>` exists, and a dye only when the master has
+  `DyeAmount`.
+
+**Before you start:**
+- Close every Unreal editor: they all mount the plugin, because `UE_ADDITIONAL_PLUGIN_PATHS` is a
+  user variable. That means the main copy, ShadowGodsReview and ShadowGodsDev.
+- `-game` runs may continue, but a rendered one streams the plugin's textures and can make a save
+  fail. Let it finish.
+- No other art build or probe may be running.
+- J: needs about 1.2 GB free for the backup.
+
+**Run it** (from cmd, or from WSL at the repo root):
+
+```text
+Game\Tools\art\rebuild_all.bat
+cmd.exe /c "$(wslpath -w Game/Tools/art/rebuild_all.bat)"
+```
+
+It does the following, in this order. Each step can also be run by hand:
+1. It refuses to start if `wmic process where "name='UnrealEditor.exe'" get commandline` lists
+   anything without ` -game`, or if an `UnrealEditor-Cmd.exe` is using `ArtBuilder`.
+2. It stages the tools. It runs `robocopy <repo>\Game\Tools\art J:\ShadowGodsArt\Tools-staging\art /MIR /XD __pycache__`,
+   then does the same for `shadow-god-design-engine`. `material_layers.py` must sit next to
+   `import_art.py`, and `import_meshes.py` finds it at `..\..\art\`.
+3. It makes the backup, once, in `J:\ShadowGodsArt\Backups\ShadowGodsArt-before-2026-11`. It
+   copies `Plugins\ShadowGodsArt` with robocopy `/E`, then `Source\Design\Meshes\Airships` and
+   `manifest.json`. The backup is kept outside `Plugins`, because a second copy of the plugin
+   there would be mounted twice.
+4. It runs SGDE in WSL, in the staged `shadow-god-design-engine`. Set
+   `SG_REBUILD_SKIP_SGDE=1` to skip this step if you ran both commands yourself:
+   - `python3 -m sgde build specs/airships/airship_kittiwake.json` takes about 80 s. It rebuilds
+     the Kittiwake and her two screws: new `Paint_NavyWale` slot.
+   - `python3 -m sgde hints` takes about 15 s. It rewrites every manifest entry's material hints
+     (texture set, colour, texture means) from the current blueprint and the recalibrated PNGs.
+     No mesh is rebuilt. A dry run on a copy of the manifest on 2026-11-30 changed 366 of its 369
+     entries: new texture sets, means measured on the recalibrated PNGs, and the families' tags.
+     A second run changes nothing.
+5. It runs `build_art.bat` from the staging folder with `SHADOWGODS_ART_STEPS=textures,sky,world,meshes`
+   and `SGDE_FORCE_REIMPORT=1`. All four steps run in one Unreal session: sky, textures and
+   masters, instances, SGDE materials and meshes, then `world` (terrain wetness, glow tuning).
+   If `M_SG_Surface`, `M_SG_Kit` or `M_SG_Landform` fails to compile, the run stops before that
+   master is saved.
+6. It runs the probe, `Game/Tools/art/probe_materials.py`, which is read-only. It checks:
+   - that the masters read `MPC_SG_World` and have their parameters, switches and usage flags;
+   - the new sets' instances and their switches, `MI_Terrain_Vale`'s `L0_Tint`, and the
+     `MI_SGDE_` instances' texture sets, tints and edge wear;
+   - the Nanite fallback error and fallback triangles of the Kittiwake and of the largest Nanite
+     meshes with and without complex collision, and the Kittiwake's slots.
+
+   The last line is `[probe] RESULT: OK`.
+
+**How long:** about 1.5 to 2 hours (estimates from the 2026-11-29/30 build logs).
+- The `textures` step takes 15 to 30 minutes: 152 PNGs at 2048 px, BC7 encoding, and compiling the
+  v2 masters' shaders and their two switch permutations.
+- The forced SGDE re-import takes 60 to 80 minutes for 369 assets:
+  - airship hulls about 45 s each;
+  - landscape and coast meshes about 20 s each;
+  - gear a few seconds each.
+- The probe takes a couple of minutes.
+
+**Verify:**
+1. `rebuild_all` ends with `rebuild_all: OK`. Each step's details are in
+   `J:\ShadowGodsArt\Builder\Saved\Logs\build_art.log` and `probe_materials.log`.
+2. Build the game's editor target in every copy you will run (`Saved\build-editor.bat` in that
+   copy). The dyes, the surface mapping and the builder's vertex colours are game code.
+3. Take the review shots in the review copy, `J:\Unreal Projects\ShadowGodsReview`, once it is built:
+
+   ```text
+   cd "/mnt/j/Unreal Projects/ShadowGodsReview"
+   SG_ARGS="-SGArtReview=galeport_ferry+galeport_square+galeport_harbor+galeport_windhall+galeport_cliffs+galeport_lineup_heroes+town_square+town_west_street+barrow_hall+lineup_heroes+horizon_east+rain+night" WSLENV=SG_ARGS cmd.exe /c "Saved\\run-review.bat matreview"
+   ```
+
+   The screenshots land in `Saved\Screenshots\WindowsEditor\artreview_*.png`. Check that:
+   - Galeport's ashlar and whitewash read pale, near `#c9bfa9` and `#dcd6c8`;
+   - the domes read verdigris;
+   - brass reads as a warm metal with bright highlights;
+   - the Kittiwake's wale band is navy, not lilac;
+   - the Vale's grass is no longer a dark mauve carpet;
+   - builder meshes show no blanket edge brightening;
+   - in `rain`, surfaces darken and level ground gets puddles;
+   - at `night`, windows and candles glow and fade by day.
+
+**Rolling back:**
+- **The plugin:** close the editors, then run
+  `robocopy J:\ShadowGodsArt\Backups\ShadowGodsArt-before-2026-11\ShadowGodsArt J:\ShadowGodsArt\Plugins\ShadowGodsArt /MIR`.
+  This restores the v1 masters, instances, textures and meshes together.
+- **SGDE:** copy the backup's `Design\Meshes\manifest.json` and `Design\Meshes\Airships\` back
+  into `Source\Design\Meshes`.
+- **The source PNGs** from before the recalibration are in
+  `J:\ShadowGodsArt\Source\Textures_backup_2026-11-29`. You only need them to rebuild the old
+  look from scratch, because the plugin backup already holds the imported textures.
+- **The game code** needs no rollback: it works with either plugin.
+- **After a partial run:**
+  - A master that failed to compile is never saved. The plugin then has the new textures under the
+    old masters and instances, which is still consistent.
+  - A run that stopped during the meshes step can simply be run again.
+
+**Known limits:**
+- `MPC_SG_World.Dust` defaults to 0.2 and nothing drives it yet, so level tops get a dust film of
+  about 10%. `Snow` and `SnowLineZ` are not driven either, so there is no weather snow until the
+  sky director sets them.
+- `VertexMaskAmount` stays 0 on `M_SG_Surface` instances. Builder meshes carry no masks, and an
+  older game binary still writes white vertex colours. Set it to 1 on instances whose meshes
+  carry SGDE masks.
+- Some builder names are shared between materials, so the game can't map them by name. Galeport's
+  canvas and envelopes are `Cloth_Rough:Pale`, as are two robes. Its rope is `Cloth_Rough:Umber`,
+  as are awnings and sackcloth. They get dyes for now: `Pale` is canvas cream `#d0c4a8`. To give
+  them Canvas_Sailcloth, Envelope_Fabric and Rope_Hemp, the call sites in
+  `ShadowGodsSliceArtGaleport.cpp` (`Canvas`, `Rope`, `FAirship::Envelope`) must name those sets.
 
 ## Textures
 
@@ -154,9 +311,12 @@ G16). ORM used to be BC1, which made AO, roughness and metallic bleed into each 
 materials sample ORM with a Linear Color sampler, which a BC7 texture requires.
 
 **Limits.**
-- The game code still asks for the older sets with multiply tints. For example, Galeport's ashlar is
-  `Stone_Masonry:Pale`, its brass is `Metal_DarkSteel:Gold` and its canvas is `Cloth_Rough:Pale`.
-  The new sets have to be mapped there, and tints below 0.5 still darken the calibrated textures.
+- The game code still asks for the older names. `ShadowGodsArtSubsystem.cpp` maps the unambiguous
+  ones onto the new sets: Galeport's ashlar `Stone_Masonry:Pale`, its brass
+  `Metal_DarkSteel:Gold`, its roofs `Roof_Slate:Copper`, whitewash and the Greyspire's limestone.
+  The other tints are dyes on a v2 master. Canvas (`Cloth_Rough:Pale`) and rope
+  (`Cloth_Rough:Umber`) share their names with clothing, so they wait for their call sites (see
+  [Rebuilding the plugin after the 2026-11 recalibration](#rebuilding-the-plugin-after-the-2026-11-recalibration)).
 - Rope_Hemp needs tubes with U normalised to the circumference. Envelope_Fabric assumes U runs along
   the envelope. Rock_Strata expects V to point up in the world.
 - Skin_Stylised and Hair_Strands are tiling detail sets, not authored character textures.
@@ -174,11 +334,13 @@ materials sample ORM with a Linear Color sampler, which a BC7 texture requires.
   artwork.
 - **Materials:**
   - `M_SG_Surface` takes `BaseColorTex`, `NormalTex`, `ORMTex`, `UVScale`, a `Color` tint,
-    `RoughnessScale`, `MetallicScale`, `NormalStrength` and `EmissiveColor`. World instances
+    `RoughnessScale`, `MetallicScale`, `NormalStrength` and `EmissiveColor`. Since v2 it also takes
+    `HeightTex` and the dye, macro, detail, vertex-mask and weather parameters of
+    `Game/Tools/art/material_layers.py` (see the rebuild section above). World instances
     (`MI_<Name>`) expect UVs in centimetres; `MI_Char_<Name>` suit the mannequin's UVs.
   - `M_SG_Terrain` blends five layers by vertex colour: autumn grass as the base, then R mud,
     G cobbles, B scorched earth and A forest floor. Height-based sharpening and a large-scale
-    brightness variation break up tiling.
+    brightness variation break up tiling. The layer tints are neutral (1) since the recalibration.
 - **Level** (`FShadowGodsSliceArt`, built at load from the blockout's recorded layout):
   - a blended terrain that follows the slice's ground height: level where people walk, rolling
     hills between, the Vale's wooded sides rising to the boundary, and beyond it foothills and
@@ -355,7 +517,9 @@ editor has the plugin open):
 
 `SHADOWGODS_ART_STEPS=world` wires `MPC_SG_World` into the existing `M_SG_Surface` and
 `M_SG_Terrain` without rebuilding them (a graph that already reads the collection is left alone;
-the `textures` step runs it again after rebuilding the masters):
+the `textures` step runs it again after rebuilding the masters). `M_SG_Surface` v2 reads the
+collection itself, with the same parameters and responses plus puddles, so today the step wires
+only `M_SG_Terrain` and tunes the glow instances:
 - **Wet surfaces:** `Wetness` darkens the base colour (to 55-100% by a per-material `Porosity`,
   default 0.5) and drops roughness towards 0.1, less on walls than on level ground.
 - **Night glow:** the emissive is scaled from `EmissiveDay` to `EmissiveNight` by `NightFactor`

@@ -140,8 +140,8 @@
     "guild_ferry": {
       "kind": "livery",
       "description": "Kittiwake, Guild ferry: whitewash upperworks, navy wale band, gold leaf, verdigris belly, canvas envelope with navy tapes.",
-      "slots": {"envelope": "Cloth_Envelope", "envelope_tape": "Cloth_Navy", "sail": "Cloth_Canvas", "hull_topsides": "Wood_HullOak", "hull_wales": "Cloth_Navy", "upperworks": "Plaster_Whitewash", "deck": "Wood_DeckTeak", "belly": "Copper_Sheathing", "trim": "Metal_Brass", "gilt": "Metal_Gilt", "iron": "Metal_IronCast", "rope": "Rope_Hemp", "cells": "Glow_Aether", "pennant": "Cloth_Navy"},
-      "notes": "The wale band is navy paint; Cloth_Navy stands in until a painted-wood navy family exists."
+      "slots": {"envelope": "Cloth_Envelope", "envelope_tape": "Cloth_Navy", "sail": "Cloth_Canvas", "hull_topsides": "Wood_HullOak", "hull_wales": "Paint_NavyWale", "upperworks": "Plaster_Whitewash", "deck": "Wood_DeckTeak", "belly": "Copper_Sheathing", "trim": "Metal_Brass", "gilt": "Metal_Gilt", "iron": "Metal_IronCast", "rope": "Rope_Hemp", "cells": "Glow_Aether", "pennant": "Cloth_Navy"},
+      "notes": "The wale band, port frames and sponson ducts are navy paint on planking (Paint_NavyWale, edge wear 0.08); with Cloth_Navy's cloth wear every plank seam read pale lilac."
     },
     "merchant_ochre": {
       "kind": "livery",

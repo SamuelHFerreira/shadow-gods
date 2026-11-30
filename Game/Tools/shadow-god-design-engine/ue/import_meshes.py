@@ -7,29 +7,42 @@ the throwaway builder project, or on its own:
 with UE_ADDITIONAL_PLUGIN_PATHS=<art root>/Plugins so /ShadowGodsArt/ is mounted.
 
 Reads <art root>/Source/Design/Meshes/manifest.json (written by `sgde build`) and builds:
-    Materials/M_SG_Kit            M_SG_Surface's inputs (BaseColorTex, NormalTex, ORMTex, UVScale,
-                                  Color, RoughnessScale, MetallicScale, NormalStrength, EmissiveColor)
-                                  plus the SGDE vertex colours: R ambient occlusion (AOStrength),
-                                  G edge wear (brightens, desaturates and smooths edges: WearStrength,
-                                  WearThreshold, WearBrightness, WearRoughness), cavity grime from R
+    Materials/M_SG_Kit            v2 (Game/Tools/art/material_layers.py, KIT_CODE): M_SG_Surface's
+                                  inputs (BaseColorTex, NormalTex, ORMTex, HeightTex, UVScale, Color,
+                                  RoughnessScale, MetallicScale, NormalStrength, EmissiveColor) plus
+                                  the SGDE vertex colours: R ambient occlusion (AOStrength), G edge
+                                  wear (brightens, desaturates and smooths edges, broken up by
+                                  T_SG_Grunge: WearStrength, WearThreshold, WearContrast,
+                                  WearBrightness, WearRoughness, WearBreakup), cavity grime from R
                                   (GrimeStrength, GrimeColor), B per-part variation (VariationStrength)
-                                  and A ground dirt (DirtStrength, DirtColor).
+                                  and A ground dirt (DirtStrength, DirtColor); and M_SG_Surface v2's
+                                  macro variation and anti-tiling (switch UseMacro), detail normal
+                                  (UseDetail), moss, dust and snow on up-facing parts, wetness and
+                                  puddles from MPC_SG_World (placed by the height map with UseHeight)
+                                  and emissive by NightFactor (EmissiveDay, EmissiveNight). Usable on
+                                  Nanite, instanced and skeletal meshes.
     Materials/M_SG_Landform       far terrain: meadow, rock, forest (deciduous, larch, conifer by
                                   altitude; autumn crowns muted by AutumnMute) and snow blended by
                                   vertex colour (G snow, B rock, A forest; R AO) with large-scale
-                                  colour variation.
+                                  colour variation; MPC_SG_World's Wetness (Porosity, WetRoughness)
+                                  and Snow above SnowLineZ on level ground.
     Materials/MI_SGDE_<Family>    one per material family the manifest uses (plus a default set):
                                   values from the manifest's blueprint hints when present, else
-                                  built-in defaults; MI_SGDE_Default is the fallback.
+                                  built-in defaults; MI_SGDE_Default is the fallback. The tint takes
+                                  the texture set's mean to the family colour; a channel that would
+                                  need more than TINT_LIMIT scales all three down together, so the
+                                  hue stays and only the value drops.
     Meshes/<Kit>/SM_<Name>        every asset in the manifest, via Interchange: Nanite as listed,
                                   vertex colours replaced (kept), normals as authored, tangents
                                   rebuilt, distance fields allowed, collision as listed
                                   (none | simple | convex | complex), slots -> MI_SGDE_<Slot>.
                                   Sockets from the manifest ("sockets": name, position_cm,
                                   rotation_deg as pitch/yaw/roll, scale, tag) replace the mesh's.
-                                  Nanite meshes keep a close fallback mesh (relative error
-                                  SGDE_NANITE_FALLBACK_ERROR, default 0.05): the game renders at
-                                  Shader Model 5 today, where every Nanite mesh draws its fallback.
+                                  Nanite meshes keep a fallback mesh of relative error
+                                  SGDE_NANITE_FALLBACK_ERROR (default 0.5): the game renders at
+                                  Shader Model 6 with Nanite on, so the fallback mostly feeds ray
+                                  tracing. Meshes with complex collision, which is cooked from the
+                                  fallback, keep SGDE_NANITE_COLLISION_FALLBACK_ERROR (default 0.05).
                                   Re-imported only when the .glb's hash changes (tag SGDEHash).
 The glTF files are in Unreal axes and centimetres once imported (sgde/gltf.py), so no import
 transform is applied.
@@ -47,12 +60,34 @@ MOUNT = "/ShadowGodsArt"
 TEX_DIR = MOUNT + "/Textures"
 MAT_DIR = MOUNT + "/Materials"
 MESH_ROOT = MOUNT + "/Meshes"
-MATERIAL_VERSION = "sgde-materials-5"
+MATERIAL_VERSION = "sgde-materials-6"
 SKIP_UNCHANGED = os.environ.get("SGDE_FORCE_REIMPORT", "") == ""
-# Nanite's fallback mesh is what renders where Nanite is off (Shader Model 5, which the game uses
-# today). Its relative error is in hundredths of the mesh's size (FMeshNaniteSettings); the engine's
-# Auto target (1.0) cuts a 120k-triangle horizon sector to under 5k triangles.
-FALLBACK_RELATIVE_ERROR = float(os.environ.get("SGDE_NANITE_FALLBACK_ERROR", "0.05"))
+# Nanite's fallback mesh renders only where Nanite is off. The game now runs Shader Model 6 with
+# Nanite on, so the fallback is mostly the ray-tracing proxy: its relative error (hundredths of the
+# mesh's size, FMeshNaniteSettings) goes back near the engine's Auto target (1.0, which cuts a
+# 120k-triangle horizon sector to under 5k triangles); 0.05 made million-triangle proxies.
+FALLBACK_RELATIVE_ERROR = float(os.environ.get("SGDE_NANITE_FALLBACK_ERROR", "0.5"))
+# Except where the fallback is also the collision: complex collision is cooked from the render LODs
+# (UStaticMesh::GetPhysicsTriMeshData), which for a Nanite mesh are the fallback. Walkable meshes
+# (airship decks, coasts, the gangway) keep the tight fallback; at 0.5 a 300 m coast sector's
+# ground could move by more than a metre.
+COLLISION_FALLBACK_ERROR = float(os.environ.get("SGDE_NANITE_COLLISION_FALLBACK_ERROR", "0.05"))
+# A tint channel may lift the texture's mean at most this much (hue-preserving clamp, kit_tint).
+TINT_LIMIT = 6.0
+HERE = os.path.dirname(os.path.abspath(globals().get("__file__", "")))
+# The v2 layer stack shared with M_SG_Surface (plain Python next to Game/Tools/art/import_art.py).
+MATERIAL_LAYERS = os.environ.get("SGDE_MATERIAL_LAYERS", os.path.join(HERE, "..", "..", "art", "material_layers.py"))
+WORLD_MPC = MAT_DIR + "/MPC_SG_World"
+# The MPC_SG_World scalars the masters read, with import_art.py's defaults (it adds the rest).
+WORLD_SCALARS = (("NightFactor", 0.0), ("Wetness", 0.0), ("Puddles", 0.0), ("Snow", 0.0), ("SnowLineZ", 150000.0), ("Dust", 0.2))
+SHARED_MAPS = {"Macro": "T_SG_Macro", "Grunge": "T_SG_Grunge", "Detail": "T_SG_DetailNormal"}
+# Per texture category (Source/Textures/manifest.json): (MossAmount, Porosity, DustAmount), as in
+# import_art.py's WEATHER_BY_CATEGORY.
+WEATHER_BY_CATEGORY = {
+    "stone": (0.35, 0.5, 1.0), "wall": (0.15, 0.6, 1.0), "roof": (0.3, 0.4, 1.0), "wood": (0.25, 0.7, 1.0),
+    "ground": (0.2, 0.7, 1.0), "metal": (0.0, 0.0, 0.6), "fabric": (0.0, 0.9, 0.6), "organic": (0.0, 0.6, 0.3),
+    "foliage": (0.0, 0.6, 0.3), "glass": (0.0, 0.0, 0.3),
+}
 
 AT = unreal.AssetToolsHelpers.get_asset_tools()
 EAL = unreal.EditorAssetLibrary
@@ -63,14 +98,14 @@ MEL = unreal.MaterialEditingLibrary
 BUILTIN_FAMILIES = {
     "Default": ("Stone_Rock", (0.7, 0.7, 0.7), 1.0, (0.0, 0.0), 0.2, 0.3, 0.8),
     "Stone_Rock": ("Stone_Rock", (1.0, 0.97, 0.93), 1.0, (0.0, 0.0), 0.25, 0.35, 1.0),
-    "Stone_Limestone": ("Stone_Rock", (2.4, 2.25, 1.95), 0.95, (0.0, 0.0), 0.3, 0.35, 0.7),
+    "Stone_Limestone": ("Limestone_PaleAshlar", (1.0, 1.0, 1.0), 1.0, (0.0, 0.0), 0.3, 0.35, 1.0),
     "Snow": (None, (0.72, 0.77, 0.82), 0.65, (0.0, 0.0), 0.0, 0.0, 0.3),
-    "Wood_Weathered": ("Wood_Planks", (1.25, 1.15, 1.0), 1.0, (0.0, 0.0), 0.35, 0.4, 1.0),
-    "Wood_Tarred": ("Wood_Planks", (0.45, 0.4, 0.36), 0.65, (0.0, 0.0), 0.4, 0.2, 1.0),
+    "Wood_Weathered": ("Wood_Planks", (1.0, 1.0, 1.0), 1.0, (0.0, 0.0), 0.35, 0.4, 1.0),
+    "Wood_Tarred": ("Wood_HullPlanks", (0.8, 0.8, 0.8), 1.1, (0.0, 0.0), 0.4, 0.2, 1.0),
     "Metal_IronCast": ("Metal_DarkSteel", (0.8, 0.82, 0.85), 1.0, (0.3, 0.0), 0.45, 0.4, 1.0),
-    "Metal_BrassPolished": ("Metal_DarkSteel", (3.6, 2.6, 1.2), 0.45, (1.0, 0.0), 0.3, 0.2, 0.6),
-    "Rope_Hemp": ("Cloth_Rough", (1.3, 1.05, 0.7), 1.0, (0.0, 0.0), 0.0, 0.35, 1.0),
-    "Cloth_Canvas": ("Cloth_Rough", (1.8, 1.7, 1.45), 1.0, (0.0, 0.0), 0.15, 0.4, 0.8),
+    "Metal_BrassPolished": ("Metal_Brass", (1.05, 1.03, 1.0), 1.0, (1.0, 0.0), 0.3, 0.2, 1.0),
+    "Rope_Hemp": ("Rope_Hemp", (1.0, 1.0, 1.0), 1.0, (0.0, 0.0), 0.0, 0.35, 1.0),
+    "Cloth_Canvas": ("Canvas_Sailcloth", (1.0, 1.0, 1.0), 1.0, (0.0, 0.0), 0.15, 0.4, 1.0),
 }
 # M_SG_Landform layers: parameter prefix -> (texture set, blueprint family, fallback tint).
 LANDFORM_LAYERS = {
@@ -220,97 +255,233 @@ def needs_build(material):
     return EAL.get_metadata_tag(material, "SGDEVersion") != version_tag()
 
 
-def finish_material(material):
-    for usage in ("used_with_nanite", "used_with_static_lighting"):
+def finish_material(material, usages=("used_with_nanite", "used_with_static_lighting", "used_with_instanced_static_meshes")):
+    """Usage flags, recompile, version tag, save. Compile errors stop the import before the master
+    is saved (the plugin keeps the previous one, and its version tag makes the next run retry)."""
+    for usage in usages:
         try:
             material.set_editor_property(usage, True)
-        except Exception:
-            pass
-    MEL.recompile_material(material)
+        except Exception as error:
+            warn(f"{material.get_name()}.{usage} not set ({error})")
+    errors = MEL.recompile_material(material) or []
+    if errors:
+        for error in errors:
+            unreal.log_error(f"[SGDE] {material.get_name()}: {error}")
+        fail(f"{material.get_name()} failed to compile ({len(errors)} error(s)); not saved")
     EAL.set_metadata_tag(material, "SGDEVersion", version_tag())
     EAL.save_loaded_asset(material, False)
+
+
+def constant3(material, value, x, y):
+    return node(material, unreal.MaterialExpressionConstant3Vector, x, y, constant=unreal.LinearColor(value[0], value[1], value[2], 1.0))
+
+
+def static_switch(material, name, true_node, true_out, false_node, false_out, x, y):
+    """A static switch parameter, off in the master (instances opt in)."""
+    expression = node(material, unreal.MaterialExpressionStaticSwitchParameter, x, y, parameter_name=name, default_value=False)
+    link(true_node, true_out, expression, "True")
+    link(false_node, false_out, expression, "False")
+    return expression
+
+
+CUSTOM_OUTPUT_TYPES = {"float": "CMOT_FLOAT1", "float2": "CMOT_FLOAT2", "float3": "CMOT_FLOAT3", "float4": "CMOT_FLOAT4"}
+
+
+def custom(material, code, inputs, output_type, x, y, description="", outputs=()):
+    """A Custom node (as in import_art.py); outputs adds named extra outputs [(name, HLSL type)]."""
+    expression = node(material, unreal.MaterialExpressionCustom, x, y)
+    expression.set_editor_property("code", code)
+    expression.set_editor_property("output_type", getattr(unreal.CustomMaterialOutputType, CUSTOM_OUTPUT_TYPES[output_type]))
+    expression.set_editor_property("description", description)
+    entries = []
+    for name in inputs:
+        entry = unreal.CustomInput()
+        entry.set_editor_property("input_name", name)
+        entries.append(entry)
+    expression.set_editor_property("inputs", entries)
+    if outputs:
+        extra = []
+        for name, kind in outputs:
+            entry = unreal.CustomOutput()
+            entry.set_editor_property("output_name", name)
+            entry.set_editor_property("output_type", getattr(unreal.CustomMaterialOutputType, CUSTOM_OUTPUT_TYPES[kind]))
+            extra.append(entry)
+        expression.set_editor_property("additional_outputs", extra)
+    return expression
+
+
+def load_layers():
+    """Game/Tools/art/material_layers.py: the HLSL and input tables shared with M_SG_Surface."""
+    import runpy
+    import types
+    if not os.path.exists(MATERIAL_LAYERS):
+        fail(f"material_layers.py not found at {MATERIAL_LAYERS} (stage Game/Tools/art next to the design engine, or set SGDE_MATERIAL_LAYERS)")
+    return types.SimpleNamespace(**runpy.run_path(MATERIAL_LAYERS, run_name="material_layers"))
+
+
+def world_parameters():
+    """MPC_SG_World (import_art.py's "sky" step makes it; made here with the scalars the masters
+    read when a meshes-only build runs first). Existing parameters are kept."""
+    if EAL.does_asset_exist(WORLD_MPC):
+        mpc = EAL.load_asset(WORLD_MPC)
+    else:
+        mpc = AT.create_asset("MPC_SG_World", MAT_DIR, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+        if not mpc:
+            fail(f"could not create {WORLD_MPC}")
+    scalars = list(mpc.get_editor_property("scalar_parameters"))
+    have = {str(p.get_editor_property("parameter_name")) for p in scalars}
+    missing = [(name, value) for name, value in WORLD_SCALARS if name not in have]
+    for name, value in missing:
+        parameter = unreal.CollectionScalarParameter()
+        parameter.set_editor_property("parameter_name", name)
+        parameter.set_editor_property("default_value", value)
+        scalars.append(parameter)
+    if missing:
+        mpc.set_editor_property("scalar_parameters", scalars)
+        EAL.save_loaded_asset(mpc, False)
+        log(f"MPC_SG_World: added {', '.join(name for name, _ in missing)}")
+    return mpc
+
+
+def collection(material, mpc, name, x, y):
+    return node(material, unreal.MaterialExpressionCollectionParameter, x, y, collection=mpc, parameter_name=name)
+
+
+def custom_layers(material, code, inputs, sources, mpc, output_type, x, y, description, outputs=()):
+    """A Custom node fed from a material_layers.py input table (see import_art.py)."""
+    expression = custom(material, code, [entry[0] for entry in inputs], output_type, x, y, description, outputs)
+    made = {}
+    for row, (name, _, kind, source, default) in enumerate(inputs):
+        py = y + row * 70 - len(inputs) * 35
+        if kind == "mpc":
+            source_node, pin = collection(material, mpc, source, x - 400, py), ""
+        elif kind == "param":
+            if source not in made:
+                made[source] = (vector(material, source, tuple(default) + (1.0,), x - 400, py) if isinstance(default, tuple)
+                                else scalar(material, source, float(default), x - 400, py))
+            source_node, pin = made[source], ""
+        else:
+            source_node, pin = sources[source]
+        link(source_node, pin, expression, name)
+    return expression
+
+
+def shared_maps(defaults):
+    """The shared tiling maps import_art.py's "textures" step imports ({key: texture}); missing ones
+    fall back to a default texture, and instances then keep UseMacro and UseDetail off."""
+    maps, missing = {}, []
+    for key, name in SHARED_MAPS.items():
+        path = f"{TEX_DIR}/{name}"
+        texture = EAL.load_asset(path) if EAL.does_asset_exist(path) else None
+        if not texture:
+            missing.append(name)
+            texture = defaults["N"] if key == "Detail" else defaults["ORM"]
+        maps[key] = texture
+    if missing:
+        warn(f"{', '.join(missing)} missing (run the textures step): macro, grunge and detail stay off")
+    maps["complete"] = not missing
+    return maps
+
+
+def kit_tint(target, mean, limit=TINT_LIMIT):
+    """Per-channel factor taking a texture set's mean albedo to the family's colour (both linear).
+    When a channel would need more than `limit`, all three channels are scaled by the same factor,
+    so the tinted mean keeps the target's hue (and only loses value) instead of drifting towards
+    grey-green as a per-channel clamp did (brass #cfae6a over Metal_DarkSteel came out #a4a66a)."""
+    ratios = [max(0.0, t) / max(m, 1e-3) for t, m in zip(target, mean)]
+    peak = max(ratios) if ratios else 0.0
+    scale = limit / peak if peak > limit else 1.0
+    return [r * scale for r in ratios]
 
 
 # --- materials -------------------------------------------------------------------------------
 
 def build_kit_material(defaults):
+    """M_SG_Kit v2: KIT_CODE from material_layers.py on the kit's v1 parameters (same names and
+    meaning), plus the shared v2 features. Also used by sgde/skinning_ue.py for the garments."""
     material = get_or_create(MAT_DIR, "M_SG_Kit", unreal.Material, unreal.MaterialFactoryNew())
     if not needs_build(material):
         return material
+    layers = load_layers()
+    shared = shared_maps(defaults)
     MEL.delete_all_material_expressions(material)
+    mpc = world_parameters()
+    color_sampler = unreal.MaterialSamplerType.SAMPLERTYPE_COLOR
+    normal_sampler = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
+    height_default = load_height_default(defaults)
 
-    coords = node(material, unreal.MaterialExpressionTextureCoordinate, -2600, 0)
-    uv_scale = scalar(material, "UVScale", 1.0, -2600, 120)
-    uv = mul(material, coords, "", uv_scale, "", -2400, 40)
-    base = texture_param(material, "BaseColorTex", defaults["BC"], unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, -2200, -500)
-    normal = texture_param(material, "NormalTex", defaults["N"], unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, -2200, 100)
-    masks = texture_param(material, "ORMTex", defaults["ORM"], ORM_SAMPLER[0], -2200, 500)
-    for sampler in (base, normal, masks):
+    coords = node(material, unreal.MaterialExpressionTextureCoordinate, -3200, 0)
+    uv_scale = scalar(material, "UVScale", 1.0, -3200, 120)
+    uv = mul(material, coords, "", uv_scale, "", -3000, 40)
+    tiles = {name: scalar(material, name, value, -3200, 300 + index * 80) for index, (name, value) in enumerate(layers.TILING_PARAMS)}
+
+    def tiled(key, y):
+        return binary(material, unreal.MaterialExpressionDivide, coords, "", tiles[key], "", -3000, y)
+
+    base = texture_param(material, "BaseColorTex", defaults["BC"], color_sampler, -2600, -900)
+    normal = texture_param(material, "NormalTex", defaults["N"], normal_sampler, -2600, -600)
+    masks = texture_param(material, "ORMTex", defaults["ORM"], ORM_SAMPLER[0], -2600, -300)
+    samplers = [base, normal, masks]
+    if height_default:
+        height = texture_param(material, "HeightTex", height_default, unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE, -2600, 0)
+        samplers.append(height)
+        height_on = static_switch(material, "UseHeight", height, "R", constant(material, 0.5, -2400, 80), "", -2200, 0)
+    else:
+        height_on = constant(material, 0.5, -2200, 0)
+    for sampler in samplers:
         link(uv, "", sampler, "UVs")
-    vc = node(material, unreal.MaterialExpressionVertexColor, -2200, -900)
 
-    # Albedo: texture x tint, per-part variation (B).
-    tint = vector(material, "Color", (1.0, 1.0, 1.0, 1.0), -1900, -650)
-    albedo = mul(material, base, "RGB", tint, "", -1700, -500)
-    var_strength = scalar(material, "VariationStrength", 0.12, -1900, -800)
-    lo = sub(material, constant(material, 1.0, -1800, -880), "", var_strength, "", -1650, -860)
-    hi = add(material, constant(material, 1.0, -1800, -780), "", var_strength, "", -1650, -760)
-    variation = lerp(material, lo, "", hi, "", vc, "B", -1500, -820)
-    albedo = mul(material, albedo, "", variation, "", -1350, -520)
-
-    # Cavity grime from occlusion (R), ground dirt from A.
-    grime_strength = scalar(material, "GrimeStrength", 0.35, -1500, -380)
-    grime_color = vector(material, "GrimeColor", (0.35, 0.3, 0.25, 1.0), -1500, -280)
-    cavity = one_minus(material, vc, "R", -1350, -400)
-    grime = mul(material, cavity, "", grime_strength, "", -1200, -400)
-    grimed = mul(material, albedo, "", grime_color, "", -1200, -300)
-    albedo = lerp(material, albedo, "", grimed, "", grime, "", -1050, -480)
-    dirt_strength = scalar(material, "DirtStrength", 0.45, -1050, -330)
-    dirt_color = vector(material, "DirtColor", (0.09, 0.075, 0.055, 1.0), -1050, -250)
-    dirt = mul(material, vc, "A", dirt_strength, "", -900, -330)
-    albedo = lerp(material, albedo, "", dirt_color, "", dirt, "", -750, -460)
-
-    # Edge wear (G): brighter, desaturated, smoother edges.
-    wear_strength = scalar(material, "WearStrength", 0.3, -1050, -700)
-    wear_threshold = scalar(material, "WearThreshold", 0.25, -1050, -620)
-    wear_contrast = scalar(material, "WearContrast", 2.5, -1050, -540)
-    wear = sub(material, vc, "G", wear_threshold, "", -900, -660)
-    wear = mul(material, wear, "", wear_contrast, "", -800, -660)
-    wear = saturate(material, wear, "", -700, -660)
-    wear = mul(material, wear, "", wear_strength, "", -600, -660)
-    desat = node(material, unreal.MaterialExpressionDesaturation, -600, -560)
-    link(albedo, "", desat, "")
-    link(constant(material, 0.5, -700, -520), "", desat, "Fraction")
-    wear_brightness = scalar(material, "WearBrightness", 1.6, -600, -460)
-    worn = mul(material, desat, "", wear_brightness, "", -450, -520)
-    albedo = lerp(material, albedo, "", worn, "", wear, "", -300, -560)
-    to_property(albedo, "", unreal.MaterialProperty.MP_BASE_COLOR)
-
-    flat = node(material, unreal.MaterialExpressionConstant3Vector, -1000, 0, constant=unreal.LinearColor(0.0, 0.0, 1.0, 1.0))
-    strength = scalar(material, "NormalStrength", 1.0, -1000, 120)
-    to_property(lerp(material, flat, "", normal, "RGB", strength, "", -800, 40), "", unreal.MaterialProperty.MP_NORMAL)
-
-    ao_strength = scalar(material, "AOStrength", 1.0, -1000, 300)
-    vertex_ao = lerp(material, constant(material, 1.0, -900, 360), "", vc, "R", ao_strength, "", -800, 320)
-    to_property(mul(material, masks, "R", vertex_ao, "", -600, 360), "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
-
-    roughness_scale = scalar(material, "RoughnessScale", 1.0, -1000, 520)
-    rough = mul(material, masks, "G", roughness_scale, "", -800, 520)
-    wear_rough = scalar(material, "WearRoughness", 0.65, -800, 620)
-    rough_worn = mul(material, rough, "", wear_rough, "", -650, 600)
-    rough = lerp(material, rough, "", rough_worn, "", wear, "", -500, 540)
-    to_property(saturate(material, rough, "", -350, 540), "", unreal.MaterialProperty.MP_ROUGHNESS)
-
-    metallic_scale = scalar(material, "MetallicScale", 1.0, -1000, 720)
-    metallic_bias = scalar(material, "MetallicBias", 0.0, -1000, 820)
-    metal = mul(material, masks, "B", metallic_scale, "", -800, 720)
-    metal = add(material, metal, "", metallic_bias, "", -650, 760)
-    to_property(saturate(material, metal, "", -500, 760), "", unreal.MaterialProperty.MP_METALLIC)
-
-    to_property(vector(material, "EmissiveColor", (0.0, 0.0, 0.0, 1.0), -600, 900), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    finish_material(material)
-    log("built M_SG_Kit")
+    shared_sampler = orm_sampler(shared["Macro"])
+    macro = texture_param(material, "MacroTex", shared["Macro"], shared_sampler, -2600, 300)
+    link(tiled("MacroTileCm", 300), "", macro, "UVs")
+    anti_uv = custom(material, layers.ANTI_TILE_UV, ["UV"], "float2", -2900, 600, "AntiTileUV")
+    link(uv, "", anti_uv, "UV")
+    base2 = texture_param(material, "BaseColorTex", defaults["BC"], color_sampler, -2600, 600)
+    masks2 = texture_param(material, "ORMTex", defaults["ORM"], ORM_SAMPLER[0], -2600, 900)
+    for sampler in (base2, masks2):
+        link(anti_uv, "", sampler, "UVs")
+    grunge = texture_param(material, "GrungeTex", shared["Grunge"], orm_sampler(shared["Grunge"]), -2600, 1200)
+    link(tiled("GrungeTileCm", 1200), "", grunge, "UVs")
+    detail = texture_param(material, "DetailNormalTex", shared["Detail"], normal_sampler, -2600, 1500)
+    link(tiled("DetailTileCm", 1500), "", detail, "UVs")
+    neutral = constant3(material, (0.5, 0.5, 0.5), -2400, 380)
+    vc = node(material, unreal.MaterialExpressionVertexColor, -2600, 1800)
+    sources = {
+        "BC": (base, "RGB"), "ORM": (masks, "RGB"), "N": (normal, "RGB"), "H": (height_on, ""),
+        "Macro": (static_switch(material, "UseMacro", macro, "RGB", neutral, "", -2200, 300), ""),
+        "BC2": (static_switch(material, "UseMacro", base2, "RGB", base, "RGB", -2200, 600), ""),
+        "ORM2": (static_switch(material, "UseMacro", masks2, "RGB", masks, "RGB", -2200, 900), ""),
+        "Grunge": (static_switch(material, "UseMacro", grunge, "RGB", neutral, "", -2200, 1200), ""),
+        "Detail": (static_switch(material, "UseDetail", detail, "RGB", constant3(material, (0.0, 0.0, 1.0), -2400, 1580), "", -2200, 1500), ""),
+        "VertexRGB": (vc, ""), "VertexA": (vc, "A"),
+        "WorldPos": (node(material, unreal.MaterialExpressionWorldPosition, -2600, 1900), ""),
+        "VertexNormal": (node(material, unreal.MaterialExpressionVertexNormalWS, -2600, 2000), ""),
+        "PixelDepth": (node(material, unreal.MaterialExpressionPixelDepth, -2600, 2100), ""),
+        "ObjectPos": (node(material, unreal.MaterialExpressionObjectPositionWS, -2600, 2200), ""),
+        "Time": (node(material, unreal.MaterialExpressionTime, -2600, 2300), ""),
+    }
+    stack = custom_layers(material, layers.KIT_CODE, layers.KIT_INPUTS, sources, mpc, "float4", -1200, 0, "KitLayers",
+                          layers.LAYER_OUTPUTS)
+    to_property(mask(material, stack, "", "rgb", -700, -100), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    to_property(mask(material, stack, "", "a", -700, 0), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    to_property(stack, "NormalOut", unreal.MaterialProperty.MP_NORMAL)
+    to_property(mask(material, stack, "MetalAO", "r", -700, 100), "", unreal.MaterialProperty.MP_METALLIC)
+    to_property(mask(material, stack, "MetalAO", "g", -700, 200), "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    emissive = custom_layers(material, layers.EMISSIVE_CODE, layers.EMISSIVE_INPUTS, sources, mpc, "float3", -1200, 2600, "KitEmissive")
+    to_property(emissive, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    # Skinned garments (sgde/skinning_ue.py) and instanced props use it too.
+    finish_material(material, ("used_with_nanite", "used_with_static_lighting", "used_with_instanced_static_meshes", "used_with_skeletal_mesh"))
+    log("built M_SG_Kit (v2)")
     return material
+
+
+def load_height_default(defaults):
+    """T_Default_H (import_art.py's "textures" step), the HeightTex default; None before that ran,
+    in which case the kit is built without a height input."""
+    if "H" in defaults:
+        return defaults["H"]
+    path = f"{TEX_DIR}/T_Default_H"
+    return EAL.load_asset(path) if EAL.does_asset_exist(path) else None
 
 
 def build_landform_material(defaults):
@@ -319,7 +490,9 @@ def build_landform_material(defaults):
     material = get_or_create(MAT_DIR, "M_SG_Landform", unreal.Material, unreal.MaterialFactoryNew())
     if not needs_build(material):
         return material
+    material_layers = load_layers()
     MEL.delete_all_material_expressions(material)
+    mpc = world_parameters()
 
     coords = node(material, unreal.MaterialExpressionTextureCoordinate, -3600, 0)
     vc = node(material, unreal.MaterialExpressionVertexColor, -3600, -1200)
@@ -381,7 +554,6 @@ def build_landform_material(defaults):
     high = add(material, constant(material, 1.0, -1550, 2000), "", macro_strength, "", -1450, 2000)
     factor = lerp(material, low, "", high, "", macro, "R", -1300, 1900)
     color = mul(material, color, "", factor, "", -1200, -300)
-    to_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
 
     flat = node(material, unreal.MaterialExpressionConstant3Vector, -1800, 300, constant=unreal.LinearColor(0.0, 0.0, 1.0, 1.0))
     n = lerp(material, layers["Grass"][1], "RGB", layers["Rock"][1], "RGB", w_rock, "", -1600, 200)
@@ -393,8 +565,16 @@ def build_landform_material(defaults):
     orm = lerp(material, layers["Grass"][2], "RGB", layers["Rock"][2], "RGB", w_rock, "", -1600, 700)
     orm = lerp(material, orm, "", layers["Conifer"][2], "RGB", w_forest, "", -1450, 750)
     rough = mask(material, orm, "", "g", -1300, 800)
-    rough = lerp(material, rough, "", scalar(material, "SnowRoughness", 0.6, -1300, 880), "", w_snow, "", -1150, 820)
-    to_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    snow_roughness = scalar(material, "SnowRoughness", 0.6, -1300, 880)
+    rough = lerp(material, rough, "", snow_roughness, "", w_snow, "", -1150, 820)
+    # Wetness and weather snow from MPC_SG_World.
+    sources = {"Base": (color, ""), "Rough": (rough, ""), "SnowWeight": (w_snow, ""), "SnowColor": (snow_color, ""),
+               "SnowRoughness": (snow_roughness, ""), "WorldPos": (world, ""),
+               "VertexNormal": (node(material, unreal.MaterialExpressionVertexNormalWS, -1300, 1200), "")}
+    weather = custom_layers(material, material_layers.LANDFORM_CODE, material_layers.LANDFORM_INPUTS, sources, mpc,
+                            "float4", -900, 0, "LandformWeather")
+    to_property(mask(material, weather, "", "rgb", -600, -100), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    to_property(mask(material, weather, "", "a", -600, 0), "", unreal.MaterialProperty.MP_ROUGHNESS)
     ao = mul(material, mask(material, orm, "", "r", -1300, 1000), "", vc, "R", -1150, 1000)
     to_property(ao, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
     to_property(constant(material, 0.0, -1150, 1100), "", unreal.MaterialProperty.MP_METALLIC)
@@ -420,19 +600,54 @@ def load_texture_set(name, defaults):
     return maps
 
 
+_TEXTURE_MANIFEST = {}
+
+
+def texture_entry(name):
+    """The texture set's entry in Source/Textures/manifest.json (tileCm, category, family), or {}."""
+    if not _TEXTURE_MANIFEST:
+        manifest = os.path.join(ROOT, "Source", "Textures", "manifest.json")
+        try:
+            with open(manifest, "r", encoding="utf-8") as handle:
+                _TEXTURE_MANIFEST.update({e.get("name"): e for e in json.load(handle).get("materials", [])})
+        except (OSError, ValueError):
+            _TEXTURE_MANIFEST[None] = {}
+    return _TEXTURE_MANIFEST.get(name) or {}
+
+
 def texture_tile_cm(name):
-    manifest = os.path.join(ROOT, "Source", "Textures", "manifest.json")
-    try:
-        with open(manifest, "r", encoding="utf-8") as handle:
-            for entry in json.load(handle).get("materials", []):
-                if entry.get("name") == name:
-                    return float(entry.get("tileCm", 250.0))
-    except (OSError, ValueError):
-        pass
-    return 250.0
+    return float(texture_entry(name).get("tileCm", 250.0))
 
 
-def make_instance(name, parent, textures, scalars, vectors):
+def weather_settings(texture_set, tags=()):
+    """MossAmount, Porosity and DustAmount for an instance on a texture set, by the set's category.
+    Galeport's "bright" sets and families get a fifth of the moss, airship families (kept ships,
+    and in the air) none, and flat-colour families none either."""
+    entry = texture_entry(texture_set) if texture_set else {}
+    moss, porosity, dust = WEATHER_BY_CATEGORY.get(entry.get("category", ""), (0.0, 0.5, 0.6))
+    if entry.get("family") == "bright" or "galeport" in tags:
+        moss *= 0.2
+    if "airship" in tags:
+        moss = 0.0
+    return {"MossAmount": moss, "Porosity": porosity, "DustAmount": dust}
+
+
+def metal_settings(metallic, metal_mean):
+    """(MetallicScale, MetallicBias). A set whose own metal map is near the family's metallic (within
+    0.15) is used as authored, so Copper_Verdigris keeps its bare copper crests and Metal_DarkSteel
+    its steel worn through the oxide; a metal set is scaled to the family's value; otherwise the
+    family's value is a constant."""
+    if abs(metallic - metal_mean) <= 0.15:
+        return 1.0, 0.0
+    if metal_mean > 0.3:
+        return metallic / metal_mean, 0.0
+    return 0.0, metallic
+
+
+SWITCH_PROBLEMS = []
+
+
+def make_instance(name, parent, textures, scalars, vectors, switches=None):
     instance = get_or_create(MAT_DIR, name, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     MEL.set_material_instance_parent(instance, parent)
     for parameter, texture in textures.items():
@@ -441,9 +656,21 @@ def make_instance(name, parent, textures, scalars, vectors):
         MEL.set_material_instance_scalar_parameter_value(instance, parameter, float(value))
     for parameter, value in vectors.items():
         MEL.set_material_instance_vector_parameter_value(instance, parameter, unreal.LinearColor(*value))
+    for parameter, value in (switches or {}).items():
+        try:
+            MEL.set_material_instance_static_switch_parameter_value(
+                instance, parameter, bool(value), unreal.MaterialParameterAssociation.GLOBAL_PARAMETER, False)
+        except Exception as error:
+            if not SWITCH_PROBLEMS:
+                warn(f"static switch {parameter} not set on {name} ({error}); macro, detail and height stay off")
+            SWITCH_PROBLEMS.append(f"{name}.{parameter}")
     MEL.update_material_instance(instance)
     EAL.save_loaded_asset(instance, False)
     return instance
+
+
+def shared_ready():
+    return all(EAL.does_asset_exist(f"{TEX_DIR}/{name}") for name in SHARED_MAPS.values())
 
 
 def kit_instance(family, hint, kit, defaults):
@@ -455,18 +682,11 @@ def kit_instance(family, hint, kit, defaults):
         maps = load_texture_set(texture_set, defaults)
         mean = hint.get("texture_mean") or {}
         target = hint.get("base_color") or [0.5, 0.5, 0.5]
-        if maps and mean.get("albedo"):
-            tint = [max(0.0, min(6.0, t / max(m, 1e-3))) for t, m in zip(target, mean["albedo"])]
-        else:
-            tint = list(target)
+        tint = kit_tint(target, mean["albedo"]) if maps and mean.get("albedo") else list(target)
         rough_mean = (mean.get("roughness") or 0.0) if maps else 0.0
         roughness_scale = hint.get("roughness", 0.8) / rough_mean if rough_mean > 0.05 else 1.0
         metal_mean = (mean.get("metallic") or 0.0) if maps else 0.0
-        metallic = float(hint.get("metallic", 0.0))
-        if metal_mean > 0.3:
-            metal_scale, metal_bias = metallic / metal_mean, 0.0
-        else:
-            metal_scale, metal_bias = 0.0, metallic
+        metal_scale, metal_bias = metal_settings(float(hint.get("metallic", 0.0)), metal_mean)
         tile = hint.get("tile_cm") or (texture_tile_cm(texture_set) if maps else 250.0)
         scalars = {"UVScale": 1.0 / tile, "RoughnessScale": roughness_scale, "MetallicScale": metal_scale,
                    "MetallicBias": metal_bias, "WearStrength": hint.get("edge_wear", 0.25),
@@ -486,8 +706,15 @@ def kit_instance(family, hint, kit, defaults):
         source = "built-in" if builtin else "default"
     textures = {"BaseColorTex": maps["BC"], "NormalTex": maps["N"], "ORMTex": maps["ORM"]} if maps else \
         {"BaseColorTex": defaults["BC"], "NormalTex": defaults["N"], "ORMTex": defaults["ORM"]}
-    instance = make_instance(f"MI_SGDE_{family}", kit, textures, scalars, vectors)
-    log(f"MI_SGDE_{family} ({source}, texture set {texture_set or 'none'})")
+    height = f"{TEX_DIR}/T_{texture_set}_H" if maps else None
+    has_height = bool(height) and EAL.does_asset_exist(height)
+    if has_height:
+        textures["HeightTex"] = EAL.load_asset(height)
+    scalars.update(weather_settings(texture_set if maps else None, tuple((hint or {}).get("tags") or ())))
+    shared = bool(maps) and shared_ready()
+    switches = {"UseMacro": shared, "UseDetail": shared, "UseHeight": has_height}
+    instance = make_instance(f"MI_SGDE_{family}", kit, textures, scalars, vectors, switches)
+    log(f"MI_SGDE_{family} ({source}, texture set {texture_set or 'none'}, tint {tint[0]:.2f} {tint[1]:.2f} {tint[2]:.2f})")
     return instance
 
 
@@ -500,7 +727,7 @@ def landform_instance(hints, landform, defaults, base_asl=350.0):
         hint = hints.get(family)
         tint = fallback
         if hint and hint.get("base_color") and (hint.get("texture_mean") or {}).get("albedo"):
-            tint = [max(0.0, min(6.0, t / max(m, 1e-3))) for t, m in zip(hint["base_color"], hint["texture_mean"]["albedo"])]
+            tint = kit_tint(hint["base_color"], hint["texture_mean"]["albedo"])
         vectors[f"{name}_Tint"] = (tint[0], tint[1], tint[2], 1.0)
     snow = hints.get("Snow")
     if snow and snow.get("base_color"):
@@ -652,6 +879,11 @@ def set_sockets(mesh, sockets):
         EAL.set_metadata_tag(mesh, "SGDESockets", ",".join(data["name"] for data in sockets))
 
 
+def fallback_error(entry):
+    """The Nanite fallback's relative error: tight where it is also the complex collision."""
+    return COLLISION_FALLBACK_ERROR if entry.get("collision") == "complex" else FALLBACK_RELATIVE_ERROR
+
+
 def finish_mesh(mesh, entry, instances):
     materials = list(mesh.get_editor_property("static_materials"))
     for index, static_material in enumerate(materials):
@@ -661,7 +893,7 @@ def finish_mesh(mesh, entry, instances):
     nanite.set_editor_property("enabled", bool(entry.get("nanite")))
     if entry.get("nanite"):
         nanite.set_editor_property("fallback_target", unreal.NaniteFallbackTarget.RELATIVE_ERROR)
-        nanite.set_editor_property("fallback_relative_error", FALLBACK_RELATIVE_ERROR)
+        nanite.set_editor_property("fallback_relative_error", fallback_error(entry))
     mesh.set_editor_property("nanite_settings", nanite)
     set_collision(mesh, entry.get("collision", "simple"))
     set_sockets(mesh, entry.get("sockets") or [])
@@ -687,6 +919,8 @@ def import_meshes():
         if not texture:
             fail(f"{TEX_DIR}/T_Default_{kind} missing: run the textures step once first")
         defaults[kind] = texture
+    if EAL.does_asset_exist(f"{TEX_DIR}/T_Default_H"):
+        defaults["H"] = EAL.load_asset(f"{TEX_DIR}/T_Default_H")
     ORM_SAMPLER[0] = orm_sampler(defaults["ORM"])
     kit = build_kit_material(defaults)
     landform = build_landform_material(defaults)
@@ -724,6 +958,8 @@ def import_meshes():
         finish_mesh(mesh, entry, instances)
         imported += 1
         log(f"imported {target} ({entry.get('triangles', 0):,} tris, nanite {entry.get('nanite')}, collision {entry.get('collision')})")
+    if SWITCH_PROBLEMS:
+        warn(f"{len(SWITCH_PROBLEMS)} static switch overrides failed (macro, detail and height layers off)")
     log(f"meshes: {imported} imported, {skipped} unchanged, {len(instances)} material instances")
 
 

@@ -133,7 +133,7 @@ def _socket(socket):
 
 def _material_hint(fam):
     """What the Unreal step needs to make MI_SGDE_<Family> from the blueprint."""
-    keys = ("base_color", "roughness", "metallic", "texture_set", "tile_cm", "edge_wear", "grime", "emissive")
+    keys = ("base_color", "roughness", "metallic", "texture_set", "tile_cm", "edge_wear", "grime", "emissive", "tags")
     hint = {k: (list(fam[k]) if isinstance(fam[k], tuple) else fam[k]) for k in keys}
     hint["texture_mean"] = texture_mean(fam.get("texture_set"))
     return hint
@@ -166,10 +166,7 @@ def build_spec(spec, out_dir, preview=False, log=print, previews=None):
         gltf.write_glb(glb, mesh, f"SM_{asset.name}", factors, extras)
         stats = mesh.stats()
         slot_materials = {s: factors[s]["ue_material"] for s in mesh.slot_names if factors[s].get("ue_material")}
-        families = list(mesh.slot_names)
-        if "Landform" in families:
-            families += [name for name, _ in palette.LANDFORM_LAYERS.values()]
-        materials = {s: _material_hint(palette.family(s)) for s in families if palette.family(s).get("known")}
+        materials = material_hints(mesh.slot_names)
         entry = {
             "name": asset.name,
             "asset": f"SM_{asset.name}",
@@ -243,6 +240,33 @@ def update_manifest(out_dir, entries):
     return path
 
 
+def material_hints(slots):
+    """The manifest's "materials" for a mesh with these slots (Landform adds its layer families)."""
+    families = list(slots)
+    if "Landform" in families:
+        families += [name for name, _ in palette.LANDFORM_LAYERS.values()]
+    return {s: _material_hint(palette.family(s)) for s in families if palette.family(s).get("known")}
+
+
+def refresh_hints(out_dir):
+    """Recompute every manifest entry's material hints (texture set, colour, roughness, metallic,
+    wear, grime, texture means) from the current blueprint and textures without rebuilding any
+    mesh: Unreal's MI_SGDE_<Family> instances follow a blueprint edit after the next "meshes" step.
+    Returns (manifest path, entries changed)."""
+    path = Path(out_dir) / "manifest.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    changed = 0
+    for entry in document.get("assets", []):
+        hints = json.loads(json.dumps(material_hints(entry.get("slots", []))))
+        if hints != entry.get("materials"):
+            entry["materials"] = hints
+            changed += 1
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(document, indent=1), encoding="utf-8")
+    tmp.replace(path)
+    return path, changed
+
+
 # ---------------------------------------------------------------------------------------- CLI
 
 def register(subparsers):
@@ -256,6 +280,10 @@ def register(subparsers):
                         help="print a JSON summary (assets, previews, manifest) on stdout; progress goes to stderr")
     parser.add_argument("--check", action="store_true", help="only load and validate the specs (fields, names, a known kind); build nothing")
     parser.set_defaults(func=_cli_build)
+    hints = subparsers.add_parser("hints", help="refresh manifest.json's material hints from the current blueprint and "
+                                                "textures (no mesh is rebuilt)")
+    hints.add_argument("--out", help="mesh output directory holding manifest.json (default <art root>/Source/Design/Meshes)")
+    hints.set_defaults(func=_cli_hints)
     listing = subparsers.add_parser("kinds", help="list the generator kinds")
     listing.add_argument("--json", action="store_true", help="print the kinds as JSON")
     listing.set_defaults(func=_cli_kinds)
@@ -314,6 +342,19 @@ def _cli_build(args):
         print(json.dumps({"assets": all_entries, "previews": all_previews, "manifest": str(manifest)}, indent=1))
     else:
         print(f"{len(all_entries)} asset(s); manifest {manifest}")
+    return 0
+
+
+def _cli_hints(args):
+    out_dir = Path(args.out) if args.out else default_out_dir()
+    if not (out_dir / "manifest.json").exists():
+        print(f"no manifest.json in {out_dir}", file=sys.stderr)
+        return 1
+    if not palette.blueprint_available():
+        print("blueprint not available: hints not refreshed", file=sys.stderr)
+        return 1
+    path, changed = refresh_hints(out_dir)
+    print(f"{changed} asset(s) with new material hints; manifest {path}")
     return 0
 
 
