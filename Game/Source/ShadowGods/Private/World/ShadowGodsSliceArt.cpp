@@ -5,7 +5,9 @@
 #include "Art/ShadowGodsMeshBuilder.h"
 #include "World/ShadowGodsSliceWorldSubsystem.h"
 #include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/PointLight.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "ProceduralMeshComponent.h"
 
@@ -81,6 +83,57 @@ AActor* FShadowGodsSliceArt::Spawn(const FShadowGodsMeshBuilder& Builder, const 
 	Builder.Commit(Mesh, [this](FName Surface) { return MaterialFor(Surface); });
 	Triangles += Builder.NumTriangles();
 	return Actor;
+}
+
+UStaticMeshComponent* FShadowGodsSliceArt::SpawnKitProp(UStaticMesh& Mesh, const FTransform& Transform, const TCHAR* Label)
+{
+	FActorSpawnParameters Params;
+	Params.ObjectFlags |= RF_Transient;
+	Params.Name = MakeUniqueObjectName(World.PersistentLevel, AActor::StaticClass(), FName(FString::Printf(TEXT("Art_%s"), Label)));
+	AActor* Actor = World.SpawnActor<AActor>(AActor::StaticClass(), Transform, Params);
+	if (!Actor)
+	{
+		return nullptr;
+	}
+	UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(Actor, TEXT("Mesh"));
+	Component->SetMobility(EComponentMobility::Static);
+	Component->SetStaticMesh(&Mesh);
+	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Component->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+	Component->SetCanEverAffectNavigation(false);
+	Component->SetGenerateOverlapEvents(false);
+	Actor->SetRootComponent(Component);
+	Component->SetWorldTransform(Transform);
+	Component->RegisterComponent();
+	return Component;
+}
+
+AActor* FShadowGodsSliceArt::SpawnShipActor(const TCHAR* Label, bool bMovable, const FVector& Location)
+{
+	FActorSpawnParameters Params;
+	Params.ObjectFlags |= RF_Transient;
+	Params.Name = MakeUniqueObjectName(World.PersistentLevel, AActor::StaticClass(), FName(FString::Printf(TEXT("Art_%s"), Label)));
+	AActor* Actor = World.SpawnActor<AActor>(AActor::StaticClass(), FTransform(Location), Params);
+	if (!Actor)
+	{
+		return nullptr;
+	}
+	USceneComponent* Root = NewObject<USceneComponent>(Actor, TEXT("Root"));
+	Root->SetMobility(bMovable ? EComponentMobility::Movable : EComponentMobility::Static);
+	Actor->SetRootComponent(Root);
+	Root->SetWorldLocation(Location);
+	Root->RegisterComponent();
+	return Actor;
+}
+
+FString FShadowGodsSliceArt::GetHarbourPropPath(const TCHAR* Name)
+{
+	return FString::Printf(TEXT("%s/Meshes/Harbour/SM_Harbour_%s.SM_Harbour_%s"), UShadowGodsArtSubsystem::MountRoot, Name, Name);
+}
+
+UStaticMesh* FShadowGodsSliceArt::GetHarbourProp(const TCHAR* Name)
+{
+	return Art.GetStaticMesh(GetHarbourPropPath(Name));
 }
 
 UMaterialInterface* FShadowGodsSliceArt::MaterialFor(FName Surface)

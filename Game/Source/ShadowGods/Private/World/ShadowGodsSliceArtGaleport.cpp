@@ -2,8 +2,12 @@
 #include "World/ShadowGodsGaleportLayout.h"
 #include "Art/ShadowGodsMeshBuilder.h"
 #include "Art/ShadowGodsWorldEventToggleComponent.h"
+#include "Art/ShadowGodsAirshipComponent.h"
+#include "Art/ShadowGodsArtSubsystem.h"
 #include "Art/ShadowGodsBerthComponent.h"
 #include "Items/ShadowGodsVessels.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshSocket.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/PointLight.h"
@@ -100,6 +104,8 @@ struct FShadowGodsSliceArt::FAirship
 	/** The hull on the slipway: keel and ribs, half planked, no envelope or rigging. */
 	bool bFrameOnly = false;
 	int32 Seed = 0;
+	/** The kit ship drawn instead when the art plugin has her (UShadowGodsAirshipComponent::GetKitPath). */
+	const TCHAR* Kit = nullptr;
 };
 
 // --- shared pieces ------------------------------------------------------------------------------
@@ -1569,8 +1575,11 @@ void FShadowGodsSliceArt::BuildGaleportDecks()
 
 		if (bSlip)
 		{
-			// The cradle's trestles, scaffolding along one side, a gantry over the hull.
-			for (float Along = RimAlong + 400.f; Along < L - 300.f; Along += 330.f)
+			// The hull on the slip: the kit's Tern in frame (her keel blocks, shores, staging and
+			// timber on the deck), or a procedural hull on the cradle's trestles.
+			UStaticMesh* KitFrame = Art.GetStaticMesh(UShadowGodsAirshipComponent::GetKitPath(TEXT("Tern_Frame")));
+			const FVector HullAt((RimAlong + L) * 0.5f + 150.f, 0.f, 0.f);
+			for (float Along = RimAlong + 400.f; !KitFrame && Along < L - 300.f; Along += 330.f)
 			{
 				for (int32 Side = -1; Side <= 1; Side += 2)
 				{
@@ -1605,6 +1614,18 @@ void FShadowGodsSliceArt::BuildGaleportDecks()
 					Builder.AddBox(Planks, FVector(RimAlong + 260.f + Stack * 60.f, -HW + 90.f, 14.f + Layer * 26.f), FVector(40.f, 12.f + Layer * 0.f, 12.f) + FVector(0.f, 0.f, 0.f));
 				}
 			}
+			if (KitFrame)
+			{
+				// Her frame's own ground (the keel blocks' feet) on the deck.
+				const UStaticMeshSocket* Ground = KitFrame->FindSocket(TEXT("ground"));
+				const float Lift = Ground ? -static_cast<float>(Ground->RelativeLocation.Z) : 200.f;
+				if (AActor* Slip = SpawnShipActor(TEXT("SlipwayHull"), false))
+				{
+					UShadowGodsAirshipComponent::Create(*Slip, *KitFrame, FTransform(HullAt + FVector(0.f, 0.f, Lift)) * Frame, 0.f, false, TEXT("Ship_Slipway"));
+				}
+				Spawn(Builder, TEXT("GaleportDeck"));
+				continue;
+			}
 			// The hull itself, on the cradle.
 			FAirship Hull;
 			Hull.Length = L - RimAlong - 700.f;
@@ -1634,11 +1655,15 @@ void FShadowGodsSliceArt::BuildGaleportDecks()
 			{
 				AddClutterPile(Builder, FVector(RimAlong + 280.f + Pile * 220.f, -ShipSide * (HW - 80.f), 0.f), Builder.GetRandom().FRandRange(0.f, 360.f), Pile);
 			}
-			const FVector Mast(L - 70.f, -ShipSide * (HW - 45.f), 0.f);
-			Builder.AddCylinder(DarkPlanks, Mast, 16.f, 11.f, 950.f, 8, false, true);
-			Builder.AddBlob(Aether, Mast + FVector(0.f, 0.f, 975.f), FVector(20.f), 1, 0.f, 1.f);
-			Builder.AddCone(Iron, Mast + FVector(0.f, 0.f, 992.f), Mast + FVector(0.f, 0.f, 1030.f), 24.f, 8);
-			Builder.AddBeam(Rope, Mast + FVector(0.f, 0.f, 940.f), Mast + FVector(-260.f, ShipSide * (2.f * HW + 300.f), 700.f), 2.f);
+			if (!GetHarbourProp(TEXT("MooringMast")))
+			{
+				// (The kit's mast is raised with the ships, facing the one moored here: BuildPierMasts.)
+				const FVector Mast(L - 70.f, -ShipSide * (HW - 45.f), 0.f);
+				Builder.AddCylinder(DarkPlanks, Mast, 16.f, 11.f, 950.f, 8, false, true);
+				Builder.AddBlob(Aether, Mast + FVector(0.f, 0.f, 975.f), FVector(20.f), 1, 0.f, 1.f);
+				Builder.AddCone(Iron, Mast + FVector(0.f, 0.f, 992.f), Mast + FVector(0.f, 0.f, 1030.f), 24.f, 8);
+				Builder.AddBeam(Rope, Mast + FVector(0.f, 0.f, 940.f), Mast + FVector(-260.f, ShipSide * (2.f * HW + 300.f), 700.f), 2.f);
+			}
 			if (Deck.Name == TEXT("GrandPier"))
 			{
 				// The ferry gate at the pier's root, a shelter for those waiting, the ticket booth.
@@ -1927,6 +1952,7 @@ FShadowGodsSliceArt::FAirship FShadowGodsSliceArt::GetShipDesign(FName Name)
 	Ferry.Envelope = Canvas;
 	Ferry.Bands = Navy;
 	Ferry.Seed = 1;
+	Ferry.Kit = TEXT("Kittiwake");
 	FAirship Merchant;
 	Merchant.Length = 3000.f;
 	Merchant.Beam = 680.f;
@@ -1938,6 +1964,7 @@ FShadowGodsSliceArt::FAirship FShadowGodsSliceArt::GetShipDesign(FName Name)
 	Merchant.Envelope = Ochre;
 	Merchant.Bands = DarkPlanks;
 	Merchant.Seed = 2;
+	Merchant.Kit = TEXT("Cormorant");
 	if (Name == TEXT("Ferry"))
 	{
 		return Ferry;
@@ -1959,6 +1986,7 @@ FShadowGodsSliceArt::FAirship FShadowGodsSliceArt::GetShipDesign(FName Name)
 		Hauler.Envelope = Canvas;
 		Hauler.Bands = Crimson;
 		Hauler.Seed = 3;
+		Hauler.Kit = TEXT("Albatross");
 		return Hauler;
 	}
 	if (Name == TEXT("Gannet") || Name == TEXT("Patrol"))
@@ -1976,6 +2004,7 @@ FShadowGodsSliceArt::FAirship FShadowGodsSliceArt::GetShipDesign(FName Name)
 		Gannet.bFigurehead = true;
 		Gannet.bGuns = true;
 		Gannet.Seed = 4;
+		Gannet.Kit = TEXT("Skua_Pirate");
 		if (Name == TEXT("Gannet"))
 		{
 			return Gannet;
@@ -1988,6 +2017,7 @@ FShadowGodsSliceArt::FAirship FShadowGodsSliceArt::GetShipDesign(FName Name)
 		Patrol.Cells = Aether;
 		Patrol.bFigurehead = false;
 		Patrol.Seed = 5;
+		Patrol.Kit = TEXT("Skua");
 		return Patrol;
 	}
 	if (Name == TEXT("Courier"))
@@ -2001,6 +2031,7 @@ FShadowGodsSliceArt::FAirship FShadowGodsSliceArt::GetShipDesign(FName Name)
 		Courier.EnvelopeHeight = 650.f;
 		Courier.Bands = TEXT("Cloth_Rough:Teal");
 		Courier.Seed = 6;
+		Courier.Kit = TEXT("Tern");
 		return Courier;
 	}
 	if (Name == TEXT("Trader"))
@@ -2009,6 +2040,7 @@ FShadowGodsSliceArt::FAirship FShadowGodsSliceArt::GetShipDesign(FName Name)
 		Trader.Envelope = Canvas;
 		Trader.Bands = Crimson;
 		Trader.Seed = 7;
+		Trader.Kit = TEXT("Cormorant_TraderCrimson");
 		return Trader;
 	}
 	return Ferry;
@@ -2041,20 +2073,43 @@ void FShadowGodsSliceArt::AddVesselFallback(FShadowGodsMeshBuilder& Builder, con
 
 namespace ShadowGodsGaleportArt
 {
-	/** The harbour's own ships at the piers: the deck, its side, her middle's distance from the pier's end, her design. */
+	/** Where a player's berth starts along its pier (ShadowGodsGaleport's plan): 3 m clear of the cliff's edge. */
+	constexpr float BerthStart = GaleportRimInset + 120.f + 300.f;
+
+	/**
+	 * The harbour's own ships at the piers: the deck, its side, her design; her procedural design's
+	 * middle this far from the pier's end; her kit ship as a player's ship would lie in a berth there
+	 * (stern this far along the deck, or bow at its end; side this far off the deck's edge).
+	 */
 	struct FMooring
 	{
 		const TCHAR* Deck;
 		float Side;
 		float AlongFromTip;
 		const TCHAR* Design;
+		float KitSternAlong;
+		float KitClearance;
 	};
 	const FMooring Moorings[] = {
-		{ TEXT("GrandPier"), -1.f, 1300.f, TEXT("Ferry") },
-		{ TEXT("EastPier"), 1.f, 1500.f, TEXT("Merchant") },
-		{ TEXT("WestPier"), -1.f, 1550.f, TEXT("Hauler") },
-		{ TEXT("SouthPier"), 1.f, 1450.f, TEXT("Gannet") },
+		{ TEXT("GrandPier"), -1.f, 1300.f, TEXT("Ferry"), BerthStart, 70.f },
+		// Exactly where the East Pier's second berth lies (a player's ship there takes her place).
+		{ TEXT("EastPier"), 1.f, 1500.f, TEXT("Merchant"), 1500.f, 600.f },
+		{ TEXT("WestPier"), -1.f, 1550.f, TEXT("Hauler"), BerthStart, 70.f },
+		// Her stern quarters' screws a little further out, clear of the slipway.
+		{ TEXT("SouthPier"), 1.f, 1450.f, TEXT("Gannet"), 1000.f, 70.f },
 	};
+
+	const FMooring* FindMooring(FName Deck, float Side)
+	{
+		for (const FMooring& Mooring : Moorings)
+		{
+			if (Deck == Mooring.Deck && Side == Mooring.Side)
+			{
+				return &Mooring;
+			}
+		}
+		return nullptr;
+	}
 
 	/** Alongside, deck a little below the pier's. */
 	FTransform GetMooringFrame(const FDeck& Deck, const FMooring& Mooring, float Beam, int32 Envelopes)
@@ -2064,13 +2119,52 @@ namespace ShadowGodsGaleportArt
 		return FTransform(FRotator(0.f, ToWorldYaw(Deck.Angle), 0.f), ToWorld(Deck.At(Along, Lateral), -60.f));
 	}
 
+	/** A kit ship, by her mesh's box: fitted as into a player's berth (PlaceInBerth), deck 60 cm below the pier's. */
+	FTransform GetKitMooringFrame(const FDeck& Deck, const FMooring& Mooring, const FBox& Bounds)
+	{
+		FBerth Berth;
+		Berth.Deck = Deck.Name;
+		Berth.Side = Mooring.Side;
+		Berth.AlongStart = Mooring.KitSternAlong;
+		Berth.AlongEnd = Berth.AlongStart + BerthLength;
+		Berth.LateralNear = Deck.HalfWidth + Mooring.KitClearance;
+		Berth.LateralFar = Berth.LateralNear + BerthWidth;
+		Berth.BowAlong = Deck.Length() - 70.f;
+		return PlaceInBerth(Berth, Bounds) * GetDeckFrame(Deck);
+	}
+
 	FString MooringKey(const TCHAR* Deck, float Side)
 	{
 		return FString::Printf(TEXT("%s%+.0f"), Deck, Side);
 	}
+
+	/** A kit ship's socket in her mesh's space, if she has it. */
+	bool FindKitSocket(const UStaticMesh& Mesh, FName Name, FVector& OutLocation)
+	{
+		const UStaticMeshSocket* Socket = Mesh.FindSocket(Name);
+		if (Socket)
+		{
+			OutLocation = Socket->RelativeLocation;
+		}
+		return Socket != nullptr;
+	}
+
+	/** A bridle: three lines from Cone spreading to the envelope's nose cone (her bridle socket). */
+	void AddBridle(FShadowGodsMeshBuilder& Builder, const FVector& Cone, const FVector& Nose, const FVector& Across)
+	{
+		for (const FVector& Spread : { Across * 45.f, -Across * 45.f, FVector(0.f, 0.f, -45.f) })
+		{
+			Builder.AddBeam(Rope, Cone, Nose + Spread, 2.f);
+		}
+	}
 }
 
 TArray<FShadowGodsSliceArt::FMooredShip> FShadowGodsSliceArt::GetMooredShips()
+{
+	return GetMooredShips([](const FString&) -> UStaticMesh* { return nullptr; });
+}
+
+TArray<FShadowGodsSliceArt::FMooredShip> FShadowGodsSliceArt::GetMooredShips(TFunctionRef<UStaticMesh*(const FString& ObjectPath)> LoadKit)
 {
 	TArray<FMooredShip> Ships;
 	for (const FMooring& Mooring : Moorings)
@@ -2081,52 +2175,144 @@ TArray<FShadowGodsSliceArt::FMooredShip> FShadowGodsSliceArt::GetMooredShips()
 			continue;
 		}
 		const FAirship Ship = GetShipDesign(Mooring.Design);
+		FMooredShip& Moored = Ships.Add_GetRef({ Mooring.Deck, Mooring.Side, Mooring.Design });
+		if (const UStaticMesh* Kit = Ship.Kit ? LoadKit(UShadowGodsAirshipComponent::GetKitPath(Ship.Kit)) : nullptr)
+		{
+			Moored.Kit = Ship.Kit;
+			Moored.Bounds = Kit->GetBoundingBox();
+			Moored.Frame = GetKitMooringFrame(*Deck, Mooring, Moored.Bounds);
+			continue;
+		}
 		FShadowGodsMeshBuilder Builder;
 		AddAirship(Builder, Ship);
-		Ships.Add({ Mooring.Deck, Mooring.Side, Mooring.Design, GetMooringFrame(*Deck, Mooring, Ship.Beam, Ship.Envelopes), Builder.GetBounds() });
+		Moored.Bounds = Builder.GetBounds();
+		Moored.Frame = GetMooringFrame(*Deck, Mooring, Ship.Beam, Ship.Envelopes);
 	}
 	return Ships;
+}
+
+void FShadowGodsSliceArt::BuildPierMasts(const TArray<FMooredShip>& Ships)
+{
+	// At each pier's end, on the side across from her ship (the players' berths' side), the cone
+	// turned across the pier towards the ship moored on the other.
+	UStaticMesh* Mast = GetHarbourProp(TEXT("MooringMast"));
+	if (!Mast)
+	{
+		return;
+	}
+	FVector Cone(177.f, 0.f, 1313.5f);
+	FindKitSocket(*Mast, TEXT("cone"), Cone);
+	for (const FMooredShip& Ship : Ships)
+	{
+		const FDeck* Deck = GetPlan().FindDeck(Ship.Deck);
+		if (!Deck)
+		{
+			continue;
+		}
+		const FTransform Frame = FTransform(FRotator(0.f, Ship.Side * 90.f, 0.f), FVector(Deck->Length() - 110.f, -Ship.Side * (Deck->HalfWidth - 100.f), 0.f)) * GetDeckFrame(*Deck);
+		SpawnKitProp(*Mast, Frame, TEXT("GaleportMast"));
+		MastCones.Add(Ship.Deck, Frame.TransformPosition(Cone));
+	}
 }
 
 void FShadowGodsSliceArt::BuildAirships()
 {
 	const FPlan& Plan = GetPlan();
-	// Ships moored alongside the piers, deck a little below the pier's.
+	// Ships moored alongside the piers, deck a little below the pier's: the kit's ships when the art
+	// plugin has them (screws idling, nose bridled to the pier's mast), else the procedural designs.
+	const TArray<FMooredShip> Ships = GetMooredShips([this](const FString& Path) { return Art.GetStaticMesh(Path); });
+	BuildPierMasts(Ships);
 	TMap<FString, AActor*> Moored;
-	for (const FMooring& Mooring : Moorings)
+	for (const FMooredShip& Ship : Ships)
 	{
-		const FDeck* Deck = Plan.FindDeck(Mooring.Deck);
-		if (!Deck)
+		const FDeck* Deck = Plan.FindDeck(Ship.Deck);
+		const FMooring* Mooring = FindMooring(Ship.Deck, Ship.Side);
+		if (!Deck || !Mooring)
 		{
 			continue;
 		}
-		const FAirship Ship = GetShipDesign(Mooring.Design);
-		const float Along = Deck->Length() - Mooring.AlongFromTip;
-		const FTransform Frame = GetMooringFrame(*Deck, Mooring, Ship.Beam, Ship.Envelopes);
-		FShadowGodsMeshBuilder Builder(4000 + Ship.Seed);
-		Builder.SetTransform(Frame);
-		AddAirship(Builder, Ship);
-		// Mooring lines from the pier's edge to bow and stern; the ferry's gangway.
-		Builder.ResetTransform();
-		for (float End : { -0.35f, 0.35f })
+		const FAirship Design = GetShipDesign(Ship.Design);
+		const FTransform& Frame = Ship.Frame;
+		const FVector Across = Frame.GetUnitAxis(EAxis::Y);
+		UStaticMesh* Kit = Ship.Kit.IsEmpty() ? nullptr : Art.GetStaticMesh(UShadowGodsAirshipComponent::GetKitPath(Ship.Kit));
+		FShadowGodsMeshBuilder Builder(4000 + Design.Seed);
+		if (Kit)
 		{
-			const FVector Bollard = ToWorld(Deck->At(Along + End * Ship.Length, Mooring.Side * (Deck->HalfWidth - 34.f)), 50.f);
-			const FVector Hull = Frame.TransformPosition(FVector(End * Ship.Length, -Mooring.Side * Ship.Beam * 0.4f, 60.f));
-			Builder.AddBeam(Rope, Bollard, Hull, 3.f);
-		}
-		if (FName(Mooring.Deck) == TEXT("GrandPier"))
-		{
-			const FVector From = ToWorld(Deck->At(Along, Mooring.Side * (Deck->HalfWidth + 10.f)), 112.f);
-			const FVector To = Frame.TransformPosition(FVector(0.f, -Mooring.Side * Ship.Beam * 0.45f, 50.f));
-			const FVector Run = (To - From);
-			const FVector SideStep = Across(Run.GetSafeNormal2D()) * 50.f;
-			Builder.AddBeam(Planks, From - FVector(0.f, 0.f, 60.f), To, 90.f, 8.f);
-			for (int32 Rail = -1; Rail <= 1; Rail += 2)
+			// Bow and stern lines from the pier's bollards to her near rail (into the hull's side).
+			FVector Gangway(0.f, -Ship.Side * 300.f, 60.f);
+			FindKitSocket(*Kit, Ship.Side < 0.f ? TEXT("gangway_R") : TEXT("gangway_L"), Gangway);
+			const float Reach = static_cast<float>(Ship.Bounds.GetSize().X) * 0.22f;
+			const float Middle = static_cast<float>(GetDeckFrame(*Deck).InverseTransformPosition(Frame.GetLocation()).X);
+			for (float End : { -1.f, 1.f })
 			{
-				Builder.AddBeam(Rope, From + SideStep * Rail, To + SideStep * Rail + FVector(0.f, 0.f, 90.f), 2.5f);
+				const float Along = FMath::Clamp(Middle + End * Reach, BerthStart, Deck->Length() - 100.f);
+				const FVector Bollard = ToWorld(Deck->At(Along, Ship.Side * (Deck->HalfWidth - 34.f)), 50.f);
+				Builder.AddBeam(Rope, Bollard, Frame.TransformPosition(FVector(End * Reach, Gangway.Y * 0.5f, Gangway.Z + 40.f)), 3.f);
+			}
+			if (FName(Mooring->Deck) == TEXT("GrandPier"))
+			{
+				// The ferry's gangway: a plank with rope rails from the pier's edge to her brow.
+				const FVector To = Frame.TransformPosition(Gangway) + FVector(0.f, 0.f, 4.f);
+				const float Along = static_cast<float>(GetDeckFrame(*Deck).InverseTransformPosition(To).X);
+				const FVector From = ToWorld(Deck->At(Along, Ship.Side * (Deck->HalfWidth - 20.f)), 4.f);
+				const FVector SideStep = Frame.GetUnitAxis(EAxis::X) * 50.f;
+				Builder.AddBeam(Planks, From, To, 100.f, 8.f);
+				for (int32 Rail = -1; Rail <= 1; Rail += 2)
+				{
+					Builder.AddBeam(Rope, From + SideStep * Rail + FVector(0.f, 0.f, 95.f), To + SideStep * Rail + FVector(0.f, 0.f, 95.f), 2.5f);
+					Builder.AddBeam(Iron, From + SideStep * Rail, From + SideStep * Rail + FVector(0.f, 0.f, 100.f), 3.f);
+					Builder.AddBeam(Iron, To + SideStep * Rail, To + SideStep * Rail + FVector(0.f, 0.f, 100.f), 3.f);
+				}
+			}
+			// Her envelope's nose (each of an Albatross's two) bridled to the pier's mast.
+			if (const FVector* Cone = MastCones.Find(Ship.Deck))
+			{
+				for (const TCHAR* Socket : { TEXT("bridle"), TEXT("bridle_0"), TEXT("bridle_1") })
+				{
+					FVector Nose;
+					if (FindKitSocket(*Kit, Socket, Nose))
+					{
+						AddBridle(Builder, *Cone, Frame.TransformPosition(Nose), Across);
+					}
+				}
 			}
 		}
-		Moored.Add(MooringKey(Mooring.Deck, Mooring.Side), Spawn(Builder, TEXT("Airship")));
+		else
+		{
+			const float Along = Deck->Length() - Mooring->AlongFromTip;
+			Builder.SetTransform(Frame);
+			AddAirship(Builder, Design);
+			// Mooring lines from the pier's edge to bow and stern; the ferry's gangway.
+			Builder.ResetTransform();
+			for (float End : { -0.35f, 0.35f })
+			{
+				const FVector Bollard = ToWorld(Deck->At(Along + End * Design.Length, Mooring->Side * (Deck->HalfWidth - 34.f)), 50.f);
+				const FVector Hull = Frame.TransformPosition(FVector(End * Design.Length, -Mooring->Side * Design.Beam * 0.4f, 60.f));
+				Builder.AddBeam(Rope, Bollard, Hull, 3.f);
+			}
+			if (FName(Mooring->Deck) == TEXT("GrandPier"))
+			{
+				const FVector From = ToWorld(Deck->At(Along, Mooring->Side * (Deck->HalfWidth + 10.f)), 112.f);
+				const FVector To = Frame.TransformPosition(FVector(0.f, -Mooring->Side * Design.Beam * 0.45f, 50.f));
+				const FVector Run = (To - From);
+				const FVector SideStep = ShadowGodsGaleportArt::Across(Run.GetSafeNormal2D()) * 50.f;
+				Builder.AddBeam(Planks, From - FVector(0.f, 0.f, 60.f), To, 90.f, 8.f);
+				for (int32 Rail = -1; Rail <= 1; Rail += 2)
+				{
+					Builder.AddBeam(Rope, From + SideStep * Rail, To + SideStep * Rail + FVector(0.f, 0.f, 90.f), 2.5f);
+				}
+			}
+		}
+		AActor* Actor = Spawn(Builder, TEXT("Airship"));
+		if (!Actor && Kit)
+		{
+			Actor = SpawnShipActor(TEXT("Airship"), false);
+		}
+		if (Actor && Kit)
+		{
+			UShadowGodsAirshipComponent::Create(*Actor, *Kit, Frame, UShadowGodsAirshipComponent::MooredRevolutionsPerSecond, false, FName(FString::Printf(TEXT("Ship_%s"), *Ship.Design.ToString())));
+		}
+		Moored.Add(MooringKey(Mooring->Deck, Mooring->Side), Actor);
 	}
 
 	// The players' flagships at their berths (drawn from the replicated inventories, on every
@@ -2159,22 +2345,37 @@ void FShadowGodsSliceArt::BuildAirships()
 		float Radius;
 		float Height;
 		float Rate;
-		FAirship Ship;
+		const TCHAR* Name;
 	};
 	const FCircler Circlers[] = {
-		{ FVector(GreyspireCenter, 0.f), 10500.f, GaleportHeight + 3300.f, 1.6f, GetShipDesign(TEXT("Patrol")) },
-		{ FVector(GreyspireCenter, 0.f), 13200.f, 6800.f, -2.2f, GetShipDesign(TEXT("Courier")) },
-		{ FVector(2000.f, 4000.f, 0.f), 11000.f, 7200.f, 1.2f, GetShipDesign(TEXT("Trader")) },
+		{ FVector(GreyspireCenter, 0.f), 10500.f, GaleportHeight + 3300.f, 1.6f, TEXT("Patrol") },
+		{ FVector(GreyspireCenter, 0.f), 13200.f, 6800.f, -2.2f, TEXT("Courier") },
+		{ FVector(2000.f, 4000.f, 0.f), 11000.f, 7200.f, 1.2f, TEXT("Trader") },
 	};
 	for (const FCircler& Circler : Circlers)
 	{
-		FShadowGodsMeshBuilder Builder(4100 + Circler.Ship.Seed);
+		const FAirship Ship = GetShipDesign(Circler.Name);
 		// Bow along the direction of travel round the pivot.
-		Builder.SetTransform(FTransform(FRotator(0.f, Circler.Rate > 0.f ? 90.f : -90.f, 0.f), FVector(Circler.Radius, 0.f, Circler.Height)));
-		AddAirship(Builder, Circler.Ship);
-		if (AActor* Actor = Spawn(Builder, TEXT("AirshipUnderWay"), true, true, Circler.Pivot))
+		const FTransform OnOrbit(FRotator(0.f, Circler.Rate > 0.f ? 90.f : -90.f, 0.f), FVector(Circler.Radius, 0.f, Circler.Height));
+		AActor* Actor = nullptr;
+		if (UStaticMesh* Kit = Ship.Kit ? Art.GetStaticMesh(UShadowGodsAirshipComponent::GetKitPath(Ship.Kit)) : nullptr)
 		{
-			Actor->SetActorRotation(FRotator(0.f, Circler.Ship.Seed * 77.f, 0.f));
+			Actor = SpawnShipActor(TEXT("AirshipUnderWay"), true, Circler.Pivot);
+			if (Actor)
+			{
+				UShadowGodsAirshipComponent::Create(*Actor, *Kit, OnOrbit * Actor->GetActorTransform(), UShadowGodsAirshipComponent::UnderWayRevolutionsPerSecond, true, FName(FString::Printf(TEXT("Ship_%s"), Circler.Name)));
+			}
+		}
+		else
+		{
+			FShadowGodsMeshBuilder Builder(4100 + Ship.Seed);
+			Builder.SetTransform(OnOrbit);
+			AddAirship(Builder, Ship);
+			Actor = Spawn(Builder, TEXT("AirshipUnderWay"), true, true, Circler.Pivot);
+		}
+		if (Actor)
+		{
+			Actor->SetActorRotation(FRotator(0.f, Ship.Seed * 77.f, 0.f));
 			URotatingMovementComponent* Orbit = NewObject<URotatingMovementComponent>(Actor);
 			Orbit->RotationRate = FRotator(0.f, Circler.Rate, 0.f);
 			Orbit->RegisterComponent();
@@ -2262,6 +2463,24 @@ void FShadowGodsSliceArt::BuildMooringMast(const FMooringMast& Mast, int32 Seed,
 
 	if (!bFerry)
 	{
+		return;
+	}
+
+	const FTransform MastFrame(FRotator(0.f, Yaw, 0.f), Base);
+	const FVector BoomTip(0.f, -900.f, Height + 220.f);
+	if (UStaticMesh* Kit = Art.GetStaticMesh(UShadowGodsAirshipComponent::GetKitPath(TEXT("Kittiwake"))))
+	{
+		// The ferry riding at the mast as airships do, her envelope's nose bridled to the boom's end,
+		// lying out from it across the town's view - her side to Millhaven, not her nose.
+		FVector Nose(1903.f, 0.f, 590.f);
+		FindKitSocket(*Kit, TEXT("bridle"), Nose);
+		const FTransform Frame = FTransform(FRotator(0.f, 90.f, 0.f), BoomTip - FVector(0.f, Nose.X + 40.f, Nose.Z)) * MastFrame;
+		FShadowGodsMeshBuilder Lines(Seed + 1);
+		AddBridle(Lines, MastFrame.TransformPosition(BoomTip), Frame.TransformPosition(Nose), Frame.GetUnitAxis(EAxis::Y));
+		if (AActor* Actor = Spawn(Lines, TEXT("FerryAtMast")))
+		{
+			UShadowGodsAirshipComponent::Create(*Actor, *Kit, Frame, UShadowGodsAirshipComponent::MooredRevolutionsPerSecond, false, TEXT("Ship_FerryAtMast"));
+		}
 		return;
 	}
 

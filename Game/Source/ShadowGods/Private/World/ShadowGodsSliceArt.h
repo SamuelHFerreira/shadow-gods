@@ -6,6 +6,8 @@
 class AActor;
 class FShadowGodsMeshBuilder;
 class UMaterialInterface;
+class UStaticMesh;
+class UStaticMeshComponent;
 class UShadowGodsArtSubsystem;
 class UWorld;
 struct FShadowGodsVesselInfo;
@@ -95,7 +97,11 @@ public:
 	 */
 	static void AddVesselFallback(FShadowGodsMeshBuilder& Builder, const FShadowGodsVesselInfo& Vessel);
 
-	/** One of the harbour's own ships moored at a pier: which side, where (world), her mesh's box (ship space). */
+	/**
+	 * One of the harbour's own ships moored at a pier: which side, where (world), her mesh's box (ship
+	 * space), and the kit ship she is drawn as (UShadowGodsAirshipComponent::GetKitPath; empty: her
+	 * procedural design).
+	 */
 	struct FMooredShip
 	{
 		FName Deck;
@@ -103,13 +109,29 @@ public:
 		FName Design;
 		FTransform Frame;
 		FBox Bounds = FBox(ForceInit);
+		FString Kit;
 	};
+	/** The moored ships as drawn without the art plugin (their procedural designs). */
 	static TArray<FMooredShip> GetMooredShips();
+	/**
+	 * As drawn with it: LoadKit finds a kit ship's mesh by object path (null: her procedural design).
+	 * A kit ship lies where a player's ship would in a berth there (ShadowGodsGaleport::PlaceInBerth).
+	 */
+	static TArray<FMooredShip> GetMooredShips(TFunctionRef<UStaticMesh*(const FString& ObjectPath)> LoadKit);
+
+	/** A harbour prop's object path (SGDE's kit "Harbour"): /ShadowGodsArt/Meshes/Harbour/SM_Harbour_<Name>. */
+	static FString GetHarbourPropPath(const TCHAR* Name);
 
 private:
 	/** Spawns the builder's mesh; Offset moves it, CullDistance > 0 hides it beyond that range. */
 	AActor* Spawn(const FShadowGodsMeshBuilder& Builder, const TCHAR* Label, bool bMovable = false, bool bCastShadow = true, const FVector& Offset = FVector::ZeroVector, float CullDistance = 0.f);
 	UMaterialInterface* MaterialFor(FName Surface);
+	/** A static mesh from the art plugin at Transform (world): no collision, never moves. */
+	UStaticMeshComponent* SpawnKitProp(UStaticMesh& Mesh, const FTransform& Transform, const TCHAR* Label);
+	/** An empty actor (a root at Location) to hang a kit ship on (UShadowGodsAirshipComponent::Create). */
+	AActor* SpawnShipActor(const TCHAR* Label, bool bMovable, const FVector& Location = FVector::ZeroVector);
+	/** A Galeport harbour prop from the art plugin (GetHarbourPropPath); null when it lacks it. */
+	UStaticMesh* GetHarbourProp(const TCHAR* Name);
 	/** A point light; flickering ones are flames, and FireVolume > 0 gives them a crackling loop. */
 	void SpawnLight(const FVector& Location, const FLinearColor& Color, float Intensity, float Radius, bool bFlicker, float FireVolume = 0.f);
 
@@ -160,6 +182,8 @@ private:
 	void AddPorthole(FShadowGodsMeshBuilder& Builder, const FVector& Center, const FVector& Out, float Radius, bool bLit);
 	/** Galeport's street lamp: an iron post and a glass globe of aether light. */
 	void AddAetherLamp(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Height = 340.f, bool bLight = false);
+	/** The pier's mooring mast, its cone turned towards the ship moored there (whose nose bridle runs to it). */
+	void BuildPierMasts(const TArray<FMooredShip>& Ships);
 	struct FAirship;
 	/** An airship in the builder's current space: bow along +X, deck at Z = 0. */
 	static void AddAirship(FShadowGodsMeshBuilder& Builder, const FAirship& Ship);
@@ -195,4 +219,6 @@ private:
 	const TMap<FName, FVector>& PointsOfInterest;
 	TMap<FName, UMaterialInterface*> Materials;
 	int32 Triangles = 0;
+	/** Where each pier's mooring mast's cone is (world), by deck name. */
+	TMap<FName, FVector> MastCones;
 };

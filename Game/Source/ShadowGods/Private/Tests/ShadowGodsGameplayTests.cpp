@@ -23,7 +23,11 @@
 #include "Items/ShadowGodsItemTypes.h"
 #include "Items/ShadowGodsVendorComponent.h"
 #include "Items/ShadowGodsVessels.h"
+#include "Art/ShadowGodsAirshipComponent.h"
 #include "Art/ShadowGodsMeshBuilder.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshSocket.h"
+#include "StaticMeshResources.h"
 #include "Net/ShadowGodsNPCActor.h"
 #include "Progression/ShadowGodsProgressionSubsystem.h"
 #include "Quests/ShadowGodsQuestSubsystem.h"
@@ -980,6 +984,75 @@ namespace ShadowGodsShipTests
 		return Builder.GetBounds();
 	}
 
+	/** A kit ship's mesh from the art plugin, when it is mounted (UE_ADDITIONAL_PLUGIN_PATHS); else null. */
+	UStaticMesh* LoadKit(const FString& ObjectPath)
+	{
+		return LoadObject<UStaticMesh>(nullptr, *ObjectPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+
+	/** About MaxCount of a kit mesh's vertices (its render mesh's), or none when they aren't readable. */
+	TArray<FVector> KitVertices(const UStaticMesh& Mesh, int32 MaxCount = 40000)
+	{
+		TArray<FVector> Vertices;
+		const FStaticMeshRenderData* Data = Mesh.GetRenderData();
+		if (!Data || Data->LODResources.Num() == 0)
+		{
+			return Vertices;
+		}
+		const FPositionVertexBuffer& Positions = Data->LODResources[0].VertexBuffers.PositionVertexBuffer;
+		if (!Positions.GetVertexData() || Positions.GetNumVertices() == 0)
+		{
+			return Vertices;
+		}
+		const uint32 Stride = FMath::Max<uint32>(1, Positions.GetNumVertices() / MaxCount);
+		for (uint32 Index = 0; Index < Positions.GetNumVertices(); Index += Stride)
+		{
+			Vertices.Add(FVector(Positions.VertexPosition(Index)));
+		}
+		return Vertices;
+	}
+
+	/** How far a ship's lowest point clears the ground beneath it, vertex by vertex (in Frame's space). */
+	float ClearanceAboveCliff(const FTransform& Frame, const TArray<FVector>& Vertices)
+	{
+		float Clearance = TNumericLimits<float>::Max();
+		for (const FVector& Vertex : Vertices)
+		{
+			const FVector Point = Frame.TransformPosition(Vertex);
+			Clearance = FMath::Min(Clearance, static_cast<float>(Point.Z) - ShadowGodsSliceLayout::GetGroundHeight(FVector2D(Point)));
+		}
+		return Clearance;
+	}
+
+	/** How many of a ship's vertices (in Frame's space) come within Margin of a deck (from under its beams to Height above it). */
+	int32 VerticesOverDeck(const FTransform& Frame, const TArray<FVector>& Vertices, const ShadowGodsGaleport::FDeck& Deck, float Margin, float Height)
+	{
+		const FTransform ToDeck = Frame.GetRelativeTransform(ShadowGodsGaleport::GetDeckFrame(Deck));
+		int32 Count = 0;
+		for (const FVector& Vertex : Vertices)
+		{
+			const FVector Point = ToDeck.TransformPosition(Vertex);
+			Count += (Point.X > -Margin && Point.X < Deck.Length() + Margin && FMath::Abs(Point.Y) < Deck.HalfWidth + Margin && Point.Z > -150.f && Point.Z < Height) ? 1 : 0;
+		}
+		return Count;
+	}
+
+	/** The cliff's highest point under a box (in Frame's space) at Height (its bottom), and how far below it that point is. */
+	float ClearanceAboveCliff(const FTransform& Frame, const FBox& Bounds)
+	{
+		const float Keel = static_cast<float>(Frame.TransformPosition(FVector(0.f, 0.f, Bounds.Min.Z)).Z);
+		float Highest = TNumericLimits<float>::Lowest();
+		for (float U = 0.f; U <= 1.f; U += 0.05f)
+		{
+			for (float V = 0.f; V <= 1.f; V += 0.1f)
+			{
+				const FVector Point = Frame.TransformPosition(FVector(FMath::Lerp(Bounds.Min.X, Bounds.Max.X, U), FMath::Lerp(Bounds.Min.Y, Bounds.Max.Y, V), 0.f));
+				Highest = FMath::Max(Highest, ShadowGodsSliceLayout::GetGroundHeight(FVector2D(Point)));
+			}
+		}
+		return Keel - Highest;
+	}
+
 	const FST_ShopEntry* FindRow(const UShadowGodsVendorComponent& Shop, FName ItemID)
 	{
 		for (const FST_ShopEntry* Row : Shop.GetStock())
@@ -1128,6 +1201,57 @@ bool FShadowGodsBerthsTest::RunTest(const FString& Parameters)
 	const FPlan& Plan = GetPlan();
 	const TArray<FShadowGodsSliceArt::FMooredShip> Moored = FShadowGodsSliceArt::GetMooredShips();
 	TestEqual(TEXT("Four of the harbour's ships moored at the piers"), Moored.Num(), 4);
+	// With the art plugin mounted, the harbour's ships are the kit's (bigger) ships, and the berths
+	// hold the classes' kit meshes: both must fit as well.
+	const TArray<FShadowGodsSliceArt::FMooredShip> KitMoored = FShadowGodsSliceArt::GetMooredShips(&LoadKit);
+	const bool bKit = KitMoored.ContainsByPredicate([](const FShadowGodsSliceArt::FMooredShip& Ship) { return !Ship.Kit.IsEmpty(); });
+	if (!bKit)
+	{
+		AddInfo(TEXT("The art plugin isn't mounted: the kit ships' moorings aren't checked."));
+	}
+	// The patrol circles 33 m above the summit; her keel is lower than that.
+	float PatrolKeel = 2800.f;
+	if (const UStaticMesh* Skua = LoadKit(UShadowGodsAirshipComponent::GetKitPath(TEXT("Skua"))))
+	{
+		PatrolKeel = FMath::Min(PatrolKeel, 3300.f + static_cast<float>(Skua->GetBoundingBox().Min.Z) - 50.f);
+	}
+	for (const FShadowGodsSliceArt::FMooredShip& Ship : KitMoored)
+	{
+		if (Ship.Kit.IsEmpty())
+		{
+			continue;
+		}
+		const FString Name = FString::Printf(TEXT("The moored %s (%s)"), *Ship.Design.ToString(), *Ship.Kit);
+		const FDeck* Deck = Plan.FindDeck(Ship.Deck);
+		const FTransform Local = Deck ? Ship.Frame.GetRelativeTransform(GetDeckFrame(*Deck)) : FTransform::Identity;
+		const float Near = Ship.Side > 0.f ? static_cast<float>(Local.TransformPosition(FVector(0.f, Ship.Bounds.Min.Y, 0.f)).Y) : -static_cast<float>(Local.TransformPosition(FVector(0.f, Ship.Bounds.Max.Y, 0.f)).Y);
+		TestTrue(FString::Printf(TEXT("%s keeps off her pier's rail (%.0f from its edge)"), *Name, Deck ? Near - Deck->HalfWidth : 0.f), Deck && Near >= Deck->HalfWidth + 60.f);
+		TestEqual(FString::Printf(TEXT("%s is at her full size"), *Name), static_cast<float>(Ship.Frame.GetScale3D().X), 1.f, 0.001f);
+		// Vertex by vertex where her mesh is readable (her box is far bigger than her hull): over the
+		// drop, and clear of every deck - piers, slipway and overlooks, cranes and masts and all.
+		const UStaticMesh* Mesh = LoadKit(UShadowGodsAirshipComponent::GetKitPath(Ship.Kit));
+		const TArray<FVector> Vertices = Mesh ? KitVertices(*Mesh) : TArray<FVector>();
+		if (Vertices.Num() == 0)
+		{
+			AddInfo(FString::Printf(TEXT("%s: her mesh's vertices aren't readable; only her box is checked."), *Name));
+		}
+		const float OverCliff = Vertices.Num() > 0 ? ClearanceAboveCliff(Ship.Frame, Vertices) : ClearanceAboveCliff(Ship.Frame, Ship.Bounds);
+		TestTrue(FString::Printf(TEXT("%s hangs over the drop (keel %.0f above the cliff)"), *Name, OverCliff), OverCliff > 50.f);
+		for (const FDeck& Other : Plan.Decks)
+		{
+			TestEqual(FString::Printf(TEXT("%s keeps clear of %s"), *Name, *Other.Name.ToString()), VerticesOverDeck(Ship.Frame, Vertices, Other, 40.f, 1500.f), 0);
+		}
+		const float Top = static_cast<float>(Ship.Frame.TransformPosition(FVector(0.f, 0.f, Ship.Bounds.Max.Z)).Z) - ShadowGodsSliceLayout::GaleportHeight;
+		TestTrue(FString::Printf(TEXT("%s stays under the patrol's orbit (%.0f above the summit)"), *Name, Top), Top < PatrolKeel);
+		for (const FShadowGodsSliceArt::FMooredShip& Other : KitMoored)
+		{
+			if (&Other != &Ship)
+			{
+				TestFalse(FString::Printf(TEXT("%s is clear of the moored %s"), *Name, *Other.Design.ToString()),
+					Overlap(Footprint(Ship.Frame, FVector2D(Ship.Bounds.Min), FVector2D(Ship.Bounds.Max)), Footprint(Other.Frame, FVector2D(Other.Bounds.Min), FVector2D(Other.Bounds.Max)), 100.f));
+			}
+		}
+	}
 
 	TArray<FQuad> Berths;
 	int32 Replaced = 0;
@@ -1152,15 +1276,18 @@ bool FShadowGodsBerthsTest::RunTest(const FString& Parameters)
 		{
 			TestFalse(FString::Printf(TEXT("%s is clear of berth %d"), *Name, Index), Overlap(Box, Berths[Index], 100.f));
 		}
-		for (const FShadowGodsSliceArt::FMooredShip& Ship : Moored)
+		for (const TArray<FShadowGodsSliceArt::FMooredShip>* Ships : { &Moored, &KitMoored })
 		{
-			if (Ship.Deck == Berth.Deck && Ship.Side == Berth.Side)
+			for (const FShadowGodsSliceArt::FMooredShip& Ship : *Ships)
 			{
-				++Replaced; // a player's ship takes her place
-				continue;
+				if (Ship.Deck == Berth.Deck && Ship.Side == Berth.Side)
+				{
+					Replaced += Ships == &Moored ? 1 : 0; // a player's ship takes her place
+					continue;
+				}
+				TestFalse(FString::Printf(TEXT("%s is clear of the moored %s%s"), *Name, *Ship.Design.ToString(), Ship.Kit.IsEmpty() ? TEXT("") : TEXT(" (kit)")),
+					Overlap(Box, Footprint(Ship.Frame, FVector2D(Ship.Bounds.Min), FVector2D(Ship.Bounds.Max)), 100.f));
 			}
-			TestFalse(FString::Printf(TEXT("%s is clear of the moored %s"), *Name, *Ship.Design.ToString()),
-				Overlap(Box, Footprint(Ship.Frame, FVector2D(Ship.Bounds.Min), FVector2D(Ship.Bounds.Max)), 100.f));
 		}
 		Berths.Add(Box);
 
@@ -1169,27 +1296,77 @@ bool FShadowGodsBerthsTest::RunTest(const FString& Parameters)
 			const FBox Bounds = FallbackBounds(Vessel);
 			const FString Ship = FString::Printf(TEXT("%s at %s"), *Vessel.ItemID.ToString(), *Name);
 			TestEqual(FString::Printf(TEXT("%s is about %.1f m long (her pennant streams a little further)"), *Ship, Vessel.LengthMeters), static_cast<float>(Bounds.GetSize().X), Vessel.LengthMeters * 115.f, Vessel.LengthMeters * 15.f);
-			const FTransform Placed = PlaceInBerth(Berth, Bounds);
-			TestEqual(FString::Printf(TEXT("%s fits unshrunk"), *Ship), static_cast<float>(Placed.GetScale3D().X), 1.f, 0.001f);
-			const FTransform World = Placed * DeckFrame;
-			// Over the drop: the cliff below her is lower than her keel.
-			const float Keel = static_cast<float>(World.TransformPosition(FVector(0.f, 0.f, Bounds.Min.Z)).Z);
-			float Highest = TNumericLimits<float>::Lowest();
-			for (float U = 0.f; U <= 1.f; U += 0.05f)
+			// Her stand-in, and her kit mesh when the plugin is mounted: unshrunk, over the drop, and
+			// under the patrol's orbit.
+			struct FLook { FString Name; FBox Bounds; TArray<FVector> Vertices; };
+			TArray<FLook> Looks = { { Ship, Bounds, {} } };
+			if (const UStaticMesh* Kit = LoadKit(ShadowGodsVessels::GetKitMeshPath(Vessel)))
 			{
-				for (float V = 0.f; V <= 1.f; V += 0.1f)
-				{
-					const FVector Point = World.TransformPosition(FVector(FMath::Lerp(Bounds.Min.X, Bounds.Max.X, U), FMath::Lerp(Bounds.Min.Y, Bounds.Max.Y, V), 0.f));
-					Highest = FMath::Max(Highest, ShadowGodsSliceLayout::GetGroundHeight(FVector2D(Point)));
-				}
+				Looks.Add({ Ship + TEXT(" (kit)"), Kit->GetBoundingBox(), KitVertices(*Kit) });
 			}
-			TestTrue(FString::Printf(TEXT("%s hangs over the drop (cliff %.0f, keel %.0f)"), *Ship, Highest, Keel), Highest < Keel - 50.f);
-			const float Top = static_cast<float>(World.TransformPosition(FVector(0.f, 0.f, Bounds.Max.Z)).Z) - ShadowGodsSliceLayout::GaleportHeight;
-			// The patrol circles 33 m above the summit, her keel 3 m below that.
-			TestTrue(FString::Printf(TEXT("%s stays under the patrol's orbit (%.0f above the summit)"), *Ship, Top), Top < 2800.f);
+			for (const FLook& Look : Looks)
+			{
+				const FTransform Placed = PlaceInBerth(Berth, Look.Bounds);
+				TestEqual(FString::Printf(TEXT("%s fits unshrunk"), *Look.Name), static_cast<float>(Placed.GetScale3D().X), 1.f, 0.001f);
+				const FTransform World = Placed * DeckFrame;
+				const float OverCliff = Look.Vertices.Num() > 0 ? ClearanceAboveCliff(World, Look.Vertices) : ClearanceAboveCliff(World, Look.Bounds);
+				TestTrue(FString::Printf(TEXT("%s hangs over the drop (keel %.0f above the cliff)"), *Look.Name, OverCliff), OverCliff > 50.f);
+				const float Top = static_cast<float>(World.TransformPosition(FVector(0.f, 0.f, Look.Bounds.Max.Z)).Z) - ShadowGodsSliceLayout::GaleportHeight;
+				TestTrue(FString::Printf(TEXT("%s stays under the patrol's orbit (%.0f above the summit)"), *Look.Name, Top), Top < PatrolKeel);
+			}
 		}
 	}
 	TestEqual(TEXT("One berth takes a moored ship's place"), Replaced, 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsAirshipRotorsTest, "ShadowGods.World.KitAirshipsHaveTheirScrews", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsAirshipRotorsTest::RunTest(const FString& Parameters)
+{
+	// Every kit ship (with the art plugin mounted) carries her class's screws on "prop_" sockets, each
+	// socket's rotor exists, and the port and starboard screws pair up mirror-wise and turn opposite ways.
+	using namespace ShadowGodsShipTests;
+	struct FKit { const TCHAR* Name; int32 Screws; };
+	const FKit Kits[] = {
+		{ TEXT("Petrel"), 1 }, { TEXT("Tern"), 2 }, { TEXT("Tern_WrensLantern"), 2 }, { TEXT("Kittiwake"), 3 }, { TEXT("Cormorant"), 2 },
+		{ TEXT("Cormorant_TraderCrimson"), 2 }, { TEXT("Skua"), 4 }, { TEXT("Skua_Pirate"), 4 }, { TEXT("Albatross"), 6 },
+	};
+	if (!LoadKit(UShadowGodsAirshipComponent::GetKitPath(TEXT("Tern"))))
+	{
+		AddInfo(TEXT("The art plugin isn't mounted: the kit ships aren't checked."));
+		return true;
+	}
+	for (const FKit& Kit : Kits)
+	{
+		const UStaticMesh* Hull = LoadKit(UShadowGodsAirshipComponent::GetKitPath(Kit.Name));
+		if (!TestNotNull(FString::Printf(TEXT("SM_Airship_%s"), Kit.Name), Hull))
+		{
+			continue;
+		}
+		const FString Class = UShadowGodsAirshipComponent::GetClassName(*Hull);
+		TMap<FString, FVector> Screws;
+		for (const UStaticMeshSocket* Socket : Hull->Sockets)
+		{
+			const FString Name = Socket ? Socket->SocketName.ToString() : FString();
+			if (Name.StartsWith(TEXT("prop_")))
+			{
+				Screws.Add(Name, Socket->RelativeLocation);
+				TestNotNull(FString::Printf(TEXT("%s's %s has its rotor"), Kit.Name, *Name), LoadKit(UShadowGodsAirshipComponent::GetRotorPath(Class, Name)));
+			}
+		}
+		TestEqual(FString::Printf(TEXT("%s's screws"), Kit.Name), Screws.Num(), Kit.Screws);
+		for (const TPair<FString, FVector>& Screw : Screws)
+		{
+			if (Screw.Key.StartsWith(TEXT("prop_R")))
+			{
+				const FString Port = Screw.Key.Replace(TEXT("prop_R"), TEXT("prop_L"));
+				const FVector* Mirror = Screws.Find(Port);
+				TestTrue(FString::Printf(TEXT("%s's %s has its port twin"), Kit.Name, *Screw.Key), Mirror && Mirror->Equals(Screw.Value * FVector(1.f, -1.f, 1.f), 1.f));
+				TestEqual(FString::Printf(TEXT("%s's %s turns the other way from %s"), Kit.Name, *Port, *Screw.Key),
+					UShadowGodsAirshipComponent::GetRotorDirection(Port), -UShadowGodsAirshipComponent::GetRotorDirection(Screw.Key));
+			}
+		}
+	}
 	return true;
 }
 
