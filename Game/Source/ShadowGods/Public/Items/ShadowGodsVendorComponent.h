@@ -6,6 +6,7 @@
 
 class UDataTable;
 class AShadowGodsPlayerState;
+class AShadowGodsGameState;
 struct FST_ItemDefinition;
 struct FST_ShopEntry;
 
@@ -37,8 +38,14 @@ public:
 	/** What one of this row's item costs Buyer: the list price, less the Captain's discount on ships. The shop's list and the purchase both use it. */
 	int32 GetPrice(const FST_ShopEntry& Entry, const AShadowGodsPlayerState* Buyer) const;
 
-	/** Every row this vendor sells, in table order (works on clients too, for the shop UI). */
+	/**
+	 * Every row this vendor sells now, in table order (works on clients too, for the shop UI). A row
+	 * with a RequiredWorldEvent is sold only while that world event is set.
+	 */
 	TArray<const FST_ShopEntry*> GetStock() const;
+
+	/** True if Entry is on sale in the world GameState describes (its RequiredWorldEvent, if any, is set). */
+	static bool IsOffered(const FST_ShopEntry& Entry, const AShadowGodsGameState* GameState);
 
 protected:
 	virtual void BeginPlay() override;

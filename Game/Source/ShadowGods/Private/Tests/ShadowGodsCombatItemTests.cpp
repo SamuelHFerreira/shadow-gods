@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
 #include "Tests/ShadowGodsTestWorld.h"
 #include "Abilities/ShadowGodsCoreAttributeSet.h"
 #include "Abilities/ShadowGodsNativeAbilities.h"
@@ -14,12 +15,14 @@
 #include "Art/ShadowGodsCharacterLook.h"
 #include "Art/ShadowGodsGearKit.h"
 #include "Characters/ShadowGodsPlayerCharacter.h"
+#include "Core/ShadowGodsGameState.h"
 #include "Core/ShadowGodsPlayerState.h"
 #include "Data/ShadowGodsCoreTypes.h"
 #include "Data/ShadowGodsDataSubsystem.h"
 #include "Items/ShadowGodsInventoryComponent.h"
 #include "Items/ShadowGodsItemEffects.h"
 #include "Items/ShadowGodsItemTypes.h"
+#include "Items/ShadowGodsVendorComponent.h"
 #include "Progression/ShadowGodsProgressionSubsystem.h"
 #include "AbilitySystemComponent.h"
 #include "Engine/DataTable.h"
@@ -441,6 +444,62 @@ bool FShadowGodsTimedConsumableTest::RunTest(const FString& Parameters)
 	Broken.UseStats = TEXT("AttackPower=0.5");
 	Broken.UseDurationSeconds = 0.f;
 	TestFalse(TEXT("Restore names vitals only"), ShadowGodsItemEffects::ValidateItem(Broken, Error));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsShopWorldEventTest, "ShadowGods.Items.ShopRowsFollowWorldEvents", ShadowGodsCombatItemTests::Flags)
+bool FShadowGodsShopWorldEventTest::RunTest(const FString& Parameters)
+{
+	using namespace ShadowGodsCombatItemTests;
+	FShadowGodsTestWorld TestWorld;
+	FHero Hero(TestWorld);
+	AShadowGodsGameState* GameState = TestWorld.World->GetGameState<AShadowGodsGameState>();
+	const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(TestWorld.World);
+	UDataTable* Shops = Data ? Data->GetShops() : nullptr;
+	AActor* Stall = TestWorld.Spawn<AActor>();
+	if (!Hero.IsValid() || !GameState || !Shops || !Stall)
+	{
+		AddError(TEXT("Test world setup failed"));
+		return false;
+	}
+	UShadowGodsVendorComponent* Vendor = NewObject<UShadowGodsVendorComponent>(Stall, TEXT("TestVendor"));
+	Vendor->ShopID = TEXT("Shop_TestStall");
+	Vendor->RegisterComponent();
+
+	// Potions always; tonics only once Galeport's beacon is lit.
+	FST_ShopEntry Always;
+	Always.ShopID = Vendor->ShopID;
+	Always.ItemID = TEXT("Item_HealingPotion");
+	Always.Price = 10;
+	FST_ShopEntry Gated = Always;
+	Gated.ItemID = TEXT("Item_StaminaTonic");
+	Gated.Price = 8;
+	Gated.RequiredWorldEvent = TEXT("Event_GaleportBeaconLit");
+	Shops->AddRow(TEXT("Shop_TestStall__Always"), Always);
+	Shops->AddRow(TEXT("Shop_TestStall__Gated"), Gated);
+	ON_SCOPE_EXIT
+	{
+		Shops->RemoveRow(TEXT("Shop_TestStall__Always"));
+		Shops->RemoveRow(TEXT("Shop_TestStall__Gated"));
+	};
+
+	auto Sells = [Vendor](FName ItemID)
+	{
+		return Vendor->GetStock().ContainsByPredicate([ItemID](const FST_ShopEntry* Entry) { return Entry->ItemID == ItemID; });
+	};
+	TestTrue(TEXT("An ungated row is always sold"), Sells(Always.ItemID));
+	TestFalse(TEXT("A gated row waits for its world event"), Sells(Gated.ItemID));
+	Hero.PlayerState->Currency = 100;
+	TestFalse(TEXT("...and can't be bought meanwhile"), Vendor->ServerRequestPurchaseItem(Hero.PlayerState, Gated.ItemID, 1));
+
+	GameState->SetWorldStateTag(FGameplayTag::RequestGameplayTag(TEXT("Event_GaleportBeaconLit")), true);
+	TestTrue(TEXT("The event set: the row is sold"), Sells(Gated.ItemID));
+	const int32 Tonics = Hero.PlayerState->InventoryComponent->GetItemQuantity(Gated.ItemID);
+	TestTrue(TEXT("...and can be bought"), Vendor->ServerRequestPurchaseItem(Hero.PlayerState, Gated.ItemID, 1));
+	TestEqual(TEXT("Bought one"), Hero.PlayerState->InventoryComponent->GetItemQuantity(Gated.ItemID), Tonics + 1);
+
+	GameState->SetWorldStateTag(FGameplayTag::RequestGameplayTag(TEXT("Event_GaleportBeaconLit")), false);
+	TestFalse(TEXT("The event cleared: off the shelf again"), Sells(Gated.ItemID));
 	return true;
 }
 
