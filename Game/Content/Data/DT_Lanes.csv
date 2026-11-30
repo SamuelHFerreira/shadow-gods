@@ -1,0 +1,13 @@
+Name,LaneID,DisplayName,FromLandingID,ToLandingID,PacketName,OpenedByQuestID,VoyageHours,MinVesselRank,KeyItemID,bPassage,VoyageCard
+Lane_Westering,Lane_Westering,The Westering,POI_GaleportLanes,POI_MoonhytheMooringMills,the Dutiful,Quest_WM_LongLanes,18,1,,true,The Westering. Eighteen hours out of Galeport.
+Lane_TideLane,Lane_TideLane,The Tide Lane,POI_MoonhytheMooringMills,POI_GaleportLanes,the Dutiful,Quest_WM_LongLanes,22,1,,true,The Tide Lane. Twenty-two hours out of Moonhythe.
+Lane_AshRoad_ToBallast,Lane_AshRoad_ToBallast,The Ash Road,POI_GaleportLanes,POI_BallastMouthPiers,the Cinder Swift,Quest_WM_LongLanes,20,1,,true,The Ash Road. Twenty hours out of Galeport.
+Lane_AshRoad_ToGaleport,Lane_AshRoad_ToGaleport,The Ash Road,POI_BallastMouthPiers,POI_GaleportLanes,the Cinder Swift,Quest_WM_LongLanes,20,1,,true,The Ash Road. Twenty hours out of Ballast.
+Lane_ThistleGales_ToHush,Lane_ThistleGales_ToHush,The Thistle Gales,POI_GaleportLanes,POI_HushStormwardQuay,the Lantern Gale,Quest_WM_LongLanes,22,2,Item_WayfindersCharm,true,"The Thistle Gales. Twenty-two hours out of Galeport, and a wait at the Wheel for the Eyegate."
+Lane_ThistleGales_ToGaleport,Lane_ThistleGales_ToGaleport,The Thistle Gales,POI_HushStormwardQuay,POI_GaleportLanes,the Lantern Gale,Quest_WM_LongLanes,22,2,Item_WayfindersCharm,true,"The Thistle Gales. Twenty-two hours out of Hush, through the Eyegate."
+Lane_Inflow,Lane_Inflow,The Inflow,POI_GaleportLanes,POI_GildmawSupplicantsLedge,the Hesper,Quest_WM_FourthLetter,26,4,Item_ToothToken,true,The Inflow. Twenty-six hours out of Galeport.
+Lane_Outflow,Lane_Outflow,The Outflow,POI_GildmawSupplicantsLedge,POI_GaleportLanes,the Hesper,Quest_WM_FourthLetter,40,4,Item_ToothToken,true,The Outflow. Forty hours out of Gildmaw.
+Lane_LongGale_ToHush,Lane_LongGale_ToHush,The Long Gale,POI_MoonhytheMooringMills,POI_HushStormwardQuay,,,30,2,Item_WayfindersCharm,false,The Long Gale. Thirty hours out of Moonhythe.
+Lane_LongGale_ToMoonhythe,Lane_LongGale_ToMoonhythe,The Long Gale,POI_HushStormwardQuay,POI_MoonhytheMooringMills,,,30,2,Item_WayfindersCharm,false,The Long Gale. Thirty hours out of Hush.
+Lane_RimLane_ToGildmaw,Lane_RimLane_ToGildmaw,The Rim Lane,POI_BallastMouthPiers,POI_GildmawSupplicantsLedge,,,24,99,Item_ToothToken,false,The Rim Lane. Twenty-four hours out of Ballast.
+Lane_RimLane_ToBallast,Lane_RimLane_ToBallast,The Rim Lane,POI_GildmawSupplicantsLedge,POI_BallastMouthPiers,,,24,99,Item_ToothToken,false,The Rim Lane. Twenty-four hours out of Gildmaw.

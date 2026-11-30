@@ -251,9 +251,9 @@ Design notes:
 
 ## Recommended order and levels
 
-The slice ends near level 7 and the cap is 10 today. These kingdoms need a higher cap
-(`needs: LevelCap20`): the existing curve (each level costs 100 XP more than the last) puts level 20
-at 19,000 XP. Each kingdom's first-pass rewards are about 3,000 XP from its main thread and about
+The slice ends near level 7. These kingdoms need a higher cap than the slice's 10
+(`needs: LevelCap20`, now built: the cap is 20): the existing curve (each level costs 100 XP more
+than the last) puts level 20 at 19,000 XP. Each kingdom's first-pass rewards are about 3,000 XP from its main thread and about
 3,000 from its side storylines, before kills.
 
 | Band | Kingdoms | Levels |
@@ -307,10 +307,11 @@ Beacon's valve does (`npc_galeport_beacon`). Where a design needs more, the row 
 | `needs: LevelCap20` | `MaxCharacterLevel` 10 → 20 on the same curve | All four kingdoms |
 | `needs: NewEffect` | Item and talent effects the native effects don't have yet (resistances, regeneration in light, debt marks) | Items and talents marked so |
 
-## Proposed `DT_Continents.csv` rows
+## `DT_Continents.csv` rows
 
-Not applied (this is the design phase). The two new rows, and new summaries for the two designed
-continents, would read:
+Applied, together with each row's data folder, site origin and respawn point (see the data
+dictionary, "Continents") and the lanes above in `DT_Lanes.csv`. The first columns of the two new
+rows, and the new summaries of the two designed continents, read:
 
 ```
 Continent_Ashveil,Continent_Ashveil,Ashveil Peaks,,false,The dwarven kingdom of the Anvil-Throne: forge-cities round the Nail of a chained god.,"(X=0.700000,Y=0.200000)"
@@ -319,8 +320,8 @@ Continent_Tidemarch,Continent_Tidemarch,Tidemarch,,false,The human kingdom that 
 Continent_Sunwound,Continent_Sunwound,The Sunwound,,false,The Dragon kingdom of Arkhmuth on the rim of the wound that killed Tera.,"(X=0.940000,Y=0.450000)"
 ```
 
-`Continent_Valcrest`'s summary should read "The last free human kingdom - King Eric's domain." to
-match the canon gloss above.
+`Continent_Valcrest`'s summary reads "The last free human kingdom - King Eric's domain." to match
+the canon gloss above.
 
 ## Duskmere and Kharsad
 

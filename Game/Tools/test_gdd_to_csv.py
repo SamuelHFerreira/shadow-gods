@@ -184,24 +184,66 @@ class ConvertTests(unittest.TestCase):
         self.assertTrue(any(how == "named in the notes" and ids == ["Quest_T_GiftA", "Quest_T_GiftB"]
                             for ids, how, _ in result.choice_groups))
 
+    def test_one_way_closing(self):
+        # Ashveil's Weighing: the closer by its DisplayName, the closed rows by their quoted title.
+        doc = DOC.replace("| `Quest_T_Boss` | The Boss |", "| `Quest_T_Boss` | The Weighing |").replace(
+            "- The boss is slow. Completing it closes the faction rows the player never took (`needs: Choice`).",
+            "- The monarch is whoever the player backed in \"Side\"; \"Nobody\" if none. Completing the Weighing\n"
+            "  closes the Side rows the player never took (`needs: Choice`).")
+        for side in ("A", "B", "C"):
+            doc = doc.replace(f"| `Quest_T_Side{side}` | Side {side} |", f"| `Quest_T_Side{side}` | Side |")
+        result = run(doc)
+        rows = rows_of(result)
+        self.assertEqual(rows["Quest_T_Boss"]["ClosesQuestIDs"], "(Quest_T_SideA,Quest_T_SideB,Quest_T_SideC)")
+        self.assertEqual(rows["Quest_T_SideA"]["ClosesQuestIDs"], "")
+        self.assertEqual(rows["Quest_T_Boss"]["ExclusiveWithQuestIDs"], "")    # one way: no exclusion
+        self.assertEqual(rows["Quest_T_SideA"]["ExclusiveWithQuestIDs"], "(Quest_T_SideB,Quest_T_SideC)")
+        self.assertEqual([(c, how) for c, _, how, _ in result.closings], [("Quest_T_Boss", 'the rows titled "Side"')])
+        self.assertFalse(any("Main thread" in m for m in messages(result, "warning")))
+
+    def test_one_way_closing_by_quest_ids(self):
+        doc = DOC.replace("Completing it closes the faction rows the player never took",
+                          "Completing `Quest_T_Boss` closes `Quest_T_SideA` and `Quest_T_SideB`")
+        result = run(doc)
+        self.assertEqual(rows_of(result)["Quest_T_Boss"]["ClosesQuestIDs"], "(Quest_T_SideA,Quest_T_SideB)")
+        self.assertEqual(result.closings[0][2], "named in the notes")
+
+    def test_symmetric_wording_is_not_a_closing(self):
+        result = run()
+        self.assertEqual(result.closings, [])                               # "completing one closes the other two"
+        self.assertTrue(all(row["ClosesQuestIDs"] == "" for row in rows_of(result).values()))
+
     def test_any_of(self):
         rows = rows_of(run(new_columns=True))
         self.assertEqual((rows["Quest_T_Answer"]["PrerequisiteQuestIDs"], rows["Quest_T_Answer"]["AnyPrerequisiteQuestIDs"]),
                          ("", "(Quest_T_Sworn,Quest_T_Refused)"))
 
+    def old_header(self):
+        """DT_Quests.csv's header before P0-B added its columns."""
+        header = self.scratch() / "DT_Quests.csv"
+        header.write_text(",".join(g.BASE_HEADER) + "\n")
+        return header
+
     def test_without_new_columns(self):
-        result = run()
+        result = run(header_from=self.old_header())
         rows = rows_of(result)
         self.assertNotIn("ExclusiveWithQuestIDs", result.header)
         self.assertNotIn("Quest_T_Answer", rows)                       # AnyOf alone would activate at start
         self.assertTrue(any("Quest_T_Answer" in m and "row dropped" in m for m in messages(result, "error")))
         self.assertIn("Quest_T_SideA", rows)
         self.assertTrue(any("Quest_T_SideA excludes" in m and "--new-columns" in m for m in messages(result, "warning")))
+        added = run(header_from=self.old_header(), new_columns=True)
+        self.assertEqual(added.header[-4:], list(g.NEW_COLUMNS))
+
+    def test_dt_quests_has_the_new_columns(self):
+        result = run()
+        self.assertEqual(result.header, list(g.DEFAULT_HEADER))
+        self.assertEqual(messages(result, "error"), [])
 
     def test_new_columns_already_in_the_header(self):
         folder = self.scratch()
         header = folder / "DT_Quests.csv"
-        header.write_text(",".join(g.DEFAULT_HEADER + ("AnyPrerequisiteQuestIDs", "ExclusiveWithQuestIDs", "ObjectiveTimeLimitSeconds")) + "\n")
+        header.write_text(",".join(g.BASE_HEADER + ("AnyPrerequisiteQuestIDs", "ExclusiveWithQuestIDs", "ObjectiveTimeLimitSeconds")) + "\n")
         result = run(header_from=header)
         rows = rows_of(result)
         self.assertEqual(result.header[-3:], ["AnyPrerequisiteQuestIDs", "ExclusiveWithQuestIDs", "ObjectiveTimeLimitSeconds"])
@@ -249,7 +291,8 @@ class ConvertTests(unittest.TestCase):
         self.assertEqual(len(out.read_text(encoding="utf-8").splitlines()), 15)                        # header + 14 rows
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(g.main([str(doc), "--out", str(out), "--new-columns", "--strict"]), 1)   # a warning
-            self.assertEqual(g.main([str(doc), "--out", str(out)]), 1)                                # AnyOf dropped
+            old = str(self.old_header())
+            self.assertEqual(g.main([str(doc), "--out", str(out), "--header-from", old]), 1)          # AnyOf dropped
         self.assertEqual(len(out.read_text(encoding="utf-8").splitlines()), 14)
         with contextlib.redirect_stdout(io.StringIO()) as stdout, contextlib.redirect_stderr(io.StringIO()):
             g.main([str(doc), "--new-columns", "--no-header"])
@@ -273,6 +316,15 @@ class GddDocumentTests(unittest.TestCase):
         result = self.check("continent-03-ashveil.md")
         self.assertEqual(len(result.quests), 50)
         self.assertEqual(sum(q.values["bOptional"] == "False" for q in result.quests), 6)
+        # The Weighing closes the Voice rows the player never took; the Voices close each other.
+        voices = ["Quest_AV_VoiceHalga", "Quest_AV_VoiceTorsk", "Quest_AV_VoiceUlka"]
+        self.assertEqual([(closer, closed) for closer, closed, _, _ in result.closings], [("Quest_AV_Weighing", voices)])
+        rows = {q.quest_id: q.values for q in result.quests}
+        self.assertEqual(rows["Quest_AV_Weighing"]["ClosesQuestIDs"], "(" + ",".join(voices) + ")")
+        self.assertEqual(rows["Quest_AV_Weighing"]["ExclusiveWithQuestIDs"], "")
+        self.assertEqual(rows["Quest_AV_VoiceHalga"]["ClosesQuestIDs"], "")
+        self.assertIn(voices, [ids for ids, _, _ in result.choice_groups])
+        self.assertEqual(messages(result, "warning"), [])
 
     def test_tidemarch(self):
         result = self.check("continent-06-tidemarch.md")

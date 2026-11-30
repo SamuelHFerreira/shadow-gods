@@ -55,10 +55,11 @@ public:
 	/** Server-only. Adds experience (scaled by difficulty) and applies any level-ups: +1 talent point and stats per level. */
 	void AddExperience(AShadowGodsPlayerState* PlayerState, int32 Amount);
 
-	/** Cumulative experience needed to reach Level (Level 1 = 0). */
+	/** Cumulative experience needed to reach Level (Level 1 = 0; each level costs 100 more than the last, so level 20 needs 19,000). */
 	static int32 GetExperienceForLevel(int32 Level);
 
-	static constexpr int32 MaxCharacterLevel = 10;
+	/** The level cap: the slice ends near 7, the four kingdoms take a player to about 18 (GDD/world-map.md). */
+	static constexpr int32 MaxCharacterLevel = 20;
 
 	/** Every talent row, in table order (for the talent UI). */
 	TArray<FName> GetAllTalentIDs() const;

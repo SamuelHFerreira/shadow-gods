@@ -129,6 +129,17 @@ void UShadowGodsAutoPlayComponent::BeginPlay()
 	StartTime = GetWorld()->GetTimeSeconds();
 	FParse::Value(FCommandLine::Get(), TEXT("AutoPlayScreenshotEvery="), ScreenshotInterval);
 	FParse::Value(FCommandLine::Get(), TEXT("AutoPlayDialogueWait="), DialogueWaitSeconds);
+	FString Choices;
+	if (FParse::Value(FCommandLine::Get(), TEXT("AutoPlayChoose="), Choices, false))
+	{
+		TArray<FString> QuestIDs;
+		Choices.ParseIntoArray(QuestIDs, TEXT(","));
+		for (const FString& QuestID : QuestIDs)
+		{
+			ChosenQuestIDs.AddUnique(FName(*QuestID.TrimStartAndEnd()));
+		}
+		UE_LOG(LogShadowGodsBot, Display, TEXT("Autoplay will choose: %s."), *FString::JoinBy(ChosenQuestIDs, TEXT(", "), [](const FName& ID) { return ID.ToString(); }));
+	}
 	NextScreenshotTime = StartTime + 3.0;
 	UE_LOG(LogShadowGodsBot, Display, TEXT("Autoplay started: profile '%s', time limit %.0fs, seed %d."), *Profile.Name, TimeLimitSeconds, Seed);
 }
@@ -649,7 +660,7 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 		return;
 	}
 
-	const FShadowGodsQuestProgress* Tracked = Quests->GetTrackedQuest(PlayerState, Profile.bDoOptionalQuests);
+	const FShadowGodsQuestProgress* Tracked = Quests->GetTrackedQuest(PlayerState, Profile.bDoOptionalQuests, ChosenQuestIDs);
 	const FST_QuestDefinition* Quest = Tracked ? Quests->FindQuest(Tracked->QuestID) : nullptr;
 
 	// Completionists clear the side quests before the hand-in that ends the slice - those handed in
@@ -661,7 +672,8 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 		for (const FShadowGodsQuestProgress& Entry : PlayerState->QuestLog)
 		{
 			const FST_QuestDefinition* SideQuest = Quests->FindQuest(Entry.QuestID);
-			if (Entry.State != EShadowGodsQuestState::Active || !SideQuest || !SideQuest->bOptional)
+			if (Entry.State != EShadowGodsQuestState::Active || !SideQuest || !SideQuest->bOptional
+				|| Quests->IsPassedOverByChoice(PlayerState, Entry.QuestID, ChosenQuestIDs))
 			{
 				continue;
 			}
@@ -1510,7 +1522,8 @@ void UShadowGodsAutoPlayComponent::WriteReport(const FString& Result) const
 		{
 			TSharedRef<FJsonObject> QuestObject = MakeShared<FJsonObject>();
 			QuestObject->SetStringField(TEXT("quest"), Entry.QuestID.ToString());
-			QuestObject->SetStringField(TEXT("state"), Entry.State == EShadowGodsQuestState::Completed ? TEXT("completed") : Entry.State == EShadowGodsQuestState::Active ? TEXT("active") : TEXT("locked"));
+			QuestObject->SetStringField(TEXT("state"), Entry.State == EShadowGodsQuestState::Completed ? TEXT("completed")
+				: Entry.State == EShadowGodsQuestState::Active ? TEXT("active") : Entry.State == EShadowGodsQuestState::Closed ? TEXT("closed") : TEXT("locked"));
 			QuestObject->SetNumberField(TEXT("progress"), Entry.Progress);
 			if (Entry.State == EShadowGodsQuestState::Completed)
 			{

@@ -143,8 +143,43 @@ A player charts a mooring by talking to its keeper, arriving there or walking up
 | `Continent_Ashveil` | Ashveil Peaks | Designed (not built) | The dwarven kingdom of the elective Anvil-Throne: volcanic peaks, forge-cities, the capital Ballast round the Nail of a chained god (`continents/continent-03-ashveil.md`). |
 | `Continent_Thistlewind` | Thistlewind Isles | Designed (not built) | The elven kingdom of the Listener's Crown: a jungle archipelago and the capital Hush in the eye of a permanent storm; halflings by the Thistle Accord (`continents/continent-04-thistlewind.md`). |
 | `Continent_Kharsad` | Kharsad Dunes | Stub | Deserts, Beastkin tribes, and forbidden-magic cultists. |
-| `Continent_Tidemarch` | Tidemarch | Designed (not built); no `DT_Continents` row yet | The human kingdom that paid the gods: tidal flats and polders, the capital Moonhythe below the sea inside a ring-dyke (`continents/continent-06-tidemarch.md`). |
-| `Continent_Sunwound` | The Sunwound | Designed (not built); no `DT_Continents` row yet | The Dragon kingdom of the god-dragon Arkhmuth, on the rim of the glowing wound that killed Tera; the capital Gildmaw (`continents/continent-07-sunwound.md`). |
+| `Continent_Tidemarch` | Tidemarch | Designed (not built) | The human kingdom that paid the gods: tidal flats and polders, the capital Moonhythe below the sea inside a ring-dyke (`continents/continent-06-tidemarch.md`). |
+| `Continent_Sunwound` | The Sunwound | Designed (not built) | The Dragon kingdom of the god-dragon Arkhmuth, on the rim of the glowing wound that killed Tera; the capital Gildmaw (`continents/continent-07-sunwound.md`). |
+| `Continent_Proving` | The Proving | Test site only (not on the travel map) | A small island far out, for site, voyage and far-from-origin tests (`Game/Docs/kingdoms-implementation-plan.md`, section 1). Respawn point `POI_ProvingShrine`. |
+
+`DT_Continents.csv`'s rows also say where each continent's content lives and where it sits:
+
+| ContinentID | `DataFolder` (parts in `Content/Data/Continents/<DataFolder>/`, tags in `Config/Tags/<DataFolder>.ini`) | `SiteOrigin` (km; UE +X north, +Y east) | `DefaultRespawnID` |
+|---|---|---|---|
+| `Continent_Valcrest` | `WorldThread` (Valcrest's own rows are the base CSVs; its folder holds the world thread) | (0, 0) | `POI_MillhavenShrine` |
+| `Continent_Ashveil` | `Ashveil` | (+150, +150) | `POI_BallastHallOfHours` |
+| `Continent_Tidemarch` | `Tidemarch` | (+40, −250) | `POI_MoonhytheSettlingBench` |
+| `Continent_Thistlewind` | `Thistlewind` | (−150, −150) | `POI_HushEchoWell` |
+| `Continent_Sunwound` | `Sunwound` | (0, +280) | `POI_GildmawShineAltar` |
+| `Continent_Proving` | `Proving` | (−300, 0) | `POI_ProvingShrine` |
+
+Duskmere and Kharsad have no folder and no site. The row order is the merge order of the parts,
+so the quests play in the order Valcrest, the world thread, Ashveil, Tidemarch, Thistlewind, the
+Sunwound (and the Proving site's test rows last).
+
+## Sky-lanes (`LaneID`, `Content/Data/DT_Lanes.csv`)
+One row per direction of a lane in `world-map.md`, "Sky-lanes". `MinVesselRank` is the smallest
+vessel class that may fly it in the player's own ship (Petrel 0, Tern 1, Kittiwake 2, Cormorant 3,
+Skua 4, Albatross 5; 99: none, only the key item); a passage needs no ship. The voyage menu reads
+the table once continents are playable (`needs: ContinentVoyage`).
+
+| LaneID | Lane | From → to | Passage | Opened by | Own ship |
+|---|---|---|---|---|---|
+| `Lane_Westering` | The Westering | `POI_GaleportLanes` → `POI_MoonhytheMooringMills` | the Dutiful | `Quest_WM_LongLanes` | Tern and larger |
+| `Lane_TideLane` | The Tide Lane | `POI_MoonhytheMooringMills` → `POI_GaleportLanes` | the Dutiful | `Quest_WM_LongLanes` | Tern and larger |
+| `Lane_AshRoad_ToBallast`, `Lane_AshRoad_ToGaleport` | The Ash Road | Galeport ⇄ `POI_BallastMouthPiers` | the Cinder Swift | `Quest_WM_LongLanes` | Tern and larger |
+| `Lane_ThistleGales_ToHush`, `Lane_ThistleGales_ToGaleport` | The Thistle Gales | Galeport ⇄ `POI_HushStormwardQuay` | the Lantern Gale | `Quest_WM_LongLanes` | Kittiwake and larger, or `Item_WayfindersCharm` |
+| `Lane_Inflow` | The Inflow | `POI_GaleportLanes` → `POI_GildmawSupplicantsLedge` | the Hesper | `Quest_WM_FourthLetter` | Skua and larger, or `Item_ToothToken` |
+| `Lane_Outflow` | The Outflow | `POI_GildmawSupplicantsLedge` → `POI_GaleportLanes` | the Hesper | `Quest_WM_FourthLetter` | Skua and larger, or `Item_ToothToken` |
+| `Lane_LongGale_ToHush`, `Lane_LongGale_ToMoonhythe` | The Long Gale | Moonhythe ⇄ Hush | — | both landings charted | Kittiwake and larger, or `Item_WayfindersCharm` |
+| `Lane_RimLane_ToGildmaw`, `Lane_RimLane_ToBallast` | The Rim Lane | Ballast ⇄ Gildmaw | — | both landings charted | only with `Item_ToothToken` |
+
+The Dry Lane to Kharsad is closed in this plan and has no row.
 
 ## Enemies (`EnemyID`, vertical-slice bestiary)
 | EnemyID | Archetype | Continent | Lore note |
@@ -156,8 +191,29 @@ A player charts a mooring by talking to its keeper, arriving there or walking up
 | `Enemy_SkyPirate`, `Enemy_PirateGunner`, `Enemy_Smuggler`, `Enemy_AetherWraith`, `Enemy_Duelist`, `Enemy_PirateLord` | See `bestiary.md`, "Galeport's foes" | Valcrest (Galeport) | Captain Vex's raiders, their smugglers, the spoiled aether, the tavern's champion |
 
 ## Quests (`QuestID`, `Content/Data/DT_Quests.csv`)
-Every QuestID is also a registered gameplay tag (`Config/DefaultGameplayTags.ini`), so
-`QuestComplete` unlock conditions can test it.
+Every QuestID is also a registered gameplay tag (`Config/DefaultGameplayTags.ini` for Valcrest,
+`Config/Tags/<DataFolder>.ini` for a continent's part), so `QuestComplete` unlock conditions can
+test it. Valcrest's quests are in `DT_Quests.csv`; every other continent's are in its part,
+`Content/Data/Continents/<DataFolder>/Quests.csv`, merged after them in `DT_Continents` order.
+
+Columns beyond one objective per row (`FST_QuestDefinition`):
+
+| Column | Meaning |
+|---|---|
+| `PrerequisiteQuestIDs` | All of these must be complete |
+| `AnyPrerequisiteQuestIDs` | AnyOf: when not empty, at least one of these must be complete too (`Quest_WM_FourCrowns`: sworn or bitten) |
+| `ExclusiveWithQuestIDs` | Choice: completing this quest closes these, and completing any of them closes this one. Written on every member of the group (symmetric) |
+| `ClosesQuestIDs` | One-way: completing this quest closes these, but completing them closes nothing (`Quest_AV_Weighing` closes the Voice rows the player never took) |
+| `ObjectiveTimeLimitSeconds` | Timer: seconds to finish once active, 0 for none. Reserved: not enforced until P1-F (`needs: Timer`) |
+
+A closed quest (`EShadowGodsQuestState::Closed`) never activates and is never tracked; it counts
+as done for "every required quest is complete", but not as a prerequisite, so a locked quest that
+needs it (or whose any-of list is all closed) closes too: the branch behind the choice not taken.
+Choices are per player; the world events they set are global, so in co-op the first player's
+choice decides a world variant. Two exclusive quests handed in to the same NPC cannot be chosen
+between (talking completes the first in table order): give each option its own NPC or fixture.
+`ObjectiveType` `EscortNpc` exists in code but is reserved for P1-F (`needs: Escort`); no row may
+use it yet.
 
 | QuestID | Objective | Requires | Notes |
 |---|---|---|---|
@@ -214,18 +270,21 @@ The four kingdoms' people (`npc_ashveil_*`, `npc_thistlewind_*`, `npc_tidemarch_
 
 ## Proposed IDs: the four kingdoms (design phase)
 
-The IDs below are introduced by `world-map.md` and the four kingdom pages. None has a DataTable
-row, gameplay tag or Control Plane seed yet; they are recorded here first, as this dictionary
-requires, so implementation can start from one list. When a quest is built, its QuestID becomes a
-gameplay tag like every other (`Config/DefaultGameplayTags.ini`). Rows marked `needs:` depend on a
-feature listed in `world-map.md`, "Features the plan needs".
+The IDs below are introduced by `world-map.md` and the four kingdom pages. Apart from the
+continents' and lanes' rows above, none has a DataTable row, gameplay tag or Control Plane seed
+yet; they are recorded here first, as this dictionary requires, so implementation can start from
+one list (`Tools/validate_data.py` reports a reference to one of them as "pending" rather than as an
+error until it is built). When a quest is built, it goes in its continent's
+`Content/Data/Continents/<DataFolder>/Quests.csv` and its QuestID becomes a gameplay tag in
+`Config/Tags/<DataFolder>.ini`. Rows marked `needs:` depend on a feature listed in `world-map.md`,
+"Features the plan needs".
 
 ### The world thread and Galeport's long lanes (`world-map.md`)
 
 | ID | Kind | Notes |
 |---|---|---|
-| `Continent_Tidemarch` | ContinentID | Travel map (0.08, 0.40); proposed `DT_Continents` row in `world-map.md` |
-| `Continent_Sunwound` | ContinentID | Travel map (0.94, 0.45); proposed `DT_Continents` row in `world-map.md` |
+| `Continent_Tidemarch` | ContinentID | Travel map (0.08, 0.40); `DT_Continents` row |
+| `Continent_Sunwound` | ContinentID | Travel map (0.94, 0.45); `DT_Continents` row |
 | `npc_galeport_lanesmaster` | NPC (Ferry) | Lanesmaster Imre Dask at the head of Galeport's Grand Pier; offers passage to the other continents (`needs: ContinentVoyage`); authored lines only |
 | `POI_GaleportLanes` | Point of interest, landing | The long-lane berth at the Grand Pier's head |
 | `Event_WM_FourCrownsAnswered` | World event | Set by `Quest_WM_FourCrowns`; opens the road to Duskmere (future) |

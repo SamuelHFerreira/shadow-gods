@@ -37,6 +37,7 @@ namespace ShadowGodsDataTests
 			{ TEXT("DT_Items"), FST_ItemDefinition::StaticStruct() },
 			{ TEXT("DT_Shop_Starting"), FST_ShopEntry::StaticStruct() },
 			{ TEXT("DT_Continents"), FST_ContinentDefinition::StaticStruct() },
+			{ TEXT("DT_Lanes"), FST_SkyLane::StaticStruct() },
 			{ TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct() },
 		};
 	}
@@ -46,27 +47,36 @@ namespace ShadowGodsDataTests
 		return UShadowGodsDataSubsystem::LoadTable(GetTransientPackage(), Name, Struct, Problems);
 	}
 
-	/** Raw CSV cells by row name and column, to compare against what the importer resolved. */
+	/** Raw CSV cells by row name and column - the base CSV and every continent part - to compare against what the importer resolved. */
 	TMap<FName, TMap<FString, FString>> ReadRawCsv(const TCHAR* Name)
 	{
 		TMap<FName, TMap<FString, FString>> Result;
-		FString Text;
-		if (!FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data"), FString(Name) + TEXT(".csv"))))
+		TArray<FString> Files = { FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data"), FString(Name) + TEXT(".csv")) };
+		if (const TCHAR* PartName = UShadowGodsDataSubsystem::GetPartName(Name))
 		{
-			return Result;
+			Files.Append(UShadowGodsDataSubsystem::GetPartFiles(PartName));
 		}
-		const FCsvParser Parser(MoveTemp(Text));
-		const FCsvParser::FRows& Rows = Parser.GetRows();
-		if (Rows.Num() < 2)
+		for (const FString& File : Files)
 		{
-			return Result;
-		}
-		for (int32 RowIndex = 1; RowIndex < Rows.Num(); ++RowIndex)
-		{
-			TMap<FString, FString>& Cells = Result.Add(FName(Rows[RowIndex][0]));
-			for (int32 Column = 0; Column < Rows[0].Num() && Column < Rows[RowIndex].Num(); ++Column)
+			FString Text;
+			if (!FFileHelper::LoadFileToString(Text, *File))
 			{
-				Cells.Add(Rows[0][Column], Rows[RowIndex][Column]);
+				continue;
+			}
+			const FCsvParser Parser(MoveTemp(Text));
+			const FCsvParser::FRows& Rows = Parser.GetRows();
+			for (int32 RowIndex = 1; RowIndex < Rows.Num(); ++RowIndex)
+			{
+				const FName RowName(Rows[RowIndex][0]);
+				if (Result.Contains(RowName))
+				{
+					continue; // the first definition is the one the table keeps
+				}
+				TMap<FString, FString>& Cells = Result.Add(RowName);
+				for (int32 Column = 0; Column < Rows[0].Num() && Column < Rows[RowIndex].Num(); ++Column)
+				{
+					Cells.Add(Rows[0][Column], Rows[RowIndex][Column]);
+				}
 			}
 		}
 		return Result;
@@ -150,6 +160,9 @@ bool FShadowGodsClassReferencesTest::RunTest(const FString& Parameters)
 	CheckArrayColumn(TEXT("DT_Items"), FST_ItemDefinition::StaticStruct(), TEXT("RestrictedToClassIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_ItemDefinition*>(Row)->RestrictedToClassIDs.Num(); });
 	CheckArrayColumn(TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct(), TEXT("PrerequisiteQuestIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_QuestDefinition*>(Row)->PrerequisiteQuestIDs.Num(); });
 	CheckArrayColumn(TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct(), TEXT("RestrictedToClassIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_QuestDefinition*>(Row)->RestrictedToClassIDs.Num(); });
+	CheckArrayColumn(TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct(), TEXT("AnyPrerequisiteQuestIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_QuestDefinition*>(Row)->AnyPrerequisiteQuestIDs.Num(); });
+	CheckArrayColumn(TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct(), TEXT("ExclusiveWithQuestIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_QuestDefinition*>(Row)->ExclusiveWithQuestIDs.Num(); });
+	CheckArrayColumn(TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct(), TEXT("ClosesQuestIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_QuestDefinition*>(Row)->ClosesQuestIDs.Num(); });
 
 	CheckColumn(TEXT("DT_Talents"), FST_TalentDefinition::StaticStruct(), TEXT("GrantedAbilityClass"), [](const uint8* Row) { return reinterpret_cast<const FST_TalentDefinition*>(Row)->GrantedAbilityClass.Get(); });
 	CheckColumn(TEXT("DT_Talents"), FST_TalentDefinition::StaticStruct(), TEXT("GrantedPassiveEffect"), [](const uint8* Row) { return reinterpret_cast<const FST_TalentDefinition*>(Row)->GrantedPassiveEffect.Get(); });
@@ -271,6 +284,18 @@ bool FShadowGodsCrossReferencesTest::RunTest(const FString& Parameters)
 		for (const FName& Prereq : Quest.PrerequisiteQuestIDs)
 		{
 			TestTrue(FString::Printf(TEXT("Quest %s prerequisite %s exists"), *Row.Key.ToString(), *Prereq.ToString()), Has(Quests, Prereq));
+		}
+		for (const FName& Prereq : Quest.AnyPrerequisiteQuestIDs)
+		{
+			TestTrue(FString::Printf(TEXT("Quest %s any-of prerequisite %s exists"), *Row.Key.ToString(), *Prereq.ToString()), Has(Quests, Prereq));
+		}
+		for (const FName& Other : Quest.ExclusiveWithQuestIDs)
+		{
+			TestTrue(FString::Printf(TEXT("Quest %s is exclusive with %s, which exists"), *Row.Key.ToString(), *Other.ToString()), Has(Quests, Other) && Other != Row.Key);
+		}
+		for (const FName& Other : Quest.ClosesQuestIDs)
+		{
+			TestTrue(FString::Printf(TEXT("Quest %s closes %s, which exists"), *Row.Key.ToString(), *Other.ToString()), Has(Quests, Other) && Other != Row.Key);
 		}
 		if (!Quest.CompletionWorldEventID.IsNone())
 		{
@@ -419,6 +444,10 @@ bool FShadowGodsExperienceCurveTest::RunTest(const FString& Parameters)
 		const int32 PreviousStep = UShadowGodsProgressionSubsystem::GetExperienceForLevel(Level - 1) - UShadowGodsProgressionSubsystem::GetExperienceForLevel(FMath::Max(1, Level - 2));
 		TestTrue(FString::Printf(TEXT("Level %d costs more than the one before"), Level), Step > PreviousStep || Level == 2);
 	}
+	// The four kingdoms take the cap from 10 to 20 on the same curve (GDD/world-map.md).
+	TestEqual(TEXT("The level cap is 20"), UShadowGodsProgressionSubsystem::MaxCharacterLevel, 20);
+	TestEqual(TEXT("Level 10 still needs 4,500 XP"), UShadowGodsProgressionSubsystem::GetExperienceForLevel(10), 4500);
+	TestEqual(TEXT("Level 20 needs 19,000 XP"), UShadowGodsProgressionSubsystem::GetExperienceForLevel(20), 19000);
 	return true;
 }
 
