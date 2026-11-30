@@ -1,0 +1,150 @@
+{
+  "_comment": "Tidemarch's regions (package TM-K). Live entries go in 'regions'. '_proposed_regions' holds the entries proposed in GDD/continents/continent-06-tidemarch.md, \"Art direction\", copied as written; the loader ignores keys starting with '_', because they are incomplete (required fields, families and lighting moods that do not exist yet). Complete an entry, move it into 'regions' and run `python3 -m sgde blueprint check`.",
+  "regions": {},
+  "_proposed_regions": {
+    "moonhythe": {
+      "display_name": "Moonhythe",
+      "description": "Tidemarch's royal city: a bowl below the sea inside an 18 m ring-dyke; canals in rings, bow-ended houses on piles, the Tallyhouse spire, the Almanac's brass dome, windmill towers used as airship masts.",
+      "mood": "Borrowed ground under a huge cold sky: salt-white and wet blue-grey brick, tar and ink, saffron held by the Queen's party, amber lamps against three moons.",
+      "references": {
+        "folders": [
+          "Cidade/Cidades",
+          "Cidade/Fortes",
+          "Cenarios/Aguatico",
+          "Cenarios/Neve & Gelo"
+        ]
+      },
+      "palette": {
+        "primary": "#5f6b73",
+        "secondary": "#e3e1da",
+        "accent": "#d49a1f",
+        "metal": "#b4b6b3",
+        "glow": "#ffb347",
+        "shadow": "#262a30"
+      },
+      "value_key": {
+        "key": "mid",
+        "median": 0.5,
+        "near_black": [
+          0.08,
+          0.18
+        ],
+        "near_white": [
+          0.05,
+          0.12
+        ]
+      },
+      "saturation": {
+        "chroma_median": 0.025,
+        "chroma_max": 0.14,
+        "notes": "Saffron is the one loud hue; ink-black is the second accent, by value not hue."
+      },
+      "shape_language": {
+        "dominant_angles_deg": [
+          90,
+          42,
+          0
+        ],
+        "curvature": 0.2,
+        "verticality": 0.55,
+        "notes": "Tall narrow bow-ended houses battered 1-2 degrees landward under one long horizontal (the dyke); the Almanac dome the only round mass."
+      },
+      "proportions": {
+        "dyke_height_m": [
+          18,
+          18
+        ],
+        "storey_cm": [
+          300,
+          320
+        ],
+        "pile_height_cm": [
+          100,
+          150
+        ],
+        "bow_radius_m": [
+          3,
+          3.5
+        ],
+        "roof_pitch_deg": [
+          40,
+          45
+        ],
+        "canal_width_m": [
+          8,
+          8
+        ],
+        "high_walk_width_m": [
+          2.5,
+          2.5
+        ]
+      },
+      "detail_density": 0.55,
+      "families": [
+        "Brick_SaltGlazed",
+        "Plaster_Whitewash",
+        "Wood_Tarred",
+        "Wood_Weathered",
+        "Stone_GraniteAshlar",
+        "Tile_GlazedBlack",
+        "Metal_Pewter",
+        "Metal_Brass",
+        "Metal_BrassPolished",
+        "Metal_SteelBlackened",
+        "Cloth_Saffron",
+        "Cloth_InkWool",
+        "Cloth_Linen",
+        "Cloth_Oilcloth",
+        "Rope_Hemp",
+        "Glass_Leaded",
+        "Ground_Cobble",
+        "Glow_OilLamp"
+      ],
+      "default_families": {
+        "primary": "Brick_SaltGlazed",
+        "secondary": "Plaster_Whitewash",
+        "accent": "Cloth_Saffron",
+        "metal": "Metal_Pewter",
+        "glow": "Glow_OilLamp",
+        "shadow": "Wood_Tarred"
+      },
+      "lighting_mood": "morning"
+    },
+    "tidemarch_flats": {
+      "display_name": "The Flats and the Heath",
+      "description": "Tidal flats, salt pans, polders and peat heath; Saltgrave's black tower offshore.",
+      "mood": "Wide, wet, silver-grey; the sea always on the horizon and always coming back.",
+      "references": {
+        "folders": [
+          "Cenarios/Pantanos",
+          "Cenarios/Planicie",
+          "Cenarios/Aguatico",
+          "Undead"
+        ]
+      },
+      "palette": {
+        "primary": "#8c8676",
+        "secondary": "#d8d5cc",
+        "accent": "#8a3b2e",
+        "metal": "#b4b6b3",
+        "glow": "#ffb347",
+        "shadow": "#3b3128"
+      },
+      "value_key": {
+        "key": "mid",
+        "median": 0.52
+      },
+      "families": [
+        "Ground_WetSand",
+        "Ground_SaltCrust",
+        "Ground_Mud",
+        "Ground_Peat",
+        "Grass_Straw",
+        "Stone_Rock",
+        "Wood_Weathered",
+        "Cloth_Linen"
+      ],
+      "lighting_mood": "overcast"
+    }
+  }
+}

@@ -24,7 +24,9 @@ class InterfaceTests(unittest.TestCase):
         self.assertEqual(errors_of(self.bp), [])
         for section in ("regions", "families", "characters", "lighting_moods", "airships"):
             self.assertTrue(self.bp.sections[section], section)
-        self.assertEqual(set(self.bp.regions), {"millhaven", "vale_wilds", "barrow", "galeport", "citadel", "cult", "undead"})
+        # The main files' regions; the continents' fragments add theirs (regions.d/<continent>.json).
+        main_regions = {name for name, source in self.bp.sources["regions"].items() if "/" not in source}
+        self.assertEqual(main_regions, {"millhaven", "vale_wilds", "barrow", "galeport", "citadel", "cult", "undead"})
         for mood in ("dawn", "morning", "noon", "afternoon", "dusk", "night", "overcast", "rain", "storm", "fog"):
             self.assertIn(mood, self.bp.lighting_moods)
 
@@ -120,6 +122,81 @@ class ValidationTests(unittest.TestCase):
     def test_airship_class_outside_the_brief(self):
         self.edit("airships.json", lambda d: d["airships"]["tern"]["envelope"].update(gap_cm=200))
         self.assertTrue(any("tern" in e and "gap/envelope diameter" in e for e in self.check()))
+
+
+FAMILY = {"description": "Settled ash.", "base_color": "#a9a49b", "roughness": 0.9, "metallic": 0.0}
+
+
+class FragmentTests(unittest.TestCase):
+    """blueprint/{regions,families,lighting}.d/<continent>.json: merged after the main files."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        for path in paths.BLUEPRINT_DIR.glob("*.json"):
+            shutil.copy(path, self.folder / path.name)
+        self.main = load_blueprint(self.folder, manifest_path=self.folder / "no-manifest.json")
+
+    def tearDown(self):
+        shutil.rmtree(self.folder)
+
+    def fragment(self, folder, name, data):
+        (self.folder / folder).mkdir(exist_ok=True)
+        (self.folder / folder / name).write_text(json.dumps(data), encoding="utf-8")
+
+    def load(self):
+        return load_blueprint(self.folder, manifest_path=self.folder / "no-manifest.json")
+
+    def test_fragments_merge_after_the_main_files(self):
+        region = dict(self.main.regions["galeport"], display_name="Ballast")
+        mood = dict(self.main.lighting_moods["night"], description="Ember light from below.")
+        self.fragment("families.d", "ashveil.json", {"_comment": "x", "families": {"Ground_AshFall": FAMILY}})
+        self.fragment("regions.d", "ashveil.json", {"regions": {"ballast": region}, "_proposed_regions": {"draft": {}}})
+        self.fragment("lighting.d", "ashveil.json", {"lighting_moods": {"forge": mood}})
+        bp = self.load()
+        self.assertEqual(errors_of(bp), [])
+        self.assertEqual([blueprint.file_label(f) for f in bp.files[-3:]],
+                         ["regions.d/ashveil.json", "families.d/ashveil.json", "lighting.d/ashveil.json"])
+        self.assertEqual(bp.files[:len(self.main.files)], self.main.files)
+        self.assertEqual(list(bp.regions)[-1], "ballast")                 # after every main region
+        self.assertNotIn("draft", bp.regions)                             # "_" keys stay ignored
+        self.assertEqual(bp.family("Ground_AshFall").source, "families.d/ashveil.json")
+        self.assertEqual(bp.sources["lighting_moods"]["forge"], "lighting.d/ashveil.json")
+        self.assertEqual(bp.sources["families"]["Bone_Aged"], "families.json")
+        self.assertIn("Ground_AshFall", blueprint.emit_cpp(bp))
+
+    def test_fragment_entries_are_validated_like_the_main_files(self):
+        self.fragment("families.d", "tidemarch.json", {"families": {"Ground_WetSand": dict(FAMILY, roughness=1.4)}})
+        self.fragment("regions.d", "tidemarch.json", {"regions": {"moonhythe": {"display_name": "Moonhythe"}}})
+        errors = "\n".join(errors_of(self.load()))
+        self.assertIn("Ground_WetSand.roughness", errors)
+        self.assertIn("regions.moonhythe: missing 'palette'", errors)
+
+    def test_a_name_defined_twice_is_an_error(self):
+        self.fragment("families.d", "ashveil.json", {"families": {"Bone_Aged": FAMILY, "Ground_AshFall": FAMILY}})
+        self.fragment("families.d", "tidemarch.json", {"families": {"Ground_AshFall": FAMILY}})
+        errors = errors_of(self.load())
+        self.assertTrue(any("Bone_Aged" in e and "families.json and families.d/ashveil.json" in e for e in errors), errors)
+        self.assertTrue(any("Ground_AshFall" in e and "families.d/ashveil.json and families.d/tidemarch.json" in e
+                            for e in errors), errors)
+        self.assertEqual(self.load().family("Bone_Aged").source, "families.json")    # the first one is kept
+
+    def test_a_fragment_holds_its_own_section_only(self):
+        self.fragment("regions.d", "sunwound.json", {"regions": {}, "families": {"Ground_AshFall": FAMILY}})
+        bp = self.load()
+        self.assertTrue(any("regions.d/sunwound.json" in e and "only hold the 'regions' section" in e for e in errors_of(bp)))
+        self.assertNotIn("Ground_AshFall", bp.families)
+
+    def test_an_unknown_fragment_folder_is_reported(self):
+        self.fragment("characters.d", "ashveil.json", {"characters": {}})
+        self.assertTrue(any("characters.d/" in e and "not a fragment folder" in e for e in errors_of(self.load())))
+
+    def test_every_continent_has_its_fragment_files(self):
+        for folder, section in blueprint.FRAGMENT_DIRS.items():
+            for continent in ("ashveil", "thistlewind", "tidemarch", "sunwound"):
+                path = paths.BLUEPRINT_DIR / folder / f"{continent}.json"
+                data = json.loads(path.read_text(encoding="utf-8"))
+                self.assertIsInstance(data.get(section), dict, path)
+                self.assertEqual({k for k in data if not k.startswith("_")}, {section}, path)
 
 
 class EmitterTests(unittest.TestCase):

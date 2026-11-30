@@ -3,14 +3,18 @@ moods, as data every SGDE tool (and, through emit-cpp, the game) reads.
 
 The blueprint lives in blueprint/*.json next to this package. Each file is a JSON object whose
 top-level keys are sections; the loader merges every file (in name order), so a section can be
-split across files and new files can add entries. An entry name must be unique within its
-section across all files ("check" reports duplicates; the loader keeps the first). Keys
-starting with "_" (for example "_comment") are ignored everywhere.
+split across files and new files can add entries. After the main files come the fragments, one
+file per continent in a folder per section: blueprint/regions.d/<continent>.json (section
+"regions"), families.d/ ("families") and lighting.d/ ("lighting_moods"), in that folder order and
+then name order. A fragment holds only its folder's section; "check" reports any other section and
+any other *.d folder as errors. An entry name must be unique within its section across all files,
+fragments included ("check" reports duplicates; the loader keeps the first). Keys starting with
+"_" (for example "_comment") are ignored everywhere.
 
 Python interface (used by the geometry half of SGDE):
 
     from sgde.blueprint import load_blueprint
-    bp = load_blueprint()                 # blueprint/*.json; or path=<file | folder | [paths]>
+    bp = load_blueprint()                 # blueprint/*.json and its fragments; or path=<file | folder | [paths]>
     fam = bp.family("Stone_Limestone")    # KeyError for unknown names
     fam.base_color       # linear RGB floats 0..1 (tuple)
     fam.base_color_hex   # sRGB "#rrggbb"
@@ -126,6 +130,10 @@ from pathlib import Path
 from sgde import color, paths
 
 SECTIONS = ("meta", "regions", "families", "characters", "lighting_moods", "airships")
+# Fragment folders next to the main files, each holding one section only: one file per continent
+# (blueprint/regions.d/ashveil.json, ...), merged after the main files, so the continents' teams
+# never edit the same file.
+FRAGMENT_DIRS = {"regions.d": "regions", "families.d": "families", "lighting.d": "lighting_moods"}
 ROLES = ("primary", "secondary", "accent", "metal", "glow", "shadow")
 KEYS = ("low", "mid", "high")
 HEMS = ("none", "hip", "knee", "calf", "floor")
@@ -290,21 +298,46 @@ def _read_manifest(path):
 
 
 def _blueprint_files(path):
+    """The files to merge, in order: a folder's *.json (name order), then its fragment folders'
+    files (FRAGMENT_DIRS order, then name order); a single file as given; a list in list order."""
     if path is None:
-        return sorted(paths.BLUEPRINT_DIR.glob("*.json"))
+        path = paths.BLUEPRINT_DIR
     if isinstance(path, (list, tuple)):
         files = []
         for item in path:
             files.extend(_blueprint_files(item))
         return files
     path = Path(path)
-    return sorted(path.glob("*.json")) if path.is_dir() else [path]
+    if not path.is_dir():
+        return [path]
+    files = sorted(path.glob("*.json"))
+    for folder in FRAGMENT_DIRS:
+        files.extend(sorted((path / folder).glob("*.json")))
+    return files
+
+
+def _unknown_fragment_dirs(path):
+    """*.d folders next to the blueprint files that the loader does not read (a likely typo)."""
+    folders = path if isinstance(path, (list, tuple)) else [paths.BLUEPRINT_DIR if path is None else path]
+    unknown = []
+    for folder in folders:
+        folder = Path(folder)
+        if folder.is_dir():
+            unknown += [child for child in sorted(folder.glob("*.d")) if child.is_dir() and child.name not in FRAGMENT_DIRS]
+    return unknown
+
+
+def file_label(file):
+    """How a blueprint file is named in messages: "regions.json", or "regions.d/ashveil.json"."""
+    file = Path(file)
+    return f"{file.parent.name}/{file.name}" if file.parent.name in FRAGMENT_DIRS else file.name
 
 
 def load_blueprint(path=None, manifest_path=None):
     """Load and merge the blueprint.
 
-    path: None (blueprint/*.json), a folder, a JSON file or a list of those. manifest_path: the
+    path: None (blueprint/*.json, then the fragments in blueprint/{regions,families,lighting}.d/),
+    a folder (the same layout), a JSON file or a list of those. manifest_path: the
     texture manifest used for tile sizes and the texture_set check (default
     <art root>/Source/Textures/manifest.json; skipped when absent). Raises ValueError for a file
     that is not valid JSON or not an object; other problems are left to validate().
@@ -314,8 +347,11 @@ def load_blueprint(path=None, manifest_path=None):
         raise FileNotFoundError(f"no blueprint files at {path or paths.BLUEPRINT_DIR}")
     sections = {name: {} for name in SECTIONS}
     sources = {name: {} for name in SECTIONS}
-    issues = []
+    issues = [Issue("error", f"{folder.name}/", f"not a fragment folder (expected one of {', '.join(FRAGMENT_DIRS)}); its files are not loaded")
+              for folder in _unknown_fragment_dirs(path)]
     for file in files:
+        label = file_label(file)
+        only = FRAGMENT_DIRS.get(file.parent.name)       # a fragment holds its folder's section only
         try:
             with open(file, encoding="utf-8") as handle:
                 data = json.load(handle)
@@ -327,10 +363,13 @@ def load_blueprint(path=None, manifest_path=None):
             if section.startswith("_") or section == "$schema":
                 continue
             if section not in SECTIONS:
-                issues.append(Issue("error", f"{file.name}", f"unknown section {section!r} (expected one of {', '.join(SECTIONS)})"))
+                issues.append(Issue("error", label, f"unknown section {section!r} (expected one of {', '.join(SECTIONS)})"))
+                continue
+            if only and section != only:
+                issues.append(Issue("error", label, f"a {file.parent.name} fragment may only hold the {only!r} section, not {section!r}"))
                 continue
             if not isinstance(entries, dict):
-                issues.append(Issue("error", f"{file.name}:{section}", "a section must be an object"))
+                issues.append(Issue("error", f"{label}:{section}", "a section must be an object"))
                 continue
             for name, entry in entries.items():
                 if name.startswith("_"):
@@ -339,10 +378,10 @@ def load_blueprint(path=None, manifest_path=None):
                     sections["meta"][name] = entry
                     continue
                 if name in sections[section]:
-                    issues.append(Issue("error", f"{section}.{name}", f"defined in both {sources[section][name]} and {file.name}; keeping the first"))
+                    issues.append(Issue("error", f"{section}.{name}", f"defined in both {sources[section][name]} and {label}; keeping the first"))
                     continue
                 sections[section][name] = entry
-                sources[section][name] = file.name
+                sources[section][name] = label
     manifest_path = Path(manifest_path) if manifest_path else texture_manifest_path()
     manifest = _read_manifest(manifest_path)
     return Blueprint(sections, sources, issues, files, manifest, manifest_path)
@@ -1058,7 +1097,7 @@ def _cmd_show(args):
         return 0
     bp = load_blueprint(args.path)
     if not args.section:
-        print(f"files: {', '.join(f.name for f in bp.files)}")
+        print(f"files: {', '.join(file_label(f) for f in bp.files)}")
         for section in ("regions", "families", "characters", "lighting_moods", "airships"):
             names = sorted(bp.sections.get(section, {}))
             print(f"{section} ({len(names)}): {', '.join(names)}")

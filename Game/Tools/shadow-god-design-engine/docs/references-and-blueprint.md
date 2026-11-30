@@ -91,8 +91,10 @@ re-run takes about 6 seconds.
 ## Blueprint
 
 `blueprint/*.json` is the style blueprint: `regions`, `families`, `characters`,
-`lighting_moods` and `airships` (plus `meta`). Every file is merged; names are unique per
-section. `python3 -m sgde blueprint show schema` prints the format.
+`lighting_moods` and `airships` (plus `meta`). Every file is merged, then the per-continent
+fragments `blueprint/regions.d/`, `families.d/` and `lighting.d/` (`<continent>.json`, each holding
+only its folder's section); names are unique per section across all of them.
+`python3 -m sgde blueprint show schema` prints the format.
 
 ```text
 python3 -m sgde blueprint check [--manifest PATH] [--strict]   validate (exit 1 on errors)
@@ -104,7 +106,7 @@ From Python:
 
 ```python
 from sgde.blueprint import load_blueprint
-bp = load_blueprint()                      # or load_blueprint(path=<file | folder | [paths]>)
+bp = load_blueprint()                      # main files and fragments; or path=<file | folder | [paths]>
 fam = bp.family("Stone_Limestone")         # KeyError for an unknown name
 fam.base_color, fam.base_color_hex         # linear RGB 0..1, sRGB hex
 fam.roughness, fam.metallic, fam.uv_scale, fam.edge_wear, fam.grime
