@@ -50,6 +50,37 @@ If you prefer editing tables in the DataTable editor, import a CSV into `Content
 same name and row struct; the asset then wins over the CSV. Use the DataTable editor's
 "Reimport" after editing the CSV rather than deleting and recreating the asset.
 
+### Quest rows from the GDD (`Tools/gdd_to_csv.py`)
+
+The continent documents in `GDD/continents/` (and `GDD/world-map.md`) write their quests as
+markdown tables in `DT_Quests.csv`'s order. `Tools/gdd_to_csv.py` turns them into CSV rows with
+`DT_Quests.csv`'s exact header (standard library only, no build needed):
+
+```text
+python3 Game/Tools/gdd_to_csv.py GDD/continents/continent-03-ashveil.md \
+    --new-columns --out Game/Content/Data/Continents/Ashveil/Quests.csv
+```
+
+- Rows are written in document order; tables under a "Main thread" or "world thread" heading get
+  `bOptional=False`, every other table `True` (`--main-sections` changes the pattern).
+- Prerequisites and class restrictions become array cells (`(A,B)`). Rewards ("600 XP, 200 g, 1 TP,
+  `Talent_...`, `Event_...`", "`Item_X` x3", "`Class_X`") fill the reward columns,
+  `RewardClassID` and `CompletionWorldEventID`. A quoted completion line loses its quote marks,
+  and markdown emphasis and backticks are removed.
+- `needs: Choice` becomes `ExclusiveWithQuestIDs` (symmetric), from a cell's "excludes `Quest_X`"
+  or from the notes under a table: quest IDs named there, "the last two rows", or the rows that
+  share their prerequisites. `needs: AnyOf` ("`A` or `B`") becomes `AnyPrerequisiteQuestIDs`.
+  Both columns arrive with P0-B, so they are written only with `--new-columns` or once the header
+  has them. Without them, exclusions are dropped with a warning and AnyOf rows are dropped with an
+  error, since with no prerequisite they would be active from the start.
+- `needs: Escort` and `needs: Timer` rows are already written in the GDD's fallback form (an
+  existing objective type), so they are converted as written and listed in the report for P1-F.
+- The report on stderr lists the choice groups it found and how, the AnyOf rows, the fallback
+  rows, and every problem. A row with a cell it cannot read (an unknown objective type, reward
+  text it cannot parse, a duplicate QuestID) is dropped and the exit status is 1; `--strict` also
+  fails on warnings. Review the inferred choice groups before committing a part.
+- Tests: `python3 -m unittest discover -s Game/Tools -p "test_gdd_to_csv.py"`.
+
 ## 3. Effects and abilities are native classes
 
 Every effect and ability the CSVs reference is a C++ class with its tuning in the constructor, so
