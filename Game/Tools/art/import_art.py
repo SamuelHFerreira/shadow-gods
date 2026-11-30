@@ -904,7 +904,7 @@ def property_source(material, material_property):
     return (source, MEL.get_material_property_input_node_output_name(material, material_property) or "") if source else (None, "")
 
 
-def wire_world_response(material, with_emissive):
+def wire_world_response(material, with_emissive, wet_roughness=0.1):
     """Wet surfaces turn darker and glossier with MPC_SG_World.Wetness (less on walls than on level
     ground); with_emissive scales the emissive between EmissiveDay and EmissiveNight by NightFactor
     (both 1 by default, so characters' and effects' glows are untouched; glow instances set them)."""
@@ -935,7 +935,7 @@ def wire_world_response(material, with_emissive):
         keep = binary(material, unreal.MaterialExpressionMultiply, porosity, "", constant(material, 0.4, x + 750, 1300), "", x + 900, 1300)
         keep = binary(material, unreal.MaterialExpressionSubtract, constant(material, 1.0, x + 900, 1380), "", keep, "", x + 1050, 1300)
         amount = binary(material, unreal.MaterialExpressionMultiply, wetness, "", keep, "", x + 1200, 1300)
-        wet_rough = lerp(material, rough, rough_out, constant(material, 0.1, x + 1200, 1400), "", amount, "", x + 1350, 1300)
+        wet_rough = lerp(material, rough, rough_out, scalar(material, "WetRoughness", wet_roughness, x + 1200, 1400), "", amount, "", x + 1350, 1300)
         to_property(wet_rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
     if with_emissive:
@@ -974,10 +974,11 @@ def tune_glow_instances():
 
 
 def wire_world():
-    for name, with_emissive in (("M_SG_Surface", True), ("M_SG_Terrain", False)):
+    # Wet ground stays a little rougher than wet stone and slate: glossy terrain reads as snow from afar.
+    for name, with_emissive, wet_roughness in (("M_SG_Surface", True, 0.1), ("M_SG_Terrain", False, 0.3)):
         material = EAL.load_asset(f"{MAT_DIR}/{name}") if EAL.does_asset_exist(f"{MAT_DIR}/{name}") else None
         if material:
-            wire_world_response(material, with_emissive)
+            wire_world_response(material, with_emissive, wet_roughness)
         else:
             unreal.log_warning(f"[ShadowGodsArt] {name} missing; world response not wired")
     tune_glow_instances()
