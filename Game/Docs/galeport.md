@@ -24,7 +24,7 @@ right.
 | Six civic buildings | between the avenues, facing the square | Wind Hall (mayor, -150), Sailors' Guild (150), Gilded Gull tavern (30), Customs House (-30), Chandlery (-90), cartographer's observatory (90) |
 | The ring street | radius 41 m | Lamps; spurs run from it out to the harbour quarter |
 | Ferry landing and Grand Pier | 0 | Cargo, windsock and harbour office; the pier has a gate arch, a shelter and a ticket booth, with the ferry moored at its end |
-| Piers | East -80, South 40, West 92 | Each has struts into the cliff, rails, bollards, a crane, a mooring mast and a moored airship (the Black Gannet at the South Pier) |
+| Piers | East -80, South 40, West 92 | Each has struts into the cliff, rails, bollards, a crane, a rack of aether cells, a mooring mast and a moored airship (the Black Gannet at the South Pier) |
 | Lighthouse | -40, on a bastion | Its beacon (lens, light and sweeping beams) lights when `Event_GaleportBeaconLit` is set |
 | Aether Works and vat yard | -98, -120 | The refinery hall, brick stacks, copper stills and a glowing tank |
 | Shipyard and slipway | 60 | A half-built hull on its cradle under a gantry |
@@ -103,8 +103,9 @@ ship at berth 4 hides the merchant that moors there.
 `UShadowGodsBerthComponent` draws the berths. It is client-side art: the art layer adds it, so
 nothing spawns on a dedicated server or without the art plugin. Twice a second it reads the
 flagships and swaps in any ship that changed:
-- the class's kit mesh, `/ShadowGodsArt/Meshes/Airships/SM_Airship_<Class>` (bow along +X, the
-  deck edge amidships at the origin, as `AddAirship` builds);
+- the class's kit mesh, `/ShadowGodsArt/Meshes/Airships/SM_Airship_<Class>` (a named ship's own
+  livery: `SM_Airship_Tern_WrensLantern`), bow along +X, the deck edge amidships at the origin,
+  as `AddAirship` builds. It is drawn by `UShadowGodsAirshipComponent` with its screws idling;
 - or, until that mesh exists, the procedural stand-in. It is the harbour design her class maps to,
   scaled whole to her length: the Petrel and the Tern are the courier (the Petrel in honey oak, the
   Wren's Lantern with crimson bands), the Kittiwake the ferry, the Cormorant the East Pier's
@@ -173,8 +174,41 @@ picks the ferry, like a player pressing `[1]`; it never buys ships.
 - the airships: moored, three circling (a patrol round the summit, a courier round the cliffs
   and a trader over the Vale), and the ferry at the mast. The harbour's ship designs
   (`GetShipDesign`) are shared with the players' ships' stand-ins;
+- the pier furniture: cranes with a cargo net at their hook, aether cell racks, the mooring masts
+  at the piers' ends, and the city's lamps;
 - the players' ships at their berths (`UShadowGodsBerthComponent`);
 - the mooring masts in the Vale (`BuildMooringMast`).
+
+**Kit ships and props.** With the art plugin mounted, every ship is the kit's (SGDE's Nanite
+`SM_Airship_*`, `Game/Tools/shadow-god-design-engine`); the procedural designs remain the fallback:
+
+| Ship | Kit mesh | Where |
+|---|---|---|
+| Ferry | `Kittiwake` | Grand Pier, left side; gangway from the pier to her brow |
+| Ferry at the Vale mast | `Kittiwake` | Nose bridled to the boom's end, lying out from it side-on to Millhaven |
+| Merchant | `Cormorant` | East Pier, right side, exactly where berth 4 lies |
+| Hauler | `Albatross` | West Pier, left side |
+| Black Gannet | `Skua_Pirate` | South Pier, right side, stern 10 m along (her stern screws clear the slipway) |
+| Patrol, courier, trader | `Skua`, `Tern`, `Cormorant_TraderCrimson` | Circling, as before |
+| The hull on the slip | `Tern_Frame` | On her own keel blocks and shores (the procedural trestles go) |
+
+A moored kit ship lies as a player's ship would in a berth on her side of the pier
+(`PlaceInBerth`): stern 3 m past the cliff's edge, side 70 cm off the pier, deck 60 cm below it.
+The kit ships are longer than the procedural ones, so most run out past the pier's end. Bow and
+stern lines run from the pier's bollards to her rail, and a three-line bridle from the pier's
+mooring mast's cone to her envelope's nose (each of the Albatross's two).
+
+`UShadowGodsAirshipComponent` draws a kit ship: the hull with no collision, and a rotor mesh on
+each `prop_*` socket (`SM_Airship_<Class>_Screw<N>`; SGDE numbers a class's screw sizes smallest
+first). Rotors turn about their shafts, leading edge first, at 0.35 rev/s moored and 2 rev/s under
+way; port rotors are mirrored, so each pair turns opposite ways. They cast no shadow and stop
+turning beyond 200 m (where a screw is a few pixels across) or while the ship is hidden.
+
+The harbour props (`SM_Harbour_*`) replace the procedural ones, with no collision (the blockout's
+decks keep theirs, so walkable space is unchanged): the pier masts (14 m, cone turned towards the
+moored ship), the cranes (jib swung in along the pier, a cargo net on the deck at the hook), a cell
+rack at each pier's root in place of a clutter pile, and every Galeport lamp (one component each:
+the kit's material is not flagged for instanced meshes).
 
 The palette (pale limestone and whitewash, verdigris copper, brass, canvas and aether teal) is
 original. The reference boards in `.sources/images/Ships` set only the mood. Review it with
@@ -195,8 +229,13 @@ original. The reference boards in `.sources/images/Ships` set only the mood. Rev
 - `ShadowGods.Items.FlagshipAndBerthAssignment`: the most valuable ship flies the flag; berths go
   out in `PlayerId` order, whatever order the players are listed in.
 - `ShadowGods.World.BerthsClearThePiers`: each berth is clear of every deck, of the other berths
-  and of the moored ships (but the one it replaces). Every class's stand-in, at her full length,
-  fits each berth unshrunk, hangs over the drop and stays under the patrol.
+  and of the moored ships (but the one it replaces), procedural and kit. Every class's stand-in,
+  at her full length, and (with the art plugin mounted) her kit mesh fit each berth unshrunk, hang
+  over the drop and stay under the patrol. Each moored kit ship keeps off her pier's rail, clear of
+  the others, over the drop and under the patrol.
+- `ShadowGods.World.KitAirshipsHaveTheirScrews` (with the art plugin mounted): every kit ship has
+  her class's screws, each with its rotor mesh, in mirrored port and starboard pairs turning
+  opposite ways.
 - `ShadowGods.World.VoyagesNeedAShipAChartAndTheKeeper`: the ferry is unchanged without a ship.
   Dockhands send ship-less players away. The menu's lines are as described above. The server
   refuses a voyage without a ship, to an uncharted mooring or from out of the keeper's reach.
