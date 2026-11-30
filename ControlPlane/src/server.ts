@@ -9,11 +9,12 @@ import { authRoutes } from "./routes/auth";
 import { balanceRoutes } from "./routes/balance";
 import { npcRoutes } from "./routes/npcs";
 import { dialogueRoutes } from "./routes/dialogue";
+import { designRoutes } from "./routes/design";
 
 export async function buildServer(): Promise<FastifyInstance> {
   const app = Fastify({
     logger: {
-      level: config.isProduction ? "info" : "debug",
+      level: config.isProduction ? "info" : config.nodeEnv === "test" ? "silent" : "debug",
       // Redact anything that could carry a secret or session token if it
       // ever ends up in a logged request/response object.
       redact: {
@@ -54,6 +55,7 @@ export async function buildServer(): Promise<FastifyInstance> {
   await app.register(balanceRoutes);
   await app.register(npcRoutes);
   await app.register(dialogueRoutes);
+  await app.register(designRoutes);
 
   if (config.npcLlmProvider === "agent-bridge") {
     app.log.warn({ bridgeDir: config.npcAgentBridgeDir }, "TEST MODE: NPC dialogue is answered by external agents through the agent bridge, not the Anthropic API");

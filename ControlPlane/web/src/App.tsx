@@ -3,9 +3,10 @@ import { api, ApiError } from "./api";
 import LoginPage from "./pages/LoginPage";
 import BalancePage from "./pages/BalancePage";
 import NpcsPage from "./pages/NpcsPage";
+import DesignPage from "./pages/design/DesignPage";
 
 type AuthState = "checking" | "in" | "out";
-type Tab = "balance" | "npcs";
+type Tab = "balance" | "npcs" | "design";
 
 export default function App() {
   const [auth, setAuth] = useState<AuthState>("checking");
@@ -48,8 +49,15 @@ export default function App() {
         <button className={tab === "npcs" ? "active" : ""} onClick={() => setTab("npcs")}>
           NPCs
         </button>
+        <button className={tab === "design" ? "active" : ""} onClick={() => setTab("design")}>
+          Design Engine
+        </button>
       </nav>
-      <main>{tab === "balance" ? <BalancePage /> : <NpcsPage />}</main>
+      <main className={tab === "design" ? "wide" : ""}>
+        {tab === "balance" && <BalancePage />}
+        {tab === "npcs" && <NpcsPage />}
+        {tab === "design" && <DesignPage />}
+      </main>
     </>
   );
 }

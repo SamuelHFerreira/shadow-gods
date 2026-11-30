@@ -89,6 +89,7 @@ testing, not for anything beyond that; see `GDD` non-goals in the wider project 
 | DELETE | `/api/npcs/:id` | admin session | delete an NPC + its conversation history |
 | POST | `/api/npcs/register` | server secret | dedicated server registers a dynamically-spawned NPC |
 | POST | `/api/npcs/:id/dialogue` | server secret | `{ playerId, playerLine, worldContextTags? }` → `{ line }`, with a 5s timeout (no retries) and a graceful fallback line on any failure; rate-limited to 30/min per caller |
+| | `/api/design/...` | admin session | the Design Engine tab, listed in [Design Engine tab](#design-engine-tab) |
 
 ## Seeded vertical-slice NPCs
 
@@ -114,3 +115,145 @@ the request body.
 Single SQLite file at `DB_PATH` (default `./data/control-plane.sqlite3`, gitignored). No
 migrations framework - the schema is created on first run. Not a production database; fine for
 this phase (see project non-goals).
+
+## Design Engine tab
+
+The admin UI's **Design Engine** tab tries out the asset toolkit
+[shadow-god-design-engine](../Game/Tools/shadow-god-design-engine/README.md) (SGDE) by hand:
+
+1. **Reference image**: upload a PNG, JPEG, WebP or GIF (drag and drop or file picker).
+2. **What the engine measures** (`sgde refs show`): palette swatches with their shares (the whole
+   image and inside the silhouette), the value key as a lightness histogram, saturation and
+   temperature, and the subject mask with its measured ratios and confidence.
+3. **Draft a spec** (`sgde refs propose`): pick a kind (`airship`, `npc`, `prop`, `env_piece`), a
+   blueprint region and a name. The result shows the measured proportions with their confidence
+   and source (measured, clamped or region default), and the palette mapped onto blueprint
+   material families.
+4. **Spec editor and preview build**: edit the draft JSON, then build it with `sgde build` into a
+   scratch folder and see its previews, triangle counts and sizes. Only `airship` drafts build as
+   they are; the other draft kinds have no generator yet, so change `kind` (to `lathe_prop`,
+   `crate`, `barrel` or `rock`) and adapt `params` first.
+5. **Add to the game**:
+   - **Save spec to engine** writes `specs/<kit in lower case>/<name in snake case>.json` in the
+     engine folder. The engine validates it first (`sgde build --check`). An existing file is only
+     replaced after you confirm, and a name another spec already uses is refused (Unreal ignores
+     case, so this check does too).
+   - **Build into design output** builds the saved spec into `<art root>/Source/Design/Meshes`
+     (manifest, `.glb`, previews), which the next art import picks up. If the build would replace
+     assets that another spec built, you are asked first. For example, an airship whose name
+     does not start with `Airship_` is named after its class and would replace that class's ship.
+   - **Request import into game** queues an import request (off by default, see below).
+
+The **Library** lists every spec under `specs/` and every asset in the design output's
+`manifest.json` (airships, harbour props, rocks, props, the panorama), with previews. Click one
+for its assets and spec, and **Load into editor** to rebuild or vary it.
+
+Uploaded references are analysed for palette, proportions and silhouette only, and never copied
+into game assets. Images that show the reference (the upload and the proposal overlay) are for
+local review only.
+
+### Running it
+
+The tab needs Python 3.12 with numpy, scipy and Pillow (SGDE's own requirements) and the engine
+folder; `npm run dev` on the host finds the engine next to `ControlPlane/`. The Docker image
+contains neither, so in Docker the tab reports that the engine is unavailable unless you mount
+the engine and the art root and add Python to the image.
+
+Long work runs as jobs: a request returns `202 { job }` and the UI polls
+`GET /api/design/jobs/:id`. An analysis takes about 2 s, a prop build seconds, and an airship
+build 3-4 minutes. `mountain_panorama` (15-40 minutes) is refused: build it on the command line.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SGDE_ENGINE_DIR` | `../Game/Tools/shadow-god-design-engine` (next to `ControlPlane/`) | engine folder; Python runs with it as its working directory |
+| `SGDE_PYTHON` | `python3` | the Python that runs `-m sgde` |
+| `SGDE_ART_ROOT` | `SHADOWGODS_ART_ROOT`, else `J:\ShadowGodsArt` (`/mnt/j/ShadowGodsArt` from WSL) | art root: the design output is `<art root>/Source/Design/Meshes`; passed to SGDE as `SHADOWGODS_ART_ROOT` |
+| `DESIGN_UPLOADS_DIR` | `./data/design/uploads` | uploaded references (gitignored) |
+| `DESIGN_SCRATCH_DIR` | `./data/design/jobs` | one scratch folder per job (gitignored) |
+| `DESIGN_MAX_CONCURRENT_JOBS` | `2` | engine jobs running at once |
+| `DESIGN_MAX_QUEUED_JOBS` | `6` | jobs waiting; more get `429` |
+| `DESIGN_BUILD_TIMEOUT_SECONDS` | `900` | build time limit (analysis and drafts: 120 s) |
+| `DESIGN_JOB_TTL_MINUTES` | `60` | finished jobs and their folders are removed after this |
+| `DESIGN_UPLOAD_TTL_HOURS` | `168` | uploads are removed after this |
+| `DESIGN_MAX_UPLOADS` | `200` | at most this many uploads are kept (oldest go first) |
+| `DESIGN_IMPORT_REQUESTS_ENABLED` | `false` | enables **Request import into game** |
+| `DESIGN_IMPORT_REQUESTS_DIR` | `<art root>/Source/Design/import-requests` | where import requests are written |
+
+### Importing into the game
+
+The Unreal import needs Unreal on Windows and takes minutes, so the server never runs it. With
+`DESIGN_IMPORT_REQUESTS_ENABLED=true`, **Request import into game** writes
+`<requests dir>/pending/<time>_<id>.json`. On Windows, run:
+
+```
+Game\Tools\art\process_import_requests.bat [art root]
+```
+
+It moves the pending requests to `running\`, runs `build_art.bat` once with
+`SHADOWGODS_ART_STEPS=meshes` (which imports every manifest asset whose `.glb` changed), then
+moves them to `done\` or `failed\`. It never reads a request's content. `SGDE_IMPORT_DRY_RUN=1`
+moves the files without starting Unreal. Run one copy at a time.
+
+### API
+
+All routes need the admin session (checked before the body is read) and are rate-limited per IP.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/design/meta` | engine availability, generator kinds, regions, limits, import-request status |
+| POST | `/api/design/uploads` | `{ fileName?, dataBase64 }` (at most 15 MB, 8000 x 8000 px) → `{ upload }` |
+| GET | `/api/design/uploads` | recent uploads |
+| GET | `/api/design/uploads/:id/image` | the uploaded image |
+| POST | `/api/design/uploads/:id/analyse` | job: `refs show` → analysis and mask image |
+| POST | `/api/design/uploads/:id/propose` | `{ kind, region?, name? }` → job: `refs propose` → draft spec, measured fields, palette roles, overlay image |
+| POST | `/api/design/builds` | `{ spec }` → job: preview build in a scratch folder → assets (triangles, size, slots), previews, notes |
+| GET | `/api/design/jobs/:id` | job status and result |
+| GET | `/api/design/jobs/:id/files/:name` | an image a job produced |
+| GET | `/api/design/library` | specs and design-output assets with previews |
+| GET | `/api/design/library/spec?path=<folder>/<file>.json` | one spec |
+| GET | `/api/design/library/previews/:kit/:file` | a design-output preview |
+| POST | `/api/design/specs` | `{ spec, overwrite? }` → job: save into `specs/<kit>/`; `409` (`exists`, `name_taken`, `other_spec`) |
+| POST | `/api/design/specs/build` | `{ path, confirmReplace? }` → job: build a saved spec into the design output; fails with code `conflict` before replacing other specs' assets |
+| GET | `/api/design/import-requests` | import requests and their status |
+| POST | `/api/design/import-requests` | `{ assets?, note? }` → queue an import request (`403` while disabled) |
+
+Each action (upload, analyse, propose, preview build, spec save or overwrite, output build,
+import request) is written to `admin_audit_log` (actor, action, target id or path, time) and to
+the server log, without image contents or the client's file name.
+
+### Security notes
+
+- **Auth:** every `/api/design` route requires the admin session, checked in `onRequest`, so an
+  unauthenticated client cannot make the server read a 20 MB body.
+- **Uploads:** base64 JSON with a per-route body limit (no multipart dependency); strict base64;
+  at most 15 MB decoded. The format comes from the magic bytes (PNG, JPEG, WebP, GIF only; SVG,
+  HTML and everything else are refused whatever their name or MIME type), and the pixel size
+  from the header (at most 8000 x 8000). The engine checks the size again from the header
+  before decoding (`--max-side`), and Pillow's decompression-bomb guard stays on. Files are
+  stored as `<server id>.<ext>` (mode 600). The client's file name is display text only: it is
+  sanitised, never used in a path and never logged. Identical uploads share one file; uploads
+  expire and their number is capped.
+- **Traversal:** ids, names, kits and spec paths are allowlisted by pattern, and every path is
+  resolved and checked to stay inside its base folder, after resolving symlinks for existing
+  files. Job images are served from a per-job table; a client path never reaches the file
+  system. Specs are only written as `specs/<kit>/<name>.json`.
+- **Command injection:** Python is started with `spawn` and an argument array (no shell) from the
+  engine folder. Every argument is a server-built path or an allowlisted value. The child's
+  environment is an allowlist, so no Control Plane secret reaches it.
+- **Denial of service:** 2 running and 6 queued jobs at most (`429` beyond), timeouts that kill
+  the process group, an 8 MB cap on engine output, per-route rate limits, panorama builds
+  refused, preview meshes deleted after the build, and TTL cleanup of jobs and uploads.
+  Generator parameters such as `target_triangles` are not bounded beyond the timeout.
+- **XSS:** React renders engine output and file names as text (no `dangerouslySetInnerHTML`, no
+  inline event handlers). Colours are checked to be `#rrggbb` before they reach a style. Image
+  sources are only server-built `/api/design/` paths. Images are served with a fixed
+  `Content-Type`, `X-Content-Type-Options: nosniff` and
+  `Content-Security-Policy: default-src 'none'; sandbox`.
+- **Path disclosure:** responses carry no server paths. Engine failures become one line (the
+  message of a known input error, with paths reduced to file names, or a generic message). The
+  traceback goes to the server log only.
+- **Overwrites:** a spec file is never replaced without `overwrite: true` (the UI asks), never
+  when it holds another spec, and a build that would replace other specs' assets in the shared
+  output needs `confirmReplace`.
+- **Import:** off by default. The server only writes a request file; the Windows helper never
+  reads its content.
