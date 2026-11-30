@@ -7,6 +7,7 @@
 #include "Data/ShadowGodsCoreTypes.h"
 #include "Data/ShadowGodsDataSubsystem.h"
 #include "Items/ShadowGodsItemTypes.h"
+#include "Items/ShadowGodsVessels.h"
 #include "Progression/ShadowGodsProgressionSubsystem.h"
 #include "Quests/ShadowGodsQuestTypes.h"
 #include "World/ShadowGodsContinentTypes.h"
@@ -298,6 +299,81 @@ bool FShadowGodsCrossReferencesTest::RunTest(const FString& Parameters)
 		SliceEndings += Quest.bEndsVerticalSlice ? 1 : 0;
 	}
 	TestEqual(TEXT("Exactly one quest ends the vertical slice"), SliceEndings, 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsVesselsResolveTest, "ShadowGods.Data.VesselsResolve", ShadowGodsDataTests::Flags)
+bool FShadowGodsVesselsResolveTest::RunTest(const FString& Parameters)
+{
+	// The vessel catalogue (ShadowGodsVessels.h) and the CSV rows agree: every vessel is an item
+	// named as the catalogue names her, the shipyard sells the six classes at their value, the
+	// warships are for Captains, and the Captain's first command hands over the Wren's Lantern.
+	using namespace ShadowGodsDataTests;
+	const UDataTable* Items = Load(TEXT("DT_Items"), FST_ItemDefinition::StaticStruct());
+	const UDataTable* Shops = Load(TEXT("DT_Shop_Starting"), FST_ShopEntry::StaticStruct());
+	const UDataTable* Quests = Load(TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct());
+	if (!Items || !Shops || !Quests)
+	{
+		AddError(TEXT("A table failed to load"));
+		return false;
+	}
+
+	TSet<FName> Sold;
+	for (const TPair<FName, uint8*>& Row : Shops->GetRowMap())
+	{
+		const FST_ShopEntry& Entry = *reinterpret_cast<const FST_ShopEntry*>(Row.Value);
+		const FST_ItemDefinition* Item = Items->FindRow<FST_ItemDefinition>(Entry.ItemID, TEXT("Test"), false);
+		const bool bVessel = Item && Item->ItemType == EShadowGodsItemType::Vessel;
+		TestTrue(FString::Printf(TEXT("Shop row %s: ships are sold at the shipyard, and it sells only ships"), *Row.Key.ToString()), bVessel == (Entry.ShopID == TEXT("Shop_Galeport_Shipyard")));
+		if (bVessel)
+		{
+			Sold.Add(Entry.ItemID);
+			TestEqual(FString::Printf(TEXT("%s is listed at her value"), *Entry.ItemID.ToString()), Entry.Price, Item->BaseValue);
+			TestEqual(FString::Printf(TEXT("%s never runs out"), *Entry.ItemID.ToString()), Entry.StockCount, -1);
+		}
+	}
+
+	int32 Classes = 0;
+	for (const FShadowGodsVesselInfo& Vessel : ShadowGodsVessels::GetCatalogue())
+	{
+		const FString ID = Vessel.ItemID.ToString();
+		const FST_ItemDefinition* Item = Items->FindRow<FST_ItemDefinition>(Vessel.ItemID, TEXT("Test"), false);
+		if (!TestNotNull(FString::Printf(TEXT("%s is an item"), *ID), Item))
+		{
+			continue;
+		}
+		TestTrue(FString::Printf(TEXT("%s is a Vessel"), *ID), Item->ItemType == EShadowGodsItemType::Vessel);
+		TestTrue(FString::Printf(TEXT("%s is never worn"), *ID), Item->EquipSlot == EShadowGodsEquipSlot::None);
+		TestEqual(FString::Printf(TEXT("%s's DisplayName in DT_Items.csv reads as the catalogue names her"), *ID), Item->DisplayName.ToString(), ShadowGodsVessels::GetDisplayName(Vessel));
+		TestTrue(FString::Printf(TEXT("%s has a value"), *ID), Item->BaseValue > 0);
+		TestTrue(FString::Printf(TEXT("%s has her facts"), *ID), Vessel.ClassName && Vessel.Kind && Vessel.Crew && Vessel.RoleLine && Vessel.FallbackDesign && Vessel.LengthMeters > 0.f);
+		TestEqual(FString::Printf(TEXT("%s's kit mesh"), *ID), ShadowGodsVessels::GetKitMeshPath(Vessel),
+			FString::Printf(TEXT("/ShadowGodsArt/Meshes/Airships/SM_Airship_%s.SM_Airship_%s"), Vessel.ClassName, Vessel.ClassName));
+		const bool bWarship = Vessel.ItemID == TEXT("Vessel_Skua") || Vessel.ItemID == TEXT("Vessel_Albatross");
+		TestTrue(FString::Printf(TEXT("%s: %s"), *ID, bWarship ? TEXT("Captains only") : TEXT("anyone may buy her")),
+			bWarship ? Item->RestrictedToClassIDs == TArray<FName>({ TEXT("Class_Captain") }) : Item->RestrictedToClassIDs.Num() == 0);
+		// The broker's list is the six classes; a named ship is never sold.
+		TestTrue(FString::Printf(TEXT("%s: sold if and only if she's a stock class"), *ID), Sold.Contains(Vessel.ItemID) == (Vessel.ShipName == nullptr));
+		Classes += Vessel.ShipName ? 0 : 1;
+	}
+	TestEqual(TEXT("Six classes"), Classes, 6);
+	TestEqual(TEXT("The shipyard sells every class"), Sold.Num(), 6);
+	for (const TPair<FName, uint8*>& Row : Items->GetRowMap())
+	{
+		const FST_ItemDefinition& Item = *reinterpret_cast<const FST_ItemDefinition*>(Row.Value);
+		if (Item.ItemType == EShadowGodsItemType::Vessel)
+		{
+			TestNotNull(FString::Printf(TEXT("Vessel item %s is in the catalogue"), *Row.Key.ToString()), ShadowGodsVessels::Find(Row.Key));
+		}
+	}
+
+	const FST_QuestDefinition* FirstCommand = Quests->FindRow<FST_QuestDefinition>(TEXT("Quest_Cap_FirstCommand"), TEXT("Test"), false);
+	if (TestNotNull(TEXT("Quest_Cap_FirstCommand"), FirstCommand))
+	{
+		TestEqual(TEXT("The first command rewards the Wren's Lantern"), FirstCommand->RewardItemID, FName(TEXT("Vessel_WrensLantern")));
+		TestEqual(TEXT("One of her"), FirstCommand->RewardItemCount, 1);
+		TestTrue(TEXT("Kael's line has her at seventy feet"), FirstCommand->CompletionText.ToString().Contains(TEXT("seventy feet of ironwood")));
+	}
 	return true;
 }
 

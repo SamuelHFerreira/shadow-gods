@@ -16,15 +16,24 @@
 #include "AI/Enemies/ShadowGodsEnemy_BarrowWarden.h"
 #include "AI/Enemies/ShadowGodsEnemy_Galeport.h"
 #include "Characters/ShadowGodsPlayerCharacter.h"
+#include "Characters/ShadowGodsInteractable.h"
 #include "Core/ShadowGodsPlayerState.h"
+#include "Data/ShadowGodsDataSubsystem.h"
 #include "Items/ShadowGodsInventoryComponent.h"
+#include "Items/ShadowGodsItemTypes.h"
+#include "Items/ShadowGodsVendorComponent.h"
+#include "Items/ShadowGodsVessels.h"
+#include "Art/ShadowGodsMeshBuilder.h"
 #include "Net/ShadowGodsNPCActor.h"
 #include "Progression/ShadowGodsProgressionSubsystem.h"
 #include "Quests/ShadowGodsQuestSubsystem.h"
 #include "World/ShadowGodsSliceWorldSubsystem.h"
 #include "World/ShadowGodsSliceLayout.h"
 #include "World/ShadowGodsGaleportLayout.h"
+#include "World/ShadowGodsSliceArt.h"
+#include "World/ShadowGodsVoyageSubsystem.h"
 #include "AbilitySystemComponent.h"
+#include "Algo/Reverse.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
 #include "ShadowGodsGameplayTags.h"
@@ -650,9 +659,30 @@ bool FShadowGodsSliceBuildTest::RunTest(const FString& Parameters)
 	// Galeport: its people, both ferry masters, and every encounter its quests count on.
 	for (const TCHAR* Id : { TEXT("npc_ferry_vale"), TEXT("npc_ferry_galeport"), TEXT("npc_galeport_mayor"), TEXT("npc_galeport_harbormaster"), TEXT("npc_galeport_commodore"),
 		TEXT("npc_galeport_alchemist"), TEXT("npc_galeport_shipwright"), TEXT("npc_galeport_chandler"), TEXT("npc_galeport_lamplighter"), TEXT("npc_galeport_cartographer"),
-		TEXT("npc_galeport_innkeeper"), TEXT("npc_galeport_tollwarden"), TEXT("npc_galeport_shrine"), TEXT("npc_galeport_beacon") })
+		TEXT("npc_galeport_innkeeper"), TEXT("npc_galeport_tollwarden"), TEXT("npc_galeport_shrine"), TEXT("npc_galeport_beacon"),
+		TEXT("npc_galeport_shipbroker"), TEXT("npc_dockhand_duskwatch"), TEXT("npc_dockhand_ashgrave") })
 	{
 		TestTrue(FString::Printf(TEXT("%s is placed"), Id), NpcIds.Contains(Id));
+	}
+
+	// Every mooring is kept by its keeper; the shipbroker sells the shipyard's ships.
+	for (const FShadowGodsMooring& Mooring : UShadowGodsVoyageSubsystem::GetMoorings())
+	{
+		bool bKept = false;
+		for (TActorIterator<AShadowGodsNPCActor> It(TestWorld.World); It; ++It)
+		{
+			bKept |= It->QuestNpcID == Mooring.KeeperID && It->MooringID == Mooring.LandingID
+				&& (It->NpcRole == EShadowGodsNpcRole::Ferry || It->NpcRole == EShadowGodsNpcRole::Dockhand);
+		}
+		TestTrue(FString::Printf(TEXT("%s is kept by %s"), *Mooring.Name, *Mooring.KeeperID.ToString()), bKept);
+	}
+	for (TActorIterator<AShadowGodsNPCActor> It(TestWorld.World); It; ++It)
+	{
+		if (It->QuestNpcID == TEXT("npc_galeport_shipbroker"))
+		{
+			TestEqual(TEXT("The shipbroker keeps the shipyard's shop"), It->GetVendor()->ShopID, FName(TEXT("Shop_Galeport_Shipyard")));
+			TestTrue(TEXT("The shipbroker sells"), It->NpcRole == EShadowGodsNpcRole::Vendor);
+		}
 	}
 	for (const TCHAR* Encounter : { TEXT("Encounter_EastPierRaid"), TEXT("Encounter_WestPierRaid"), TEXT("Encounter_AetherWraiths"), TEXT("Encounter_Smugglers"), TEXT("Encounter_GuildTrial") })
 	{
@@ -752,6 +782,15 @@ bool FShadowGodsPromotionTest::RunTest(const FString& Parameters)
 	PlayerState->TalentPoints = FMath::Max(PlayerState->TalentPoints, 3);
 	TestTrue(TEXT("Captain's tree opens"), Progression->RequestPurchaseTalent(PlayerState, Pawn, TEXT("Talent_Cap_CaptainsPresence")));
 	TestFalse(TEXT("No second promotion"), Progression->PromoteClass(PlayerState, Pawn, TEXT("Class_Captain")));
+
+	// The first command is a ship of one's own: Kael hands over the Wren's Lantern.
+	Lines.Reset();
+	Quests->NotifyTalkedTo(PlayerState, TEXT("npc_galeport_shipwright"), TEXT("Shipwright Dorrit Kael"), Lines);
+	TestEqual(TEXT("The first command is taken"), StateOf(TEXT("Quest_Cap_FirstCommand")), EShadowGodsQuestState::Completed);
+	TestEqual(TEXT("The Wren's Lantern is the Captain's"), PlayerState->InventoryComponent->GetItemQuantity(TEXT("Vessel_WrensLantern")), 1);
+	const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(TestWorld.World);
+	const FShadowGodsVesselInfo* Flagship = Data ? ShadowGodsVessels::GetFlagship(PlayerState->InventoryComponent, Data->GetItems()) : nullptr;
+	TestTrue(TEXT("...and flies the Captain's flag"), Flagship && Flagship->ItemID == TEXT("Vessel_WrensLantern"));
 	return true;
 }
 
@@ -875,6 +914,491 @@ bool FShadowGodsGaleportRouteTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Down to the Vale through the Grand Pier's landing"), Passes(Down, SummitLanding));
 	TestTrue(TEXT("Down to the Vale by the Vale's landing"), Passes(Down, ValeLanding));
 	TestTrue(TEXT("The summit is high above the Vale"), SummitLanding.Z > ValeLanding.Z + GaleportHeight * 0.9f);
+	return true;
+}
+
+// --- Ships of one's own ----------------------------------------------------------------------------
+
+namespace ShadowGodsShipTests
+{
+	/** A rectangle's four corners in the XY plane. */
+	using FQuad = TArray<FVector2D>;
+
+	/** Separating axes: do the convex quads come within Margin of each other? */
+	bool Overlap(const FQuad& First, const FQuad& Second, float Margin)
+	{
+		for (const FQuad* Quad : { &First, &Second })
+		{
+			for (int32 Index = 0; Index < Quad->Num(); ++Index)
+			{
+				const FVector2D Edge = (*Quad)[(Index + 1) % Quad->Num()] - (*Quad)[Index];
+				const FVector2D Axis = FVector2D(-Edge.Y, Edge.X).GetSafeNormal();
+				double MinA = TNumericLimits<double>::Max(), MaxA = TNumericLimits<double>::Lowest();
+				double MinB = MinA, MaxB = MaxA;
+				for (const FVector2D& Point : First)
+				{
+					MinA = FMath::Min(MinA, FVector2D::DotProduct(Point, Axis));
+					MaxA = FMath::Max(MaxA, FVector2D::DotProduct(Point, Axis));
+				}
+				for (const FVector2D& Point : Second)
+				{
+					MinB = FMath::Min(MinB, FVector2D::DotProduct(Point, Axis));
+					MaxB = FMath::Max(MaxB, FVector2D::DotProduct(Point, Axis));
+				}
+				if (MaxA + Margin < MinB || MaxB + Margin < MinA)
+				{
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	/** The XY footprint of a box (in Frame's space) in the world. */
+	FQuad Footprint(const FTransform& Frame, const FVector2D& Min, const FVector2D& Max)
+	{
+		FQuad Quad;
+		for (const FVector2D& Corner : { Min, FVector2D(Max.X, Min.Y), Max, FVector2D(Min.X, Max.Y) })
+		{
+			Quad.Add(FVector2D(Frame.TransformPosition(FVector(Corner, 0.f))));
+		}
+		return Quad;
+	}
+
+	FQuad BerthFootprint(const ShadowGodsGaleport::FBerth& Berth, const FTransform& DeckFrame)
+	{
+		const float Near = Berth.Side * Berth.LateralNear;
+		const float Far = Berth.Side * Berth.LateralFar;
+		return Footprint(DeckFrame, FVector2D(Berth.AlongStart, FMath::Min(Near, Far)), FVector2D(Berth.AlongEnd, FMath::Max(Near, Far)));
+	}
+
+	/** The players' ship: built at her size, her box in ship space. */
+	FBox FallbackBounds(const FShadowGodsVesselInfo& Vessel)
+	{
+		FShadowGodsMeshBuilder Builder;
+		FShadowGodsSliceArt::AddVesselFallback(Builder, Vessel);
+		return Builder.GetBounds();
+	}
+
+	const FST_ShopEntry* FindRow(const UShadowGodsVendorComponent& Shop, FName ItemID)
+	{
+		for (const FST_ShopEntry* Row : Shop.GetStock())
+		{
+			if (Row->ItemID == ItemID)
+			{
+				return Row;
+			}
+		}
+		return nullptr;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsShipPurchaseTest, "ShadowGods.Items.ShipPurchaseRules", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsShipPurchaseTest::RunTest(const FString& Parameters)
+{
+	FShadowGodsTestWorld TestWorld;
+	AShadowGodsNPCActor* Broker = TestWorld.Spawn<AShadowGodsNPCActor>();
+	AShadowGodsNPCActor* Trader = TestWorld.Spawn<AShadowGodsNPCActor>();
+	AShadowGodsPlayerState* Buyer = TestWorld.Spawn<AShadowGodsPlayerState>();
+	if (!TestNotNull(TEXT("Broker"), Broker) || !Trader || !Buyer)
+	{
+		return false;
+	}
+	UShadowGodsVendorComponent& Shop = *Broker->GetVendor();
+	Shop.ShopID = TEXT("Shop_Galeport_Shipyard");
+	Trader->GetVendor()->ShopID = TEXT("Shop_Vale_General");
+	TestEqual(TEXT("The shipyard sells the six classes"), Shop.GetStock().Num(), 6);
+	UShadowGodsInventoryComponent& Hold = *Buyer->InventoryComponent;
+
+	// Gold.
+	Buyer->ClassID = TEXT("Class_Sailor");
+	Buyer->Currency = 449;
+	TestFalse(TEXT("449 gold doesn't buy a 450-gold Petrel"), Shop.ServerRequestPurchaseItem(Buyer, TEXT("Vessel_Petrel"), 1));
+	TestEqual(TEXT("A refused sale costs nothing"), Buyer->Currency, 449);
+	TestFalse(TEXT("No Petrel"), Hold.HasItem(TEXT("Vessel_Petrel")));
+	TestTrue(TEXT("The refusal says why"), Shop.GetPurchaseBlocker(Buyer, TEXT("Vessel_Petrel")).Contains(TEXT("afford")));
+	Buyer->Currency = 500;
+	TestTrue(TEXT("500 gold buys the Petrel"), Shop.ServerRequestPurchaseItem(Buyer, TEXT("Vessel_Petrel"), 1));
+	TestEqual(TEXT("At full price for a Sailor"), Buyer->Currency, 50);
+	TestTrue(TEXT("She's in the hold"), Hold.HasItem(TEXT("Vessel_Petrel")));
+
+	// Duplicates: one of each ship.
+	Buyer->Currency = 9000;
+	TestFalse(TEXT("A second Petrel is refused"), Shop.ServerRequestPurchaseItem(Buyer, TEXT("Vessel_Petrel"), 1));
+	TestEqual(TEXT("Still one Petrel"), Hold.GetItemQuantity(TEXT("Vessel_Petrel")), 1);
+	TestTrue(TEXT("The refusal says she's owned"), Shop.GetPurchaseBlocker(Buyer, TEXT("Vessel_Petrel")).Contains(TEXT("already own")));
+	TestFalse(TEXT("Two Terns at once are refused"), Shop.ServerRequestPurchaseItem(Buyer, TEXT("Vessel_Tern"), 2));
+	TestEqual(TEXT("Refusals cost nothing"), Buyer->Currency, 9000);
+
+	// Class restriction: the Skua and the Albatross are for Captains.
+	TestFalse(TEXT("A Sailor can't buy a Skua"), Shop.ServerRequestPurchaseItem(Buyer, TEXT("Vessel_Skua"), 1));
+	TestFalse(TEXT("A Sailor can't buy an Albatross"), Shop.ServerRequestPurchaseItem(Buyer, TEXT("Vessel_Albatross"), 1));
+	TestTrue(TEXT("The refusal names the Captain"), Shop.GetPurchaseBlocker(Buyer, TEXT("Vessel_Skua")).Contains(TEXT("Captain")));
+	TestFalse(TEXT("The Wren's Lantern isn't for sale"), Shop.ServerRequestPurchaseItem(Buyer, TEXT("Vessel_WrensLantern"), 1));
+	TestFalse(TEXT("A Sailor can't buy a Warrior's longsword either"), Trader->GetVendor()->ServerRequestPurchaseItem(Buyer, TEXT("Item_Longsword"), 1));
+	TestTrue(TEXT("...and is told who can"), Trader->GetVendor()->GetPurchaseBlocker(Buyer, TEXT("Item_Longsword")).Contains(TEXT("Warrior")));
+
+	// The Captain's discount: one price for the shop's list and the purchase.
+	const FST_ShopEntry* SkuaRow = ShadowGodsShipTests::FindRow(Shop, TEXT("Vessel_Skua"));
+	if (!TestNotNull(TEXT("The Skua is listed"), SkuaRow))
+	{
+		return false;
+	}
+	TestEqual(TEXT("A Sailor's price is the list price"), Shop.GetPrice(*SkuaRow, Buyer), 3800);
+	Buyer->ClassID = TEXT("Class_Captain");
+	TestEqual(TEXT("A Captain pays 25% less"), Shop.GetPrice(*SkuaRow, Buyer), 2850);
+	for (const FST_ShopEntry* Row : Shop.GetStock())
+	{
+		TestEqual(FString::Printf(TEXT("Captain's price of %s"), *Row->ItemID.ToString()), Shop.GetPrice(*Row, Buyer), Row->Price - Row->Price / 4);
+	}
+	Buyer->Currency = 2849;
+	TestFalse(TEXT("2849 gold is a gold short of a Captain's Skua"), Shop.ServerRequestPurchaseItem(Buyer, TEXT("Vessel_Skua"), 1));
+	Buyer->Currency = 2850;
+	TestTrue(TEXT("A Captain buys the Skua for 2850"), Shop.ServerRequestPurchaseItem(Buyer, TEXT("Vessel_Skua"), 1));
+	TestEqual(TEXT("Exactly 2850 spent"), Buyer->Currency, 0);
+	if (const FST_ShopEntry* Potion = ShadowGodsShipTests::FindRow(*Trader->GetVendor(), TEXT("Item_HealingPotion")))
+	{
+		TestEqual(TEXT("The discount is for ships only"), Trader->GetVendor()->GetPrice(*Potion, Buyer), Potion->Price);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsFlagshipTest, "ShadowGods.Items.FlagshipAndBerthAssignment", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsFlagshipTest::RunTest(const FString& Parameters)
+{
+	FShadowGodsTestWorld TestWorld;
+	const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(TestWorld.World);
+	AShadowGodsPlayerState* First = TestWorld.Spawn<AShadowGodsPlayerState>();
+	AShadowGodsPlayerState* Second = TestWorld.Spawn<AShadowGodsPlayerState>();
+	if (!TestNotNull(TEXT("Data"), Data) || !First || !Second)
+	{
+		return false;
+	}
+	const UDataTable* Items = Data->GetItems();
+	auto FlagshipOf = [Items](const AShadowGodsPlayerState* Player)
+	{
+		const FShadowGodsVesselInfo* Ship = ShadowGodsVessels::GetFlagship(Player->InventoryComponent, Items);
+		return Ship ? Ship->ItemID : NAME_None;
+	};
+
+	First->InventoryComponent->AddItem(TEXT("Item_Cutlass"), 1);
+	TestEqual(TEXT("No ship, no flagship"), FlagshipOf(First), FName());
+	First->InventoryComponent->AddItem(TEXT("Vessel_Petrel"), 1);
+	TestEqual(TEXT("A Petrel is a flagship"), FlagshipOf(First), FName(TEXT("Vessel_Petrel")));
+	First->InventoryComponent->AddItem(TEXT("Vessel_Cormorant"), 1);
+	First->InventoryComponent->AddItem(TEXT("Item_CaptainsGreatcoat"), 1);
+	TestEqual(TEXT("The most valuable ship flies the flag"), FlagshipOf(First), FName(TEXT("Vessel_Cormorant")));
+	First->InventoryComponent->RemoveItem(TEXT("Vessel_Cormorant"), 1);
+	TestEqual(TEXT("Back to the Petrel without the Cormorant"), FlagshipOf(First), FName(TEXT("Vessel_Petrel")));
+	Second->InventoryComponent->AddItem(TEXT("Vessel_WrensLantern"), 1);
+	Second->InventoryComponent->AddItem(TEXT("Vessel_Tern"), 1);
+	TestEqual(TEXT("Of two Terns, the named one flies the flag"), FlagshipOf(Second), FName(TEXT("Vessel_WrensLantern")));
+
+	// Berths: owners in PlayerId order; the same whatever order the players are listed in.
+	using FClaim = ShadowGodsVessels::FBerthClaim;
+	TArray<FClaim> Claims = { { 7, TEXT("Vessel_Tern") }, { 3, NAME_None }, { 5, TEXT("Vessel_Albatross") }, { 9, TEXT("Vessel_Petrel") }, { 2, TEXT("Vessel_Skua") }, { 11, TEXT("Vessel_Kittiwake") } };
+	const TArray<FName> Expected = { TEXT("Vessel_Skua"), TEXT("Vessel_Albatross"), TEXT("Vessel_Tern"), TEXT("Vessel_Petrel") };
+	TestTrue(TEXT("Four owners fill the four berths in PlayerId order; the fifth waits"), ShadowGodsVessels::AssignBerths(Claims, 4) == Expected);
+	Algo::Reverse(Claims);
+	TestTrue(TEXT("The order players are listed in doesn't matter"), ShadowGodsVessels::AssignBerths(Claims, 4) == Expected);
+	const TArray<FName> Two = ShadowGodsVessels::AssignBerths({ { 4, TEXT("Vessel_Tern") }, { 1, NAME_None }, { 3, TEXT("Vessel_Cormorant") } }, 4);
+	TestTrue(TEXT("Two owners, two berths taken, two empty"), Two == TArray<FName>({ TEXT("Vessel_Cormorant"), TEXT("Vessel_Tern"), NAME_None, NAME_None }));
+	TestEqual(TEXT("Galeport has four berths"), ShadowGodsGaleport::GetPlan().Berths.Num(), 4);
+
+	// What every machine sees: every player's flagship comes from their replicated inventory.
+	TArray<FClaim> FromPlayers;
+	for (const AShadowGodsPlayerState* Player : { First, Second })
+	{
+		FromPlayers.Add({ Player->GetPlayerId(), FlagshipOf(Player) });
+	}
+	const TArray<FName> Berths = ShadowGodsVessels::AssignBerths(FromPlayers, 4);
+	TestTrue(TEXT("Both players' flagships are berthed"), Berths.Contains(TEXT("Vessel_Petrel")) && Berths.Contains(TEXT("Vessel_WrensLantern")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsBerthsTest, "ShadowGods.World.BerthsClearThePiers", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsBerthsTest::RunTest(const FString& Parameters)
+{
+	// Each berth: off a pier's side, clear of every deck (rails, cranes and all), of the other
+	// berths and of the harbour's own moored ships (but the one it replaces); every class's ship -
+	// the procedural stand-in at her full length - fits it unshrunk, over the drop below the cliff's
+	// edge and under the patrol frigate circling above.
+	using namespace ShadowGodsGaleport;
+	using namespace ShadowGodsShipTests;
+	const FPlan& Plan = GetPlan();
+	const TArray<FShadowGodsSliceArt::FMooredShip> Moored = FShadowGodsSliceArt::GetMooredShips();
+	TestEqual(TEXT("Four of the harbour's ships moored at the piers"), Moored.Num(), 4);
+
+	TArray<FQuad> Berths;
+	int32 Replaced = 0;
+	for (const FBerth& Berth : Plan.Berths)
+	{
+		const FDeck* Deck = Plan.FindDeck(Berth.Deck);
+		if (!TestNotNull(FString::Printf(TEXT("Berth's deck %s"), *Berth.Deck.ToString()), Deck))
+		{
+			continue;
+		}
+		const FString Name = FString::Printf(TEXT("Berth %s %+.0f"), *Berth.Deck.ToString(), Berth.Side);
+		const FTransform DeckFrame = GetDeckFrame(*Deck);
+		const FQuad Box = BerthFootprint(Berth, DeckFrame);
+		TestTrue(FString::Printf(TEXT("%s is off a pier"), *Name), Deck->Kind == EDeck::Pier);
+		TestTrue(FString::Printf(TEXT("%s keeps off the pier's rail"), *Name), Berth.LateralNear >= Deck->HalfWidth + 60.f);
+		for (const FDeck& Other : Plan.Decks)
+		{
+			TestFalse(FString::Printf(TEXT("%s is clear of %s"), *Name, *Other.Name.ToString()),
+				Overlap(Box, Footprint(GetDeckFrame(Other), FVector2D(0.f, -Other.HalfWidth), FVector2D(Other.Length(), Other.HalfWidth)), 40.f));
+		}
+		for (int32 Index = 0; Index < Berths.Num(); ++Index)
+		{
+			TestFalse(FString::Printf(TEXT("%s is clear of berth %d"), *Name, Index), Overlap(Box, Berths[Index], 100.f));
+		}
+		for (const FShadowGodsSliceArt::FMooredShip& Ship : Moored)
+		{
+			if (Ship.Deck == Berth.Deck && Ship.Side == Berth.Side)
+			{
+				++Replaced; // a player's ship takes her place
+				continue;
+			}
+			TestFalse(FString::Printf(TEXT("%s is clear of the moored %s"), *Name, *Ship.Design.ToString()),
+				Overlap(Box, Footprint(Ship.Frame, FVector2D(Ship.Bounds.Min), FVector2D(Ship.Bounds.Max)), 100.f));
+		}
+		Berths.Add(Box);
+
+		for (const FShadowGodsVesselInfo& Vessel : ShadowGodsVessels::GetCatalogue())
+		{
+			const FBox Bounds = FallbackBounds(Vessel);
+			const FString Ship = FString::Printf(TEXT("%s at %s"), *Vessel.ItemID.ToString(), *Name);
+			TestEqual(FString::Printf(TEXT("%s is about %.1f m long (her pennant streams a little further)"), *Ship, Vessel.LengthMeters), static_cast<float>(Bounds.GetSize().X), Vessel.LengthMeters * 115.f, Vessel.LengthMeters * 15.f);
+			const FTransform Placed = PlaceInBerth(Berth, Bounds);
+			TestEqual(FString::Printf(TEXT("%s fits unshrunk"), *Ship), static_cast<float>(Placed.GetScale3D().X), 1.f, 0.001f);
+			const FTransform World = Placed * DeckFrame;
+			// Over the drop: the cliff below her is lower than her keel.
+			const float Keel = static_cast<float>(World.TransformPosition(FVector(0.f, 0.f, Bounds.Min.Z)).Z);
+			float Highest = TNumericLimits<float>::Lowest();
+			for (float U = 0.f; U <= 1.f; U += 0.05f)
+			{
+				for (float V = 0.f; V <= 1.f; V += 0.1f)
+				{
+					const FVector Point = World.TransformPosition(FVector(FMath::Lerp(Bounds.Min.X, Bounds.Max.X, U), FMath::Lerp(Bounds.Min.Y, Bounds.Max.Y, V), 0.f));
+					Highest = FMath::Max(Highest, ShadowGodsSliceLayout::GetGroundHeight(FVector2D(Point)));
+				}
+			}
+			TestTrue(FString::Printf(TEXT("%s hangs over the drop (cliff %.0f, keel %.0f)"), *Ship, Highest, Keel), Highest < Keel - 50.f);
+			const float Top = static_cast<float>(World.TransformPosition(FVector(0.f, 0.f, Bounds.Max.Z)).Z) - ShadowGodsSliceLayout::GaleportHeight;
+			// The patrol circles 33 m above the summit, her keel 3 m below that.
+			TestTrue(FString::Printf(TEXT("%s stays under the patrol's orbit (%.0f above the summit)"), *Ship, Top), Top < 2800.f);
+		}
+	}
+	TestEqual(TEXT("One berth takes a moored ship's place"), Replaced, 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsVoyageTest, "ShadowGods.World.VoyagesNeedAShipAChartAndTheKeeper", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsVoyageTest::RunTest(const FString& Parameters)
+{
+	using namespace ShadowGodsSliceLayout;
+	FShadowGodsTestWorld TestWorld;
+	UShadowGodsVoyageSubsystem* Voyages = UShadowGodsVoyageSubsystem::Get(TestWorld.World);
+	const UShadowGodsSliceWorldSubsystem* Slice = TestWorld.World->GetSubsystem<UShadowGodsSliceWorldSubsystem>();
+	const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(TestWorld.World);
+	if (!TestNotNull(TEXT("Voyage subsystem"), Voyages) || !TestNotNull(TEXT("Slice subsystem"), Slice) || !Data)
+	{
+		return false;
+	}
+	TestEqual(TEXT("Four moorings"), UShadowGodsVoyageSubsystem::GetMoorings().Num(), 4);
+	for (const FShadowGodsMooring& Mooring : UShadowGodsVoyageSubsystem::GetMoorings())
+	{
+		FVector Landing;
+		TestTrue(FString::Printf(TEXT("%s has a landing"), *Mooring.Name), Slice->GetPointOfInterest(Mooring.LandingID, Landing));
+	}
+
+	// Hob's ferry, as the slice places him; a dockhand at the Duskwatch mast.
+	auto SpawnKeeper = [&TestWorld](const FMooringMast& Mast, EShadowGodsNpcRole Role, FName Mooring)
+	{
+		const FVector2D Spot = Mast.KeeperSpot();
+		AShadowGodsNPCActor* Keeper = TestWorld.Spawn<AShadowGodsNPCActor>(FVector(Spot, GetGroundHeight(Spot) + 100.f), FRotator(0.f, Mast.FrontYaw(), 0.f));
+		Keeper->NpcRole = Role;
+		Keeper->MooringID = Mooring;
+		return Keeper;
+	};
+	AShadowGodsNPCActor* Hob = SpawnKeeper(GetFerryMast(), EShadowGodsNpcRole::Ferry, UShadowGodsSliceWorldSubsystem::POI_FerryVale);
+	Hob->FerryDestinationID = UShadowGodsSliceWorldSubsystem::POI_GaleportFerry;
+	Hob->FerryArrivalYaw = UShadowGodsVoyageSubsystem::FindMooring(UShadowGodsSliceWorldSubsystem::POI_GaleportFerry)->ArrivalYaw;
+	AShadowGodsNPCActor* Rook = SpawnKeeper(GetDuskwatchMast(), EShadowGodsNpcRole::Dockhand, UShadowGodsSliceWorldSubsystem::POI_DuskwatchMast);
+	AShadowGodsPlayerCharacter* Pawn = TestWorld.Spawn<AShadowGodsPlayerCharacter>(Hob->GetActorLocation() + Hob->GetActorForwardVector() * 150.f);
+	AShadowGodsPlayerState* Player = TestWorld.Spawn<AShadowGodsPlayerState>();
+	if (!Pawn || !Player)
+	{
+		return false;
+	}
+	Pawn->SetPlayerState(Player);
+	auto Place = [Pawn](const AActor* Keeper) { Pawn->SetActorLocation(Keeper->GetActorLocation() + Keeper->GetActorForwardVector() * 150.f); };
+	auto At = [Pawn, Slice](FName PointID)
+	{
+		FVector Location;
+		return Slice->GetPointOfInterest(PointID, Location) && FVector::Dist2D(Pawn->GetActorLocation(), Location) < 100.f;
+	};
+	auto Options = [Player, Data](const AShadowGodsNPCActor* Keeper) { return UShadowGodsVoyageSubsystem::GetOptions(Player, Keeper, Data->GetItems()); };
+
+	// No ship: Hob's ferry works exactly as before, and charts both ends.
+	TestEqual(TEXT("Without a ship, Hob offers only the ferry"), Options(Hob).Num(), 1);
+	IShadowGodsInteractable::Execute_OnInteract(Hob, Pawn);
+	TestTrue(TEXT("Talking to Hob without a ship takes the ferry up to Galeport"), At(UShadowGodsSliceWorldSubsystem::POI_GaleportFerry));
+	TestTrue(TEXT("Talking to Hob charts his mast"), Player->DiscoveredMoorings.Contains(UShadowGodsSliceWorldSubsystem::POI_FerryVale));
+	TestTrue(TEXT("Arriving charts the Grand Pier"), Player->DiscoveredMoorings.Contains(UShadowGodsSliceWorldSubsystem::POI_GaleportFerry));
+
+	// A dockhand tells a player with no ship that they need one; talking charts his mast.
+	Place(Rook);
+	TArray<FString> Lines;
+	Voyages->HandleKeeperTalk(*Rook, *Pawn, Lines);
+	TestTrue(TEXT("The dockhand says you need a ship"), Lines.Num() == 1 && Lines[0].Contains(TEXT("hulls of their own")));
+	TestTrue(TEXT("Talking to the dockhand charts the Duskwatch mast"), Player->DiscoveredMoorings.Contains(UShadowGodsSliceWorldSubsystem::POI_DuskwatchMast));
+	TestEqual(TEXT("The dockhand runs no ferry"), Options(Rook).Num(), 0);
+	TestFalse(TEXT("No sailing without a ship"), Voyages->RequestVoyage(Pawn, Rook, UShadowGodsSliceWorldSubsystem::POI_FerryVale, false));
+	TestTrue(TEXT("...and nobody moves"), FVector::Dist2D(Pawn->GetActorLocation(), Rook->GetActorLocation()) < 300.f);
+
+	// With a ship: Hob's menu has the ferry, then the ship to every other charted mooring.
+	Player->InventoryComponent->AddItem(TEXT("Vessel_Tern"), 1);
+	Place(Hob);
+	const TArray<FShadowGodsVoyageOption> AtHob = Options(Hob);
+	TestEqual(TEXT("Hob: the ferry, the Grand Pier and the Duskwatch mast"), AtHob.Num(), 3);
+	TestTrue(TEXT("The ferry comes first"), AtHob.Num() > 0 && AtHob[0].bFerry && AtHob[0].DestinationID == UShadowGodsSliceWorldSubsystem::POI_GaleportFerry);
+	TestTrue(TEXT("The ship is named"), AtHob.Num() > 1 && AtHob[1].Label.Contains(TEXT("Tern-class Courier Cutter")));
+	TestFalse(TEXT("The Ashgrave mast isn't charted"), AtHob.ContainsByPredicate([](const FShadowGodsVoyageOption& Option) { return Option.DestinationID == UShadowGodsSliceWorldSubsystem::POI_AshgraveMast; }));
+	IShadowGodsInteractable::Execute_OnInteract(Hob, Pawn);
+	TestTrue(TEXT("A ship owner talking to Hob gets the menu, not the ferry"), FVector::Dist2D(Pawn->GetActorLocation(), Hob->GetActorLocation()) < 300.f);
+
+	TestFalse(TEXT("No voyage to an uncharted mooring"), Voyages->RequestVoyage(Pawn, Hob, UShadowGodsSliceWorldSubsystem::POI_AshgraveMast, false));
+	TestFalse(TEXT("No voyage to where you stand"), Voyages->RequestVoyage(Pawn, Hob, UShadowGodsSliceWorldSubsystem::POI_FerryVale, false));
+	Place(Rook);
+	TestFalse(TEXT("No ferry from a dockhand's mast"), Voyages->RequestVoyage(Pawn, Rook, UShadowGodsSliceWorldSubsystem::POI_FerryVale, true));
+	Pawn->SetActorLocation(Hob->GetActorLocation() + FVector(1000.f, 0.f, 0.f));
+	TestFalse(TEXT("No voyage from out of the keeper's reach"), Voyages->RequestVoyage(Pawn, Hob, UShadowGodsSliceWorldSubsystem::POI_DuskwatchMast, false));
+	Place(Hob);
+	TestTrue(TEXT("Sail the Tern from Hob's mast to Duskwatch"), Voyages->RequestVoyage(Pawn, Hob, UShadowGodsSliceWorldSubsystem::POI_DuskwatchMast, false));
+	TestTrue(TEXT("...and step off at the Duskwatch mast"), At(UShadowGodsSliceWorldSubsystem::POI_DuskwatchMast));
+	TestEqual(TEXT("...facing the road"), static_cast<float>(FRotator::NormalizeAxis(Pawn->GetActorRotation().Yaw)), static_cast<float>(FRotator::NormalizeAxis(GetDuskwatchMast().FrontYaw())), 1.f);
+
+	// Walking up to a mooring charts it too.
+	FVector Ashgrave;
+	Slice->GetPointOfInterest(UShadowGodsSliceWorldSubsystem::POI_AshgraveMast, Ashgrave);
+	Pawn->SetActorLocation(Ashgrave + FVector(600.f, 0.f, 0.f));
+	Voyages->TickDiscovery();
+	TestTrue(TEXT("Walking up to the Ashgrave mast charts it"), Player->DiscoveredMoorings.Contains(UShadowGodsSliceWorldSubsystem::POI_AshgraveMast));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsMastRouteTest, "ShadowGods.World.FallbackRoutesRoundTheMasts", ShadowGodsGameplayTests::Flags)
+bool FShadowGodsMastRouteTest::RunTest(const FString& Parameters)
+{
+	// Routes to and from the Vale's moorings, and between the Vale's places, never walk into a
+	// mooring mast; walking them with replanning arrives.
+	using namespace ShadowGodsSliceLayout;
+	FShadowGodsTestWorld TestWorld(true);
+	const UShadowGodsSliceWorldSubsystem* Slice = TestWorld.World->GetSubsystem<UShadowGodsSliceWorldSubsystem>();
+	if (!TestNotNull(TEXT("Slice subsystem"), Slice) || !TestTrue(TEXT("Slice is active"), Slice->IsSliceActive()))
+	{
+		return false;
+	}
+	const FName Places[] = {
+		UShadowGodsSliceWorldSubsystem::POI_FerryVale, UShadowGodsSliceWorldSubsystem::POI_DuskwatchMast, UShadowGodsSliceWorldSubsystem::POI_AshgraveMast,
+		UShadowGodsSliceWorldSubsystem::POI_PlayerStart, UShadowGodsSliceWorldSubsystem::POI_Herald, UShadowGodsSliceWorldSubsystem::POI_SunkenField,
+		UShadowGodsSliceWorldSubsystem::POI_Thornhollow, UShadowGodsSliceWorldSubsystem::POI_ThornhollowClearing, UShadowGodsSliceWorldSubsystem::POI_Duskwatch,
+		UShadowGodsSliceWorldSubsystem::POI_DuskwatchTop, UShadowGodsSliceWorldSubsystem::POI_AshgraveEntrance, UShadowGodsSliceWorldSubsystem::POI_AshgraveHall,
+	};
+	// Starts on the Vale's floor (the walk below keeps its height, so not up on Duskwatch's platform).
+	TArray<FVector> Starts;
+	for (const FName& Place : Places)
+	{
+		FVector Location;
+		if (TestTrue(FString::Printf(TEXT("%s exists"), *Place.ToString()), Slice->GetPointOfInterest(Place, Location)) && Place != UShadowGodsSliceWorldSubsystem::POI_DuskwatchTop)
+		{
+			Starts.Add(Location);
+		}
+	}
+	for (const FMooringMast& Mast : GetMooringMasts())
+	{
+		Starts.Add(FVector(Mast.KeeperSpot(), GetGroundHeight(Mast.KeeperSpot()) + 100.f));
+	}
+
+	const TArray<FMooringMast> Masts = GetMooringMasts();
+	auto ClearOfMasts = [&Masts](const FVector& A, const FVector& B)
+	{
+		for (const FMooringMast& Mast : Masts)
+		{
+			if (DistanceToSegment(Mast.Center, FVector2D(A), FVector2D(B)) < MooringMastRadius + 40.f)
+			{
+				return false;
+			}
+		}
+		return true;
+	};
+	int32 Legs = 0;
+	for (const FVector& Start : Starts)
+	{
+		for (const FName& Goal : Places)
+		{
+			TArray<FVector> Route;
+			Slice->GetRoute(Start, Goal, Route);
+			FVector Previous = Start;
+			for (const FVector& Point : Route)
+			{
+				++Legs;
+				if (!ClearOfMasts(Previous, Point))
+				{
+					AddError(FString::Printf(TEXT("Route from %s to %s: leg %s -> %s walks into a mooring mast"), *Start.ToCompactString(), *Goal.ToString(), *Previous.ToCompactString(), *Point.ToCompactString()));
+				}
+				Previous = Point;
+			}
+
+			// Replanning every couple of seconds from wherever the agent has got to arrives.
+			FVector GoalLocation;
+			Slice->GetPointOfInterest(Goal, GoalLocation);
+			FVector Position = Start;
+			bool bArrived = false;
+			for (int32 Step = 0; Step < 1200 && !bArrived; ++Step)
+			{
+				Slice->GetRoute(Position, Goal, Route);
+				int32 Index = 0;
+				while (Index < Route.Num() - 1 && FVector::Dist2D(Position, Route[Index]) < 120.f)
+				{
+					++Index;
+				}
+				if (Route.Num() == 0)
+				{
+					break;
+				}
+				const FVector Before = Position;
+				for (int32 Stride = 0; Stride < 12 && Index < Route.Num(); ++Stride)
+				{
+					const FVector ToNext = (Route[Index] - Position) * FVector(1.f, 1.f, 0.f);
+					if (ToNext.Size() <= 60.f)
+					{
+						Position = FVector(Route[Index].X, Route[Index].Y, Position.Z);
+						++Index;
+					}
+					else
+					{
+						Position += ToNext.GetSafeNormal() * 60.f;
+					}
+				}
+				if (!ClearOfMasts(Before, Position))
+				{
+					AddError(FString::Printf(TEXT("Replanning from %s to %s walks into a mooring mast near %s"), *Start.ToCompactString(), *Goal.ToString(), *Position.ToCompactString()));
+					break;
+				}
+				bArrived = FVector::Dist2D(Position, GoalLocation) < 200.f;
+			}
+			TestTrue(FString::Printf(TEXT("Replanning from %s reaches %s (ended at %s)"), *Start.ToCompactString(), *Goal.ToString(), *Position.ToCompactString()), bArrived);
+		}
+	}
+	TestTrue(TEXT("Some legs were checked"), Legs > 100);
+
+	// The masts stand on the Vale floor, clear of Greyspire's slopes.
+	for (const FMooringMast& Mast : Masts)
+	{
+		TestTrue(FString::Printf(TEXT("The mast at %s stands in the Vale"), *Mast.Center.ToString()), GetGreyspireHeight(Mast.Center) <= GetValeGroundHeight(Mast.Center));
+	}
 	return true;
 }
 
