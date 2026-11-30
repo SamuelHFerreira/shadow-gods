@@ -62,6 +62,12 @@ MAT_DIR = MOUNT + "/Materials"
 MESH_ROOT = MOUNT + "/Meshes"
 MATERIAL_VERSION = "sgde-materials-6"
 SKIP_UNCHANGED = os.environ.get("SGDE_FORCE_REIMPORT", "") == ""
+# A forced re-import tags each mesh with the run's value (SGDE_FORCE_REIMPORT=<tag>), so running it
+# again with the same value resumes where an interrupted run stopped instead of starting over.
+FORCE_RUN = os.environ.get("SGDE_FORCE_REIMPORT", "")
+# Collect garbage every this many imports: one builder process imports hundreds of Nanite meshes,
+# and holding them all ran a shared machine out of memory.
+GC_EVERY = max(1, int(os.environ.get("SGDE_IMPORT_GC_EVERY", "6")))
 # Nanite's fallback mesh renders only where Nanite is off. The game now runs Shader Model 6 with
 # Nanite on, so the fallback is mostly the ray-tracing proxy: its relative error (hundredths of the
 # mesh's size, FMeshNaniteSettings) goes back near the engine's Auto target (1.0, which cuts a
@@ -898,6 +904,8 @@ def finish_mesh(mesh, entry, instances):
     set_collision(mesh, entry.get("collision", "simple"))
     set_sockets(mesh, entry.get("sockets") or [])
     EAL.set_metadata_tag(mesh, "SGDEHash", entry["hash"])
+    if FORCE_RUN:
+        EAL.set_metadata_tag(mesh, "SGDEForceRun", FORCE_RUN)
     EAL.set_metadata_tag(mesh, "SGDESpec", f"{entry.get('kind')}:{entry.get('spec')}:{entry.get('seed')}")
     EAL.save_loaded_asset(mesh, False)
 
@@ -949,14 +957,20 @@ def import_meshes():
             continue
         destination = f"{MESH_ROOT}/{entry['kit']}"
         target = f"{destination}/{entry['asset']}"
-        if SKIP_UNCHANGED and EAL.does_asset_exist(target):
+        if EAL.does_asset_exist(target):
             existing = EAL.load_asset(target)
-            if existing and EAL.get_metadata_tag(existing, "SGDEHash") == entry["hash"]:
+            same = existing and EAL.get_metadata_tag(existing, "SGDEHash") == entry["hash"]
+            done_this_run = FORCE_RUN and same and EAL.get_metadata_tag(existing, "SGDEForceRun") == FORCE_RUN
+            existing = None
+            if (SKIP_UNCHANGED and same) or done_this_run:
                 skipped += 1
                 continue
         mesh = import_glb(glb, entry, destination)
         finish_mesh(mesh, entry, instances)
+        mesh = None
         imported += 1
+        if imported % GC_EVERY == 0:
+            unreal.SystemLibrary.collect_garbage()
         log(f"imported {target} ({entry.get('triangles', 0):,} tris, nanite {entry.get('nanite')}, collision {entry.get('collision')})")
     if SWITCH_PROBLEMS:
         warn(f"{len(SWITCH_PROBLEMS)} static switch overrides failed (macro, detail and height layers off)")

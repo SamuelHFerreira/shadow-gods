@@ -17,7 +17,7 @@ rem      <art root>\Backups\ShadowGodsArt-before-2026-11 (SG_REBUILD_SKIP_BACKUP
 rem   4. In WSL: rebuilds the Kittiwake (its wale band is the new Paint_NavyWale family) and
 rem      refreshes the SGDE manifest's material hints (SG_REBUILD_SKIP_SGDE=1 skips it, when both
 rem      commands were run by hand).
-rem   5. build_art.bat with SHADOWGODS_ART_STEPS=textures,sky,world,meshes and SGDE_FORCE_REIMPORT=1.
+rem   5. build_art.bat with SHADOWGODS_ART_STEPS=textures,sky,world,meshes and SGDE_FORCE_REIMPORT=recal-2026-11 (a re-run resumes an interrupted import).
 rem   6. probe_materials.py, read-only, and its verdict.
 rem
 rem   Takes about 1.5 to 2 hours, most of it the forced re-import of every SGDE mesh.
@@ -93,15 +93,15 @@ if "%SG_REBUILD_SKIP_SGDE%"=="1" (
     if errorlevel 1 (echo rebuild_all: wsl.exe not found; run the two sgde commands of art-pipeline.md by hand, then set SG_REBUILD_SKIP_SGDE=1 & exit /b 1)
     set "WSLENV=SHADOWGODS_ART_ROOT"
     set "SHADOWGODS_ART_ROOT=%ART_ROOT%"
-    wsl.exe --cd "%STAGE%\shadow-god-design-engine" python3 -m sgde build specs/airships/airship_kittiwake.json
+    wsl.exe --cd "%STAGE%\shadow-god-design-engine" bash -ic "python3 -m sgde build specs/airships/airship_kittiwake.json"
     if errorlevel 1 (echo rebuild_all: sgde build of the Kittiwake failed & exit /b 1)
-    wsl.exe --cd "%STAGE%\shadow-god-design-engine" python3 -m sgde hints
+    wsl.exe --cd "%STAGE%\shadow-god-design-engine" bash -ic "python3 -m sgde hints"
     if errorlevel 1 (echo rebuild_all: sgde hints failed & exit /b 1)
 )
 
 rem --- 5. the plugin ------------------------------------------------------------------------
 set "SHADOWGODS_ART_STEPS=textures,sky,world,meshes"
-set "SGDE_FORCE_REIMPORT=1"
+set "SGDE_FORCE_REIMPORT=recal-2026-11"
 echo rebuild_all: build_art.bat, steps %SHADOWGODS_ART_STEPS%, every SGDE mesh re-imported ... %time%
 call "%STAGE%\art\build_art.bat" "%ART_ROOT%"
 if errorlevel 1 (echo rebuild_all: the plugin build FAILED - see %LOGS%\build_art.log; roll back from %BACKUP% as art-pipeline.md says & exit /b 1)
