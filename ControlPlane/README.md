@@ -91,14 +91,27 @@ testing, not for anything beyond that; see `GDD` non-goals in the wider project 
 | POST | `/api/npcs/:id/dialogue` | server secret | `{ playerId, playerLine, worldContextTags? }` → `{ line }`, with a 5s timeout (no retries) and a graceful fallback line on any failure; rate-limited to 30/min per caller |
 | | `/api/design/...` | admin session | the Design Engine tab, listed in [Design Engine tab](#design-engine-tab) |
 
-## Seeded vertical-slice NPCs
+## Seeded authored NPCs
 
-The vertical slice's NPCs placed in Emberfall Vale expect authored NPCs with ids
-`npc_eric_herald` (Eric's Herald) and `npc_millhaven_trader` (Millhaven Trader); see
+The NPCs placed in the world expect authored NPCs with fixed ids, such as `npc_eric_herald`
+(Eric's Herald), `npc_millhaven_trader` (Millhaven Trader) and Galeport's speaking NPCs; see
 `GDD/data-dictionary.md`. They are seeded automatically on boot (`src/services/db/index.ts`,
 `INSERT OR IGNORE`), so an existing database gains a newly added one on its next restart, and edits
 you make in the admin UI's NPCs tab are kept across restarts. If you delete one, restarting the
 service recreates the default.
+
+The personas live in one module per region under `src/services/db/personas/`: `valcrest.ts`,
+`galeport.ts`, and `ashveil.ts`, `tidemarch.ts`, `thistlewind.ts` and `sunwound.ts` for the four
+kingdoms (empty until their data packages fill them). Each module exports
+`personas: readonly AuthoredNpcSeed[]`; `personas/index.ts` concatenates them in that order and
+refuses an id defined twice. To add an NPC, edit only your region's module, following
+`galeport.ts` (a shared setting block, then one prompt per NPC). A new region module also needs a
+line in `PERSONA_REGIONS` (`personas/index.ts`).
+
+`test/authored-npcs.test.ts` checks the seeded rows against
+`test/fixtures/authored-npcs.snapshot.json`, taken before the personas moved out of `index.ts`:
+moving a persona must leave its row byte-identical, and a new persona is added to the snapshot in
+the same commit.
 
 ## Agent-voiced NPC test mode
 
