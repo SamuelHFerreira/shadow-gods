@@ -10,8 +10,8 @@
 
 namespace ShadowGodsAirshipKit
 {
-	/** Beyond this the screws are a few pixels across: they stop turning. */
-	constexpr float SpinDistance = 50000.f;
+	/** Beyond this the screws are a few pixels across (a 3 m screw is about 10 px at 1080p): they stop turning. */
+	constexpr float SpinDistance = 20000.f;
 }
 
 UShadowGodsAirshipComponent::UShadowGodsAirshipComponent()
