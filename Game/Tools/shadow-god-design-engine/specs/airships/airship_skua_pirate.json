@@ -1,0 +1,40 @@
+{
+  "kind": "airship",
+  "name": "Airship_Skua_Pirate",
+  "kit": "Airships",
+  "seed": 52,
+  "params": {
+    "class": "skua",
+    "livery": "pirate",
+    "age": 0.7,
+    "figurehead": {
+      "kind": "gannet",
+      "size": 210
+    },
+    "envelope": {
+      "fins": {
+        "edge": "tattered"
+      },
+      "patch": {
+        "at": 0.4,
+        "theta": 4.3,
+        "size": [
+          300,
+          240
+        ],
+        "role": "envelope_tape"
+      }
+    },
+    "armament": {
+      "guns_per_side": 8,
+      "chasers": 2,
+      "ram": true
+    }
+  },
+  "inspired_by": [
+    "blueprint/airships.json",
+    "airships review sections 5-7",
+    "Ships/Ariship (genre language only)"
+  ],
+  "notes": "The Black Gannet: a Skua in the pirate refit (soot canvas, crimson tapes, tar hull, tattered wings, ember cells, iron ram spike, diving-gannet figurehead). South Pier."
+}

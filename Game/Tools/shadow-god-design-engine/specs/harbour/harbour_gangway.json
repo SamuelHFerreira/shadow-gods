@@ -1,0 +1,13 @@
+{
+  "kind": "harbour_prop",
+  "name": "Harbour_Gangway",
+  "kit": "Harbour",
+  "seed": 103,
+  "params": {
+    "prop": "gangway"
+  },
+  "inspired_by": [
+    "airships review section 8"
+  ],
+  "notes": "Brow / gangway, 8 m."
+}

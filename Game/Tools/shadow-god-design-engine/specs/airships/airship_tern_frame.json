@@ -1,0 +1,9 @@
+{
+  "kind": "airship",
+  "name": "Airship_Tern_Frame",
+  "kit": "Airships",
+  "seed": 23,
+  "params": {"class": "tern", "slipway": {"completion": 0.45}},
+  "inspired_by": ["airships review sections 6.8 and 8 (slipway hull kit)"],
+  "notes": "The Shipyard's slipway hull: a Tern in frame, the Captain's first command (Quest_Cap_FirstCommand). Same frame as Airship_Tern, so it can be swapped for the finished ship when Event_FirstCommand is set; the slipway ground is at extras.ground_z_cm."
+}

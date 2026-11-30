@@ -1,0 +1,16 @@
+{
+  "kind": "airship",
+  "name": "Airship_Kittiwake",
+  "kit": "Airships",
+  "seed": 31,
+  "params": {
+    "class": "kittiwake",
+    "age": 0.3
+  },
+  "inspired_by": [
+    "blueprint/airships.json",
+    "airships review sections 5-7",
+    "Ships/Ariship (genre language only)"
+  ],
+  "notes": "Kittiwake passenger packet, Guild ferry livery. One mesh for both ferries: the Grand Pier (brow on the gangway spot) and the Vale mast (turned side-on to Millhaven, nose bridled to the mast's cone)."
+}

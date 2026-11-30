@@ -1,0 +1,13 @@
+{
+  "kind": "harbour_prop",
+  "name": "Harbour_LampPost",
+  "kit": "Harbour",
+  "seed": 107,
+  "params": {
+    "prop": "lamp_post"
+  },
+  "inspired_by": [
+    "airships review section 8"
+  ],
+  "notes": "Harbour aether lamp, 4.2 m."
+}

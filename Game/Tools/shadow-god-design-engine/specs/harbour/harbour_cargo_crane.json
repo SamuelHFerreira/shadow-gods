@@ -1,0 +1,13 @@
+{
+  "kind": "harbour_prop",
+  "name": "Harbour_CargoCrane",
+  "kit": "Harbour",
+  "seed": 102,
+  "params": {
+    "prop": "cargo_crane"
+  },
+  "inspired_by": [
+    "airships review section 8"
+  ],
+  "notes": "Slewing jib crane for the piers."
+}

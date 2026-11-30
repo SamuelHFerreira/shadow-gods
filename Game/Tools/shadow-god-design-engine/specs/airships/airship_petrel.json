@@ -1,0 +1,16 @@
+{
+  "kind": "airship",
+  "name": "Airship_Petrel",
+  "kit": "Airships",
+  "seed": 11,
+  "params": {
+    "class": "petrel",
+    "age": 0.3
+  },
+  "inspired_by": [
+    "blueprint/airships.json",
+    "airships review sections 5-7",
+    "Ships/Ariship (genre language only)"
+  ],
+  "notes": "Petrel aether skiff, skiff livery. Two or three tied up at the Grand Pier's landing stage, one orbiting the lighthouse; the player's first purchase."
+}

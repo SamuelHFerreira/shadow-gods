@@ -1,0 +1,13 @@
+{
+  "kind": "harbour_prop",
+  "name": "Harbour_CargoNet",
+  "kit": "Harbour",
+  "seed": 104,
+  "params": {
+    "prop": "cargo_net"
+  },
+  "inspired_by": [
+    "airships review section 8"
+  ],
+  "notes": "Slung cargo net bundle, 2.0 m."
+}

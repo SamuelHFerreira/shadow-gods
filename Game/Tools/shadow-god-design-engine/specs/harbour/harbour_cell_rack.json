@@ -1,0 +1,13 @@
+{
+  "kind": "harbour_prop",
+  "name": "Harbour_CellRack",
+  "kit": "Harbour",
+  "seed": 105,
+  "params": {
+    "prop": "cell_rack"
+  },
+  "inspired_by": [
+    "airships review section 8"
+  ],
+  "notes": "Shore aether cell rack with six cells."
+}

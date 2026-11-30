@@ -1,0 +1,16 @@
+{
+  "kind": "airship",
+  "name": "Airship_Tern",
+  "kit": "Airships",
+  "seed": 21,
+  "params": {
+    "class": "tern",
+    "age": 0.3
+  },
+  "inspired_by": [
+    "blueprint/airships.json",
+    "airships review sections 5-7",
+    "Ships/Ariship (genre language only)"
+  ],
+  "notes": "Tern courier cutter, Guild post livery (dorsal teal stripe, crimson pennant): the courier circling below the summit."
+}

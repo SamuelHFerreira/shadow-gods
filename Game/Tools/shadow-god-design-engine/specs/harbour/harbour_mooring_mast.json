@@ -1,0 +1,13 @@
+{
+  "kind": "harbour_prop",
+  "name": "Harbour_MooringMast",
+  "kit": "Harbour",
+  "seed": 101,
+  "params": {
+    "prop": "mooring_mast"
+  },
+  "inspired_by": [
+    "airships review section 8"
+  ],
+  "notes": "Pier mooring mast (14 m) replacing the 950 cm pole; the ship's bridle runs from extras.sockets 'cone' to the ship's 'bridle'."
+}
