@@ -17,8 +17,13 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
+#include "DynamicRHI.h"
+#include "RenderTimer.h"
 #include "World/ShadowGodsSliceLayout.h"
 #include "World/ShadowGodsGaleportLayout.h"
+#include "World/ShadowGodsSkyDirector.h"
+#include "Core/ShadowGodsGameState.h"
+#include "EngineUtils.h"
 #include "ShadowGods.h"
 #if WITH_EDITOR
 #include "ShaderCompiler.h"
@@ -26,6 +31,9 @@
 
 namespace ShadowGodsArtReview
 {
+	/** The tour's time of day: a warm, long-shadowed afternoon. */
+	constexpr float TourHour = 16.f;
+
 	// On the western road outside the town, clear of everything.
 	const FVector LineupOrigin(0.f, -9900.f, 0.f);
 	// On Galeport's square, between the monument and the Gilded Gull (local X 900, Y 500).
@@ -46,6 +54,15 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 	Super::BeginPlay();
 	using namespace ShadowGodsArtReview;
 	using namespace ShadowGodsSliceLayout;
+
+	// Every shot but the sky set sees the Vale on a clear afternoon, the clock stopped.
+	if (AShadowGodsGameState* GameState = GetWorld()->GetGameState<AShadowGodsGameState>())
+	{
+		GameState->SetTimeScale(0.f);
+		GameState->SetTimeOfDay(ShadowGodsArtReview::TourHour);
+		GameState->ForceWeather(EShadowGodsWeather::Clear, 0.f);
+		CurrentHour = ShadowGodsArtReview::TourHour;
+	}
 
 	const FVector L = LineupOrigin;
 	Shots = {
@@ -145,6 +162,45 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 			{ TEXT("galeport_lineup_heroes"), GL - Front * 450.f - Across * 305.f + FVector(0.f, 0.f, 50.f), GL - Across * 305.f, 55.f },
 			{ TEXT("galeport_lineup_foes"), GL - Front * 650.f + Across * 425.f + FVector(0.f, 0.f, 60.f), GL + Across * 425.f, 62.f },
 		});
+	}
+
+	// The sky through the day and the weathers, from three vistas: the town square towards the
+	// citadel (east), the Vale towards the Greyspire and Galeport (north-west), and high above the Vale.
+	{
+		struct FVista { const TCHAR* Name; FVector Camera; FVector Target; float FieldOfView; };
+		const FVista Vistas[] = {
+			{ TEXT("square"), FVector(-900.f, -4800.f, 260.f), FVector(-100.f, -900.f, 2300.f), 76.f },
+			{ TEXT("vale"), FVector(-9500.f, 5200.f, 1500.f), FVector(17500.f, -16500.f, 6500.f), 62.f },
+			{ TEXT("high"), FVector(-17000.f, -19000.f, 8500.f), FVector(6000.f, 7000.f, 1200.f), 76.f },
+		};
+		struct FMood { const TCHAR* Name; float Hour; EShadowGodsWeather Weather; bool bStrike; };
+		const FMood Moods[] = {
+			{ TEXT("dawn"), 6.7f, EShadowGodsWeather::Clear, false },
+			{ TEXT("morning"), 9.f, EShadowGodsWeather::Cloudy, false },
+			{ TEXT("noon"), 12.5f, EShadowGodsWeather::Clear, false },
+			{ TEXT("dusk"), 18.3f, EShadowGodsWeather::Clear, false },
+			{ TEXT("night"), 23.5f, EShadowGodsWeather::Clear, false },
+			{ TEXT("overcast"), 11.f, EShadowGodsWeather::Overcast, false },
+			{ TEXT("rain"), 15.f, EShadowGodsWeather::Rain, false },
+			{ TEXT("storm"), 16.5f, EShadowGodsWeather::Storm, true },
+			{ TEXT("fog"), 7.5f, EShadowGodsWeather::Fog, false },
+		};
+		for (const FMood& Mood : Moods)
+		{
+			for (const FVista& Vista : Vistas)
+			{
+				FShot Shot{ FString::Printf(TEXT("sky_%s_%s"), Vista.Name, Mood.Name), Vista.Camera, Vista.Target, Vista.FieldOfView };
+				Shot.Hour = Mood.Hour;
+				Shot.Weather = Mood.Weather;
+				Shot.bStrike = Mood.bStrike;
+				Shots.Add(Shot);
+			}
+		}
+		// The HUD's clock, from the player's own camera at dusk.
+		FShot Hud{ TEXT("hud_clock"), FVector::ZeroVector, FVector::ForwardVector, 90.f };
+		Hud.Hour = 18.f;
+		Hud.Weather = EShadowGodsWeather::Cloudy;
+		Shots.Add(Hud);
 	}
 
 	FString Filter;
@@ -254,9 +310,33 @@ void AShadowGodsArtReviewDirector::FrameShot(const FShot& Shot)
 	{
 		return;
 	}
-	Camera->SetActorLocationAndRotation(Shot.Camera, (Shot.Target - Shot.Camera).Rotation());
-	Camera->GetCameraComponent()->SetFieldOfView(Shot.FieldOfView);
-	Controller->SetViewTarget(Camera);
+
+	// Sky shots set their time and weather; every other shot keeps (or returns to) the tour's.
+	const float Hour = Shot.Hour >= 0.f ? Shot.Hour : ShadowGodsArtReview::TourHour;
+	const EShadowGodsWeather Weather = Shot.Hour >= 0.f ? Shot.Weather : EShadowGodsWeather::Clear;
+	if (AShadowGodsGameState* GameState = GetWorld()->GetGameState<AShadowGodsGameState>(); GameState && (Hour != CurrentHour || Weather != CurrentWeather))
+	{
+		GameState->SetTimeOfDay(Hour);
+		GameState->ForceWeather(Weather, 0.f);
+		CurrentHour = Hour;
+		CurrentWeather = Weather;
+		for (TActorIterator<AShadowGodsSkyDirector> It(GetWorld()); It; ++It)
+		{
+			It->ApplyNow();
+		}
+	}
+
+	const bool bHud = Shot.Name.StartsWith(TEXT("hud"));
+	if (bHud && Controller->GetPawn())
+	{
+		Controller->SetViewTarget(Controller->GetPawn());
+	}
+	else
+	{
+		Camera->SetActorLocationAndRotation(Shot.Camera, (Shot.Target - Shot.Camera).Rotation());
+		Camera->GetCameraComponent()->SetFieldOfView(Shot.FieldOfView);
+		Controller->SetViewTarget(Camera);
+	}
 
 	const bool bGuard = Shot.Name.StartsWith(TEXT("guard"));
 	for (const TWeakObjectPtr<AShadowGodsCharacterBase>& Hero : LineupHeroes)
@@ -268,7 +348,7 @@ void AShadowGodsArtReviewDirector::FrameShot(const FShot& Shot)
 	}
 	if (Controller->GetHUD())
 	{
-		Controller->GetHUD()->bShowHUD = false;
+		Controller->GetHUD()->bShowHUD = bHud;
 	}
 }
 
@@ -280,6 +360,14 @@ void AShadowGodsArtReviewDirector::Tick(float DeltaSeconds)
 	{
 		FrameSeconds += DeltaSeconds;
 		++Frames;
+		// The GPU's time for the last frame it finished (0 in -nullrhi runs).
+		const double GPUSeconds = FPlatformTime::ToSeconds(RHIGetGPUFrameCycles());
+		GPUFrameSeconds += GPUSeconds;
+		ShotFrameSeconds += DeltaSeconds;
+		ShotGPUSeconds += GPUSeconds;
+		ShotGameThreadSeconds += FPlatformTime::ToSeconds(GGameThreadTime);
+		ShotRenderThreadSeconds += FPlatformTime::ToSeconds(GRenderThreadTime);
+		++ShotFrames;
 	}
 	if (Now < NextActionTime)
 	{
@@ -352,8 +440,22 @@ void AShadowGodsArtReviewDirector::Tick(float DeltaSeconds)
 			}
 			return;
 		}
+		if (Shot.bStrike && !bStrikeFired)
+		{
+			// Catch the storm mid-strike.
+			bStrikeFired = true;
+			for (TActorIterator<AShadowGodsSkyDirector> It(GetWorld()); It; ++It)
+			{
+				It->StrikeNow();
+			}
+			NextActionTime = Now + 0.05;
+			return;
+		}
+		bStrikeFired = false;
 		FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("artreview_%02d_%s.png"), ShotIndex, *Shot.Name), false, false);
-		UE_LOG(LogShadowGods, Display, TEXT("Art review: captured %s."), *Shot.Name);
+		const double PerFrame = ShotFrames > 0 ? 1000.0 / ShotFrames : 0.0;
+		UE_LOG(LogShadowGods, Display, TEXT("Art review: captured %s (frame %.1f ms: game %.1f, render %.1f, GPU %.1f)."), *Shot.Name,
+			ShotFrameSeconds * PerFrame, ShotGameThreadSeconds * PerFrame, ShotRenderThreadSeconds * PerFrame, ShotGPUSeconds * PerFrame);
 		bWaitingForCapture = false;
 		NextActionTime = Now + 0.6;
 		return;
@@ -362,12 +464,21 @@ void AShadowGodsArtReviewDirector::Tick(float DeltaSeconds)
 	++ShotIndex;
 	if (!Shots.IsValidIndex(ShotIndex))
 	{
-		UE_LOG(LogShadowGods, Display, TEXT("Art review: done (average frame %.1f ms over %d frames)."), Frames > 0 ? FrameSeconds * 1000.0 / Frames : 0.0, Frames);
+		UE_LOG(LogShadowGods, Display, TEXT("Art review: done (average frame %.1f ms, GPU %.1f ms, over %d frames)."),
+			Frames > 0 ? FrameSeconds * 1000.0 / Frames : 0.0, Frames > 0 ? GPUFrameSeconds * 1000.0 / Frames : 0.0, Frames);
 		FPlatformMisc::RequestExit(false);
 		SetActorTickEnabled(false);
 		return;
 	}
+	ShotFrameSeconds = 0.0;
+	ShotGPUSeconds = 0.0;
+	ShotGameThreadSeconds = 0.0;
+	ShotRenderThreadSeconds = 0.0;
+	ShotFrames = 0;
+	const float HourBefore = CurrentHour;
+	const EShadowGodsWeather WeatherBefore = CurrentWeather;
 	FrameShot(Shots[ShotIndex]);
 	bWaitingForCapture = true;
-	NextActionTime = Now + (ShotIndex == 0 ? 5.0 : 2.5);
+	const bool bSkyChanged = HourBefore != CurrentHour || WeatherBefore != CurrentWeather;
+	NextActionTime = Now + (ShotIndex == 0 ? 5.0 : (bSkyChanged ? 6.0 : 2.5));
 }
