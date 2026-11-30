@@ -17,9 +17,9 @@ given spec seed.
 Run these from `Game/Tools/shadow-god-design-engine`:
 
 ```text
-python3 -m sgde build <spec.json|dir> [--out DIR] [--preview] [--only A,B] [--jobs N]
+python3 -m sgde build <spec.json|dir> [--out DIR] [--preview] [--only A,B] [--jobs N] [--json] [--check]
 python3 -m sgde preview <file.glb> [--sheet] [--size 768] [--ss 2] [--out PNG]
-python3 -m sgde kinds
+python3 -m sgde kinds [--json]
 python3 -m unittest discover -s tests
 ```
 
@@ -27,10 +27,12 @@ python3 -m unittest discover -s tests
   and `_previews/` with `--preview`, then merges the assets into `manifest.json`. The
   default output is `<art root>/Source/Design/Meshes`, which is
   `/mnt/j/ShadowGodsArt/Source/Design/Meshes` from WSL (`sgde.paths.design_dir()`).
-  Generated files never go into the repository.
+  Generated files never go into the repository. `--json` prints a summary (the manifest
+  entries, the preview paths and the manifest path) on stdout and the progress on stderr;
+  `--check` only validates the specs (fields, names, a known kind) and builds nothing.
 - **`preview`** renders a `.glb`: one view, or with `--sheet` a labelled 4-view turntable
   sheet.
-- **`kinds`** lists the registered generator kinds.
+- **`kinds`** lists the registered generator kinds (`--json` for tools).
 - The reference and blueprint commands (`refs …`, `blueprint …`) are described in
   [References](#references) and [Blueprint](#blueprint).
 
@@ -65,7 +67,11 @@ specs/*.json ──sgde build──▶ <art root>/Source/Design/Meshes/
      - collision `none`, `simple` (26-DOP), `convex` (decomposition) or `complex`
        (per-polygon);
      - sockets from the manifest;
-     - each slot assigned to `MI_SGDE_<Slot>`, falling back to `MI_SGDE_Default`.
+     - each slot assigned to `MI_SGDE_<Slot>`, falling back to `MI_SGDE_Default`;
+     - Nanite meshes keep a close fallback mesh (relative error 0.05, or
+       `SGDE_NANITE_FALLBACK_ERROR`). The game renders at Shader Model 5 today, where Nanite
+       is off and every Nanite mesh draws its fallback; the engine's automatic fallback cuts a
+       horizon sector to a few thousand triangles.
 
    Only assets whose `.glb` hash changed are re-imported (asset tag `SGDEHash`). Set
    `SGDE_FORCE_REIMPORT=1` to import everything.
@@ -158,15 +164,22 @@ Examples live in `specs/`:
     size, detail);
   - per-band and global bearing profiles, and valley gaps;
   - features: `spur` (a crag with a level summit and a sheer face, exported as an anchor in
-    the manifest), `saddle`, `peak`, `escarpment` (bedded cliffs with ledges, joints and
+    the manifest; with `clear_sky`, the ground behind it stays under the sight line from given
+    eyes, so a castle on the summit stands against the sky), `saddle`, `peak`, `escarpment` (bedded cliffs with ledges, joints and
     talus), and `stacks` (free-standing bedded limestone pinnacles with overhanging beds,
     meshed from SDFs as separate world-space assets);
   - snow line, permanent snow, treeline, Earth curvature and the erosion settings.
 
+  The inner edge is pinned to `inner.height_asl_m`, so the game's own ground can meet it
+  exactly; the game's rim (`ShadowGodsSliceArtLand.cpp`) does. Valley gaps can be `v`, `u` or
+  `terraced` (river terraces).
+
   Erosion is uplift-driven stream power with stochastic D8 routing, solved to steady state
   on a cascade of nested grids. Then a relief transfer to the designed band altitudes,
   hillslope diffusion, thermal talus with harder rock holding steeper faces, and the
-  features are re-asserted. The module docstring documents every parameter. With
+  features are re-asserted. At mesh resolution, steep rock then gets gullies and ribs aligned
+  to the fall line (oriented noise per 700 m tile, cross-faded) and, where it is bedded,
+  ledges. Masks keep gentle bands (`rounded`, `plain`) wooded on eroded slopes. The module docstring documents every parameter. With
   `--preview` it renders:
   - a 360° strip and telephoto views from the centre at eye height, with sun shadows and
     aerial haze;
@@ -284,18 +297,16 @@ The style blueprint (`blueprint/*.json`, `sgde blueprint …`) is documented in
 - **Rocks:** surface nets leaves a few non-manifold edges where a thin joint pinches shut.
   The build reports them as notes. They don't affect rendering or Nanite.
 - **Panorama:**
-  - The eroded drainage, depth layering, passes and snow belts read well, but the near
-    foothills are still rounded mounds rather than dissected, forested ridges.
-  - The Greyspire Edge escarpment reads weakly at its resolution.
+  - Talus fans come only from the thermal relaxation on the erosion grids; there is no
+    explicit debris-cone shape.
   - In telephoto views the 0.2-0.3° quads show; they are about 3 px at 90° FOV.
-  - The panorama has not been judged in the game's renderer yet: nothing places the meshes
-    in the level so far.
 - **Panorama placement:** sector meshes are in world space and placed at the origin; the
-  playable Vale (inside `inner.radius_km`) is not part of them. The Corvane spur's summit
-  anchor in the manifest is where Corvane Keep should go.
+  playable Vale (inside `inner.radius_km`) is not part of them. The game places them, the rim
+  and Corvane Keep on the spur's summit anchor; `ShadowGodsSliceLayout.h` repeats the inner
+  edge and the anchor, so keep them in step with the spec.
 - **Preview renderer:** a judging tool, not a lighting reference. Lambert lighting, simple
   shadows, exponential haze, no GI.
-- **Speed:** the full panorama takes about 15 minutes. Use `"quality": 0.5` in its params
+- **Speed:** the full panorama takes 15-40 minutes, depending on the machine's load. Use `"quality": 0.5` in its params
   for quick looks.
 - **Unreal step:** at startup the builder runs UBT's ValidatePlatforms (AutoSDK). It waits
   whenever another UnrealBuildTool holds its mutex, so the import can stall until other C++

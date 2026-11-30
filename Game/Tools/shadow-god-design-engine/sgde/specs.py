@@ -14,6 +14,9 @@ spec.params but not merged into the generator's params.
     _previews/<Kit>/<Name>.png  4-view contact sheet (with --preview), plus generator views
     manifest.json               every asset built into DIR so far (entries are replaced by name)
 The Unreal step (SHADOWGODS_ART_STEPS=meshes) imports what the manifest lists.
+With --json the build prints {"assets": [manifest entries], "previews": [png paths], "manifest":
+path} on stdout and its progress on stderr; --check only validates the specs. `sgde kinds --json`
+lists the generator kinds as JSON.
 """
 import functools
 import hashlib
@@ -136,8 +139,9 @@ def _material_hint(fam):
     return hint
 
 
-def build_spec(spec, out_dir, preview=False, log=print):
-    """Run one spec and write its assets. Returns the manifest entries."""
+def build_spec(spec, out_dir, preview=False, log=print, previews=None):
+    """Run one spec and write its assets. Returns the manifest entries; the paths of the preview
+    images written are appended to `previews` when it is a list."""
     gen = get(spec.kind)
     # Underscore-prefixed params (_measured, _palette from `sgde refs propose`) are notes for
     # people, not generator inputs; generators read spec.params if they want them.
@@ -206,6 +210,8 @@ def build_spec(spec, out_dir, preview=False, log=print):
             written.append(png)
         for png in written:
             log(f"  preview {png}")
+        if previews is not None:
+            previews.extend(str(png) for png in written)
     log(f"  {spec.name}: {len(entries)} asset(s) in {time.time() - started:.1f}s")
     return entries
 
@@ -246,14 +252,28 @@ def register(subparsers):
     parser.add_argument("--preview", action="store_true", help="also render preview images")
     parser.add_argument("--only", default="", help="comma list of spec names to build from a directory")
     parser.add_argument("--jobs", type=int, default=1, help="build this many specs in parallel processes")
+    parser.add_argument("--json", action="store_true",
+                        help="print a JSON summary (assets, previews, manifest) on stdout; progress goes to stderr")
+    parser.add_argument("--check", action="store_true", help="only load and validate the specs (fields, names, a known kind); build nothing")
     parser.set_defaults(func=_cli_build)
     listing = subparsers.add_parser("kinds", help="list the generator kinds")
+    listing.add_argument("--json", action="store_true", help="print the kinds as JSON")
     listing.set_defaults(func=_cli_kinds)
+
+
+def check_specs(specs):
+    """Problems that would stop a build before any geometry is made: an unknown kind (fields and
+    names are already checked by Spec.from_dict)."""
+    known = kinds()
+    return [f"{spec.path or spec.name}: unknown kind '{spec.kind}' (known: {', '.join(known)})"
+            for spec in specs if spec.kind not in known]
 
 
 def _cli_build(args):
     out_dir = Path(args.out) if args.out else default_out_dir()
     only = {s.strip() for s in args.only.split(",") if s.strip()}
+    # With --json, stdout carries only the summary; progress goes to stderr.
+    progress = sys.stderr if args.json else sys.stdout
     specs = []
     for path in find_specs(args.target):
         spec = load_spec(path)
@@ -262,29 +282,54 @@ def _cli_build(args):
     if not specs:
         print(f"no specs found in {args.target}", file=sys.stderr)
         return 1
+    if args.check:
+        problems = check_specs(specs)
+        for problem in problems:
+            print(f"error: {problem}", file=sys.stderr)
+        if problems:
+            return 1
+        if args.json:
+            print(json.dumps({"specs": [{"name": s.name, "kind": s.kind, "kit": s.kit, "path": s.path} for s in specs]}, indent=1))
+        else:
+            print(f"{len(specs)} spec(s) OK")
+        return 0
     if not palette.blueprint_available():
-        print("(blueprint not available: slot colours fall back to neutral grey)")
-    all_entries = []
+        print("(blueprint not available: slot colours fall back to neutral grey)", file=progress)
+    all_entries, all_previews = [], []
     if args.jobs > 1 and len(specs) > 1:
         from concurrent.futures import ProcessPoolExecutor
         with ProcessPoolExecutor(max_workers=min(args.jobs, len(specs))) as pool:
-            futures = [(spec, pool.submit(_build_one, spec, out_dir, args.preview)) for spec in specs]
+            futures = [(spec, pool.submit(_build_one, spec, out_dir, args.preview, args.json)) for spec in specs]
             for spec, future in futures:
-                all_entries += future.result()
+                entries, previews = future.result()
+                all_entries += entries
+                all_previews += previews
     else:
         for spec in specs:
-            all_entries += _build_one(spec, out_dir, args.preview)
+            entries, previews = _build_one(spec, out_dir, args.preview, args.json)
+            all_entries += entries
+            all_previews += previews
     manifest = update_manifest(out_dir, all_entries)
-    print(f"{len(all_entries)} asset(s); manifest {manifest}")
+    if args.json:
+        print(json.dumps({"assets": all_entries, "previews": all_previews, "manifest": str(manifest)}, indent=1))
+    else:
+        print(f"{len(all_entries)} asset(s); manifest {manifest}")
     return 0
 
 
-def _build_one(spec, out_dir, preview):
-    print(f"{spec.name} ({spec.kind})", flush=True)
-    return build_spec(spec, out_dir, preview, log=lambda message: print(message, flush=True))
+def _build_one(spec, out_dir, preview, to_stderr=False):
+    """Build one spec (also in a worker process): (manifest entries, preview paths)."""
+    stream = sys.stderr if to_stderr else sys.stdout
+    print(f"{spec.name} ({spec.kind})", file=stream, flush=True)
+    previews = []
+    entries = build_spec(spec, out_dir, preview, log=lambda message: print(message, file=stream, flush=True), previews=previews)
+    return entries, previews
 
 
 def _cli_kinds(args):
+    if args.json:
+        print(json.dumps([{"kind": kind, "description": gen.description} for kind, gen in kinds().items()], indent=1))
+        return 0
     for kind, gen in kinds().items():
         print(f"{kind:20s} {gen.description}")
     return 0
