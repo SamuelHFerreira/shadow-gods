@@ -177,10 +177,14 @@ void AShadowGodsGameState::StartClockAndWeather()
 	}
 	ReanchorClock(StartHour, NormalHoursPerSecond() * TimeScale);
 
-	// Seeded: -SGWeatherSeed, else the session's random stream (itself seeded by -seed).
+	// Seeded: -SGWeatherSeed, else derived from -seed (seeded test runs see the same weather), else
+	// from the clock. Never drawn from FMath::Rand: that would shift every later roll of a seeded run.
 	if (!FParse::Value(CommandLine, TEXT("SGWeatherSeed="), WeatherSeed))
 	{
-		WeatherSeed = FMath::Rand();
+		int32 SessionSeed = 0;
+		WeatherSeed = FParse::Value(CommandLine, TEXT("seed="), SessionSeed)
+			? static_cast<int32>(HashCombine(GetTypeHash(SessionSeed), 0x5EA7u))
+			: static_cast<int32>(FPlatformTime::Cycles());
 	}
 	WeatherSlot = 0;
 	const EShadowGodsWeather First = ShadowGodsWeatherSchedule::PickWeather(WeatherSeed, 0, EShadowGodsWeather::Clear, StartHour);
