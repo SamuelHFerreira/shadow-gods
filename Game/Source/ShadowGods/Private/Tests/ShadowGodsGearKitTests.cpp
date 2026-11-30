@@ -9,7 +9,7 @@ namespace ShadowGodsGearKitTests
 {
 	constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter;
 
-	/** Every look the art component dresses (UShadowGodsCharacterArtComponent::MakeLook). */
+	/** Every look the art component dresses from the gear kit (registered in ShadowGodsLooks). */
 	const TCHAR* const Archetypes[] = {
 		TEXT("Class_Warrior"), TEXT("Class_Cleric"), TEXT("Class_Sorcerer"), TEXT("Class_Rogue"), TEXT("Class_Sailor"), TEXT("Class_Captain"),
 		TEXT("Enemy_Undead_Wight"), TEXT("Enemy_Beastkin_Alpha"), TEXT("Enemy_Cultist_Warlock"), TEXT("Enemy_Barrow_Warden"),

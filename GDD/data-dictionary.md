@@ -110,6 +110,34 @@ Tier mirrors the original talent system's levels 01–05. Talents with no `Unloc
 
 Galeport's chandlery (`Shop_Galeport_Chandlery`) sells potions, tonics, the Sailor's kit, aether charms, leather armour and short swords.
 
+### Item effect and shop columns (`DT_Items.csv`, `DT_Shop_Starting.csv`)
+New gear and consumables are data rows, not one native effect class per item
+(`Source/ShadowGods/Public/Items/ShadowGodsItemEffects.h`):
+
+| Column | Values | Meaning |
+|---|---|---|
+| `EquipStats` | `Stat=Value;Stat=Value` | Bonuses while the item is worn, applied through the one generic effect `UGE_Item_Stats`. Stats are spelled as the attribute set's (case matters): `MaxHealth`, `MaxStamina`, `MaxPoise`, `MaxMana`, `AttackPower`, `Defense`, `MoveSpeedMultiplier`. Example: `AttackPower=4;MaxPoise=5`. A wearable needs an `EquipEffect` or `EquipStats`; an item with both gets both. Empty for everything else. |
+| `UseEffect` | `None`, `Heal`, `Restore`, `Buff`, `HealOverTime` | What using a `Consumable` from the consumable slot (C; V picks the next) does. `None` for every other item, and for `Item_HealingPotion` and `Item_StaminaTonic`, which keep their own keys (F, G). |
+| `UseStats` | `Name=Value;...` | The use's numbers. `Heal`: `Health=<fraction of max>`, or empty for the difficulty's potion strength. `Restore`: fractions of the maximum of `Health`, `Stamina`, `Mana` and `Poise` (`Mana=0.4`). `Buff`: flat bonuses written like `EquipStats` (`MaxPoise=20;Defense=-2`). `HealOverTime`: `Health=<fraction of max>`, restored evenly once a second. Fractions are in (0, 1]. |
+| `UseDurationSeconds` | number | How long a `Buff` or `HealOverTime` lasts; `0` for every other row. |
+| `RequiredWorldEvent` (shops) | a world event tag, or empty | The row is sold only while that world event is set (`AShadowGodsGameState::WorldStateTags`); empty means always. |
+
+The proposed kingdom consumables (`items-and-economy.md`) as rows:
+
+| ItemID | `UseEffect` | `UseStats` | `UseDurationSeconds` |
+|---|---|---|---|
+| `Item_VentSalts` | `Buff` | `MaxPoise=20` | 30 |
+| `Item_Slagcake` | `HealOverTime` | `Health=0.15` | 10 |
+| `Item_DreamTea` | `Restore` | `Mana=0.4` | 0 (its halved Dreamwrack drain is `NewEffect`'s advanced part) |
+| `Item_RainTea`, `Item_SaltwortPoultice` | `HealOverTime` | `Health=0.3` | 10 |
+| `Item_ReckoningGin` | `Buff` | `MaxPoise=20;Defense=-2` | 60 |
+| `Item_EmberDraught` | `Buff` | `AttackPower=3` | 30 |
+| `Item_DilutedDrop` | `Buff` | `MaxHealth=25` | 120 |
+
+`ShadowGods.Data.CrossReferencesExist` checks every cell: stats spelled right and given once,
+`EquipStats` only on wearables, use columns only on consumables, a duration exactly when the use
+is timed, and registered tags in `RequiredWorldEvent`.
+
 ## Ships (`ItemType` `Vessel`) and the shipyard (`Shop_Galeport_Shipyard`)
 | ItemID | Class | Restricted to | Price |
 |---|---|---|---|
@@ -189,6 +217,13 @@ The Dry Lane to Kharsad is closed in this plan and has no row.
 | `Enemy_Cultist_Warlock` | Ranged caster | Valcrest | Practitioner of forbidden magic (source: "Magias proibidas") |
 | `Enemy_Barrow_Warden` | Boss: armoured Wight captain | Valcrest (Ashgrave Barrow) | The dead captain at the bottom of Ashgrave Barrow, still wearing Antiga Alexandria's sigil |
 | `Enemy_SkyPirate`, `Enemy_PirateGunner`, `Enemy_Smuggler`, `Enemy_AetherWraith`, `Enemy_Duelist`, `Enemy_PirateLord` | See `bestiary.md`, "Galeport's foes" | Valcrest (Galeport) | Captain Vex's raiders, their smugglers, the spoiled aether, the tavern's champion |
+
+**Yield** (`needs: Yield`). An archetype with `YieldHealthFraction` above 0 (e.g. 0.6 for
+`Enemy_ArkhmuthCrowned`, 0.25 for `Enemy_KindledDuelist`) stops at that fraction of its health
+instead of dying: it says its `YieldLine`, turns neutral (tag `State.Yielded`), walks home and
+counts as killed for experience, gold and `KillEnemyType` / `KillEncounter` quests. A player's
+death leaves a yielded enemy as it is; one that has not yielded resets as usual. The boss bar
+shows a gold notch at the yield point.
 
 ## Quests (`QuestID`, `Content/Data/DT_Quests.csv`)
 Every QuestID is also a registered gameplay tag (`Config/DefaultGameplayTags.ini` for Valcrest,

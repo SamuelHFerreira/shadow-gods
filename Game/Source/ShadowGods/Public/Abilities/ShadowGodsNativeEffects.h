@@ -341,6 +341,48 @@ public:
 	UGE_Item_AetherCharm();
 };
 
+/**
+ * Base of the generic stat effects: one Additive SetByCaller modifier per stat
+ * (ShadowGodsItemEffects::GetStats, tags Data.Stat.*). ShadowGodsItemEffects sets every magnitude.
+ */
+UCLASS(Abstract)
+class SHADOWGODS_API UGE_StatModifiersBase : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_StatModifiersBase();
+};
+
+/** DT_Items EquipStats: the one equipment effect for data-driven gear, infinite while the item is worn. */
+UCLASS()
+class SHADOWGODS_API UGE_Item_Stats : public UGE_StatModifiersBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Item_Stats();
+};
+
+/** UseEffect Buff: a consumable's UseStats for its UseDurationSeconds (set on the spec). */
+UCLASS()
+class SHADOWGODS_API UGE_Consumable_Buff : public UGE_StatModifiersBase
+{
+	GENERATED_BODY()
+public:
+	UGE_Consumable_Buff();
+};
+
+/**
+ * UseEffect HealOverTime: Data.Heal.Base health every second for the item's UseDurationSeconds
+ * (set on the spec). The last tick lands as the effect ends.
+ */
+UCLASS()
+class SHADOWGODS_API UGE_HealOverTime : public UGE_ShadowGodsNativeBase
+{
+	GENERATED_BODY()
+public:
+	UGE_HealOverTime();
+};
+
 /** Talent_Rog_PoisonBlade: 3 damage per second for 4 seconds. UGA_MeleeStrike caps it at 3 concurrent applications per target. */
 UCLASS()
 class SHADOWGODS_API UGE_Rogue_Poison : public UGE_ShadowGodsNativeBase

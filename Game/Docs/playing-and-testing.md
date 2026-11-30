@@ -16,6 +16,8 @@
 | Left Shift (hold) | Sprint - 1.6x speed, drains stamina while moving; any action ends it |
 | F | Drink a healing potion (takes a moment; a stagger interrupts it) |
 | G | Drink a stamina tonic (refills stamina; sold by the trader) |
+| C | Use the consumable in the consumable slot (any other consumable: buffs, heals over time; shown under the gold line while you carry one) |
+| V | Select the next consumable you carry for the slot |
 | E | Talk / trade / rest at the shrine / take the ferry or sail (voyage menu: number keys) |
 | Q, R, 1, 2 | Class abilities (Ability1-4) as talents unlock them |
 | Middle mouse | Lock on to the nearest enemy in view |
@@ -44,7 +46,9 @@ or talk to its keeper, to find it.
 **Reading enemies:** a raised, glowing weapon and a red "!" over the head mean an attack is
 winding up - dodge, block, or step out of reach before it lands. A yellow body means staggered
 (free hits). Dying returns you to the shrine with full health and potions; the enemies that were
-fighting you also recover (Souls-like reset); anything you killed stays dead.
+fighting you also recover (Souls-like reset); anything you killed stays dead. Some duellists and
+bosses **yield** instead of dying (a gold notch on the boss bar marks the point): they lower their
+weapons, say their piece and walk away, and count as beaten.
 
 ## Time of day and weather
 
@@ -150,10 +154,12 @@ available in the editor under Tools > Session Frontend > Automation):
 
 - `ShadowGods.Data.*` - every CSV loads without problems, class paths resolve, array cells import
   every entry, cross references (talents, prerequisites, unlock conditions, quests, items, tags)
-  exist, every class starts with an attack.
+  exist, every item's `EquipStats` and use columns and every shop row's `RequiredWorldEvent` are
+  valid, every class starts with an attack.
 - `ShadowGods.Combat.*` - damage formula and floor, difficulty multiplier, blocking / guard break
   / attacks from behind, guard tiers per class, perfect blocks, sprint speed and stamina, i-frames,
-  stagger, death and revive, team hostility.
+  stagger, death and revive, team hostility, an enemy yielding at its threshold (neutral, home,
+  credited once, untouched by a reset).
 - `ShadowGods.Enemies.*`, `ShadowGods.Progression.*`, `ShadowGods.Quests.*`,
   `ShadowGods.World.*` - archetype stats and AI-usable attacks, character creation and talent
   purchase rules, the XP curve to the level cap of 20, the main quest chain to the ending, any-of
@@ -163,8 +169,11 @@ available in the editor under Tools > Session Frontend > Automation):
   through Millhaven and Galeport and round the mooring masts, the berths' clearance, and voyages
   (ship, chart and keeper's reach; the ferry unchanged without a ship).
 - `ShadowGods.Items.*` - buying ships (gold, one of each, Captains-only classes, the Captain's
-  price), the flagship and the berths' assignment. `ShadowGods.Data.VesselsResolve` checks the
-  ship catalogue against the CSVs.
+  price), the flagship and the berths' assignment, generic `EquipStats` on and off, the consumable
+  slot (cycling, a timed buff running out, a heal over time), shop rows waiting for their world
+  event. `ShadowGods.Data.VesselsResolve` checks the ship catalogue against the CSVs.
+- `ShadowGods.Art.*` - the gear kit's looks and attach data, and the look registry: every class,
+  enemy and kit look resolves, nothing is registered twice, races scale the body.
 - `ShadowGods.World.*` also covers the time of day and the weather: the clock's maths and day
   rollover, the phase boundaries, the sun and moon paths (the sun up at noon and down at
   midnight), the weather schedule's determinism by seed and its odds, the blends reaching their

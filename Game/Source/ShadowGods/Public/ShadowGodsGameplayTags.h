@@ -22,6 +22,7 @@ namespace ShadowGodsGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Attacking_Windup);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Stealth);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Sprinting);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Yielded);
 
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Interruptible);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Sprint);
@@ -34,6 +35,14 @@ namespace ShadowGodsGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage_PoiseBase);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Heal_Base);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage_Multiplier);
+
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_MaxHealth);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_MaxStamina);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_MaxPoise);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_MaxMana);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_AttackPower);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_Defense);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_MoveSpeedMultiplier);
 
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(World_Eric_Cursed);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(World_Eclipse_Approaching);

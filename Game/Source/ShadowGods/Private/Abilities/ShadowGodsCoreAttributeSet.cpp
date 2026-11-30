@@ -6,6 +6,7 @@
 #include "TimerManager.h"
 #include "ShadowGodsGameplayTags.h"
 #include "Characters/ShadowGodsCharacterBase.h"
+#include "AI/Enemies/ShadowGodsEnemyCharacterBase.h"
 
 UShadowGodsCoreAttributeSet::UShadowGodsCoreAttributeSet()
 {
@@ -91,7 +92,9 @@ void UShadowGodsCoreAttributeSet::PostGameplayEffectExecute(const FGameplayEffec
 		SetIncomingDamage(0.f);
 
 		const bool bWasAlreadyDead = Data.Target.HasMatchingGameplayTag(ShadowGodsGameplayTags::State_Dead);
-		if (DamageDone > 0.f && !bWasAlreadyDead)
+		// A yielded enemy is out of the fight: nothing still in flight (a poison tick) hurts it.
+		const bool bYielded = Data.Target.HasMatchingGameplayTag(ShadowGodsGameplayTags::State_Yielded);
+		if (DamageDone > 0.f && !bWasAlreadyDead && !bYielded)
 		{
 			SetHealth(FMath::Clamp(GetHealth() - DamageDone, 0.f, GetMaxHealth()));
 
@@ -100,7 +103,15 @@ void UShadowGodsCoreAttributeSet::PostGameplayEffectExecute(const FGameplayEffec
 				TargetCharacter->HandleDamageTaken(SourceActor, DamageDone);
 			}
 
-			if (GetHealth() <= 0.f)
+			// An enemy that yields stops at its threshold instead of dying, and counts as defeated.
+			AShadowGodsEnemyCharacterBase* Enemy = Cast<AShadowGodsEnemyCharacterBase>(TargetCharacter);
+			const float YieldHealth = Enemy ? Enemy->YieldHealthFraction * GetMaxHealth() : 0.f;
+			if (Enemy && Enemy->YieldHealthFraction > 0.f && GetHealth() <= YieldHealth)
+			{
+				SetHealth(YieldHealth);
+				Enemy->HandleYield(SourceActor);
+			}
+			else if (GetHealth() <= 0.f)
 			{
 				// Replicated (TagOnly) so clients can react to death.
 				Data.Target.SetLooseGameplayTagCount(ShadowGodsGameplayTags::State_Dead, 1, EGameplayTagReplicationState::TagOnly);

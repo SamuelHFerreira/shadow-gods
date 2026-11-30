@@ -97,16 +97,43 @@ public:
 	UPROPERTY(EditDefaultsOnly, Replicated, BlueprintReadOnly, Category = "ShadowGods|Enemy")
 	bool bIsBoss = false;
 
+	/**
+	 * Yield: damage that would take the enemy to or below this fraction of its MaxHealth stops
+	 * there instead, and the enemy yields (HandleYield) rather than fighting on or dying - a duel
+	 * "to the yield", a boss who lets the player go. 0 = never yields. Replicated for the HUD's
+	 * notch on the boss bar.
+	 */
+	UPROPERTY(EditAnywhere, Replicated, BlueprintReadOnly, Category = "ShadowGods|Enemy", meta = (ClampMin = "0.0", ClampMax = "0.99"))
+	float YieldHealthFraction = 0.f;
+
+	/** What the enemy says to the players nearby as it yields ("Enough. You have teeth."). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|Enemy")
+	FText YieldLine;
+
+	/** True once the enemy has yielded (State.Yielded, replicated): neutral and out of the fight for good. */
+	UFUNCTION(BlueprintPure, Category = "ShadowGods|Enemy")
+	bool IsYielded() const;
+
 	const FVector& GetHomeLocation() const { return HomeLocation; }
 	const TArray<FGameplayAbilitySpecHandle>& GetAttackAbilityHandles() const { return AttackAbilityHandles; }
 
 	/** Server-only. Re-applies difficulty multipliers (health is scaled proportionally). */
 	void ApplyDifficulty(EShadowGodsDifficulty Difficulty);
 
-	/** Server-only. Souls-like reset: full health, aggro dropped, walk home. */
+	/** Server-only. Souls-like reset: full health, aggro dropped, walk home. A yielded enemy is left as it is. */
 	virtual void ResetEncounterState();
 
 	virtual void HandleDeath(AActor* Killer) override;
+
+	/**
+	 * Server-only. Called by UShadowGodsCoreAttributeSet when damage reaches YieldHealthFraction
+	 * (health is already held there): tags the enemy State.Yielded and makes it neutral, so neither
+	 * the AI nor players (nor the autoplay bot) treat it as hostile; cancels its attacks; says its
+	 * YieldLine to the players nearby; credits the defeat through AShadowGodsGameMode::
+	 * HandleEnemyKilled (experience, gold, KillEnemyType and KillEncounter quests); and walks it home
+	 * with its wounds. Victor is whoever dealt the deciding blow.
+	 */
+	virtual void HandleYield(AActor* Victor);
 
 protected:
 	virtual void BeginPlay() override;

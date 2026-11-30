@@ -2,8 +2,10 @@
 #include "Items/ShadowGodsItemTypes.h"
 #include "Items/ShadowGodsInventoryComponent.h"
 #include "Items/ShadowGodsVessels.h"
+#include "Core/ShadowGodsGameState.h"
 #include "Core/ShadowGodsPlayerState.h"
 #include "Engine/DataTable.h"
+#include "Engine/World.h"
 #include "Data/ShadowGodsDataSubsystem.h"
 #include "ShadowGods.h"
 
@@ -46,14 +48,27 @@ TArray<const FST_ShopEntry*> UShadowGodsVendorComponent::GetStock() const
 
 	TArray<FST_ShopEntry*> Rows;
 	ShopTable->GetAllRows<FST_ShopEntry>(TEXT("GetStock"), Rows);
+	const UWorld* World = GetWorld();
+	const AShadowGodsGameState* GameState = World ? World->GetGameState<AShadowGodsGameState>() : nullptr;
 	for (const FST_ShopEntry* Row : Rows)
 	{
-		if (Row && Row->ShopID == ShopID)
+		if (Row && Row->ShopID == ShopID && IsOffered(*Row, GameState))
 		{
 			Stock.Add(Row);
 		}
 	}
 	return Stock;
+}
+
+bool UShadowGodsVendorComponent::IsOffered(const FST_ShopEntry& Entry, const AShadowGodsGameState* GameState)
+{
+	if (Entry.RequiredWorldEvent.IsNone())
+	{
+		return true;
+	}
+	// The world-state tags replicate, so a client's shop list agrees with the server's.
+	const FGameplayTag Event = FGameplayTag::RequestGameplayTag(Entry.RequiredWorldEvent, false);
+	return GameState && Event.IsValid() && GameState->WorldStateTags.HasTagExact(Event);
 }
 
 const FST_ShopEntry* UShadowGodsVendorComponent::FindShopEntry(FName ItemID) const

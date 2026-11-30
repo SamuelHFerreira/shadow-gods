@@ -373,3 +373,31 @@ public:
 
 	static const FName TonicItemID;
 };
+
+/**
+ * Use the consumable selected in the consumable slot (AShadowGodsPlayerCharacter::
+ * GetSelectedConsumableID, cycled with its own key): a short swig or bite (UseSeconds,
+ * interruptible by a stagger), then its DT_Items UseEffect (ShadowGodsItemEffects::ApplyUseEffect).
+ * Granted to every player; the healing potion and the stamina tonic keep their own keys.
+ */
+UCLASS()
+class SHADOWGODS_API UGA_UseConsumable : public UGA_ShadowGodsBase
+{
+	GENERATED_BODY()
+public:
+	UGA_UseConsumable();
+
+	virtual bool CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
+	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
+
+	/** How long using one takes. */
+	UPROPERTY(EditDefaultsOnly, Category = "ShadowGods|Consumable")
+	float UseSeconds = 0.7f;
+
+private:
+	UFUNCTION()
+	void OnUseFinished();
+
+	/** The item chosen when the use started (the slot may move on meanwhile). */
+	FName UsingItemID;
+};

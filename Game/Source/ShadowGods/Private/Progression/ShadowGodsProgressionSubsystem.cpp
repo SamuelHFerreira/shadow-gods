@@ -133,6 +133,7 @@ void UShadowGodsProgressionSubsystem::InitializeCharacter(AShadowGodsPlayerState
 	// Every player can drink potions; it is not a talent.
 	ASC->GiveAbility(FGameplayAbilitySpec(UGA_DrinkPotion::StaticClass(), 1, static_cast<int32>(EShadowGodsAbilityInputID::UseItem), Pawn));
 	ASC->GiveAbility(FGameplayAbilitySpec(UGA_DrinkTonic::StaticClass(), 1, static_cast<int32>(EShadowGodsAbilityInputID::UseTonic), Pawn));
+	ASC->GiveAbility(FGameplayAbilitySpec(UGA_UseConsumable::StaticClass(), 1, static_cast<int32>(EShadowGodsAbilityInputID::UseConsumable), Pawn));
 	ASC->GiveAbility(FGameplayAbilitySpec(UGA_Sprint::StaticClass(), 1, static_cast<int32>(EShadowGodsAbilityInputID::Sprint), Pawn));
 
 	// Everyone can raise a guard; a class whose starting talents bring their own (the Warrior's

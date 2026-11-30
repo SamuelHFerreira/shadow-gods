@@ -5,6 +5,9 @@
 #include "AI/ShadowGodsAIControllerBase.h"
 #include "Core/ShadowGodsGameMode.h"
 #include "Core/ShadowGodsGameState.h"
+#include "Core/ShadowGodsMessages.h"
+#include "GameFramework/PlayerState.h"
+#include "ShadowGods.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -37,6 +40,7 @@ void AShadowGodsEnemyCharacterBase::GetLifetimeReplicatedProps(TArray<FLifetimeP
 	DOREPLIFETIME(AShadowGodsEnemyCharacterBase, EnemyDisplayName);
 	DOREPLIFETIME(AShadowGodsEnemyCharacterBase, EncounterID);
 	DOREPLIFETIME(AShadowGodsEnemyCharacterBase, bIsBoss);
+	DOREPLIFETIME(AShadowGodsEnemyCharacterBase, YieldHealthFraction);
 }
 
 void AShadowGodsEnemyCharacterBase::BeginPlay()
@@ -105,7 +109,7 @@ void AShadowGodsEnemyCharacterBase::ApplyDifficulty(EShadowGodsDifficulty Diffic
 
 void AShadowGodsEnemyCharacterBase::ResetEncounterState()
 {
-	if (!HasAuthority() || IsDead())
+	if (!HasAuthority() || IsDead() || IsYielded())
 	{
 		return;
 	}
@@ -144,5 +148,64 @@ void AShadowGodsEnemyCharacterBase::HandleDeath(AActor* Killer)
 			GameMode->HandleEnemyKilled(this, Killer);
 		}
 		SetLifeSpan(15.f);
+	}
+}
+
+namespace ShadowGodsEnemyYield
+{
+	/** Players within this distance hear the yield line (the shared experience radius). */
+	static constexpr float LineRadius = 4000.f;
+}
+
+bool AShadowGodsEnemyCharacterBase::IsYielded() const
+{
+	return HasGameplayTag(ShadowGodsGameplayTags::State_Yielded);
+}
+
+void AShadowGodsEnemyCharacterBase::HandleYield(AActor* Victor)
+{
+	if (!HasAuthority() || !AbilitySystemComponent || IsDead() || IsYielded())
+	{
+		return;
+	}
+
+	// The tag replicates (Team does not), so clients and the autoplay bot see the enemy stand down;
+	// AShadowGodsCharacterBase::IsHostileTo checks both.
+	AbilitySystemComponent->SetLooseGameplayTagCount(ShadowGodsGameplayTags::State_Yielded, 1, EGameplayTagReplicationState::TagOnly);
+	Team = EShadowGodsTeam::Neutral;
+	AbilitySystemComponent->CancelAllAbilities();
+	TelegraphReach = 0.f;
+	TelegraphTarget = nullptr;
+
+	if (AShadowGodsAIControllerBase* AIController = Cast<AShadowGodsAIControllerBase>(GetController()))
+	{
+		// Home, keeping its wounds: a yield is not a reset.
+		AIController->StopMovement();
+		AIController->ResetAggro(false);
+	}
+
+	const FString Line = YieldLine.ToString();
+	UE_LOG(LogShadowGods, Display, TEXT("%s yields at %.0f%% health."), *EnemyDisplayName.ToString(), GetHealthFraction() * 100.f);
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const AGameStateBase* GameState = World->GetGameState();
+	if (GameState && !Line.IsEmpty())
+	{
+		for (const APlayerState* Listener : GameState->PlayerArray)
+		{
+			const APawn* Pawn = Listener ? Listener->GetPawn() : nullptr;
+			if (Pawn && FVector::Dist(Pawn->GetActorLocation(), GetActorLocation()) <= ShadowGodsEnemyYield::LineRadius)
+			{
+				ShadowGodsMessages::Send(Listener, EShadowGodsMessageKind::Dialogue, EnemyDisplayName.ToString(), Line);
+			}
+		}
+	}
+	if (AShadowGodsGameMode* GameMode = World->GetAuthGameMode<AShadowGodsGameMode>())
+	{
+		GameMode->HandleEnemyKilled(this, Victor);
 	}
 }

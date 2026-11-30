@@ -402,11 +402,11 @@ AShadowGodsCharacterBase* UShadowGodsAutoPlayComponent::FindObjectiveEnemy(const
 	for (TActorIterator<AShadowGodsEnemyCharacterBase> It(GetWorld()); It; ++It)
 	{
 		AShadowGodsEnemyCharacterBase* Enemy = *It;
-		if (Enemy->IsDead())
+		if (Enemy->IsDead() || Enemy->IsYielded())
 		{
 			continue;
 		}
-		const bool bMatches = (Quest->ObjectiveType == EShadowGodsQuestObjectiveType::KillEncounter && Enemy->EncounterID == Quest->ObjectiveTargetID)
+		const bool bMatches =(Quest->ObjectiveType == EShadowGodsQuestObjectiveType::KillEncounter && Enemy->EncounterID == Quest->ObjectiveTargetID)
 			|| (Quest->ObjectiveType == EShadowGodsQuestObjectiveType::KillEnemyType && Enemy->EnemyID == Quest->ObjectiveTargetID);
 		if (!bMatches)
 		{
@@ -862,11 +862,12 @@ void UShadowGodsAutoPlayComponent::TickCombat(double Now, float DeltaTime, AShad
 {
 	AShadowGodsCharacterBase* Enemy = CombatTarget.Get();
 	AShadowGodsPlayerState* PlayerState = GetShadowGodsPlayerState();
-	if (!Enemy || Enemy->IsDead() || !PlayerState)
+	// A yielded enemy is beaten too, and no longer hostile: stop fighting it.
+	if (!Enemy || Enemy->IsDead() || !Character->IsHostileTo(Enemy) || !PlayerState)
 	{
-		if (Enemy && Enemy->IsDead())
+		if (Enemy && (Enemy->IsDead() || !Character->IsHostileTo(Enemy)))
 		{
-			LogEvent(FString::Printf(TEXT("Killed %s (HP %.0f/%.0f)."), *Enemy->GetClass()->GetName(), Character->GetHealth(), Character->GetMaxHealth()));
+			LogEvent(FString::Printf(TEXT("%s %s (HP %.0f/%.0f)."), Enemy->IsDead() ? TEXT("Killed") : TEXT("Beat"), *Enemy->GetClass()->GetName(), Character->GetHealth(), Character->GetMaxHealth()));
 		}
 		CombatTarget.Reset();
 		NextPlanTime = 0.0;
