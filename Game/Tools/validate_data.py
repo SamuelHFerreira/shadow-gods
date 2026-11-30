@@ -6,8 +6,9 @@ Usage:
 
 It reads what the game reads: the tables UShadowGodsDataSubsystem loads (found in its
 Initialize), Content/Data/<Table>.csv and, for tables with parts, every continent's
-Content/Data/Continents/<DataFolder>/<Part>.csv in DT_Continents order; the row structs and enums
-in Source/ (for the expected columns and values); Config/DefaultGameplayTags.ini, every
+Content/Data/Continents/<DataFolder>/<Part>.csv in DT_Continents order (Roster.csv and
+Encounters.csv too, which the engine does not merge yet: a warning per part with rows); the row
+structs and enums in Source/ (for the expected columns and values); Config/DefaultGameplayTags.ini, every
 Config/Tags/*.ini and the native tags (UE_DEFINE_GAMEPLAY_TAG); and the IDs the code defines,
 found as TEXT("POI_..."), TEXT("npc_..."), TEXT("Encounter_..."), TEXT("Enemy_...") and
 TEXT("Shop_...") literals outside the tests.
@@ -21,9 +22,13 @@ Checks:
   references   prerequisites, any-of, exclusions (symmetric) and closes; objective targets and
                locations; items, shops, talents, talent trees, classes, races and unlock
                conditions; continents' data folders and respawn points; lanes' landings, quests
-               and key items
+               and key items; /Script/ShadowGods.* class paths; roster and encounter rows (spots,
+               what each NpcRole needs, moorings, shops, personas) and that every counted
+               encounter spawns as many enemies as its KillEncounter quest counts
+  items        EquipStats and the use columns, as ShadowGodsItemEffects::ValidateItem reads them
   tags         every QuestID, quest world event and QuestComplete / WorldEventComplete target is a
-               tag in DefaultGameplayTags.ini, Config/Tags/*.ini (under
+               tag (and so is every shop, roster and encounter world event) in
+               DefaultGameplayTags.ini, Config/Tags/*.ini (under
                [/Script/GameplayTags.GameplayTagsList], the only section the engine reads there,
                and written "GameplayTagList=" without a '+', which the engine would ignore in a
                file it reads on its own) or the native tags
@@ -32,7 +37,8 @@ Checks:
                prerequisite cycles
 
 A reference to an ID the data and code do not define yet but GDD/data-dictionary.md proposes
-(a kingdom's points of interest before its site is built, say) is "pending", not an error.
+(a kingdom's points of interest before its site is built, say), or a spot a site's SPOTS.md lists,
+is "pending", not an error.
 
 Exit status: 0; 1 on any error, or with --strict on any warning or pending reference; 2 for bad
 arguments. Standard library only.
@@ -57,8 +63,17 @@ ID_COLUMNS = {
 }
 # Enum values that exist in code but that no row may use yet.
 RESERVED_ENUM_VALUES = {("EShadowGodsQuestObjectiveType", "EscortNpc"): "reserved until P1-F: write the GDD's fallback row"}
+# Tables whose continent parts the kingdoms plan (section 2.3) puts in the data folders before the
+# engine merges them (UShadowGodsDataSubsystem's PartTables): their parts are read and checked here,
+# a missing one is fine, and each part with rows is a warning until the engine loads it.
+PLANNED_PARTS = {"DT_Roster": "Roster", "DT_Encounters": "Encounters"}
 # Prefixes of the IDs the code defines as TEXT("...") literals, and what they are.
-CODE_ID_PREFIXES = {"POI": "location", "npc": "npc", "Encounter": "encounter", "Enemy": "enemy", "Shop": "shop"}
+CODE_ID_PREFIXES = {"POI": "location", "npc": "npc", "Encounter": "encounter", "Enemy": "enemy", "Shop": "shop", "Spot": "spot"}
+# Where a pending reference is proposed, by kind (default: the data dictionary). A site's spots are
+# listed in its data folder's SPOTS.md, the contract the site builder places them from.
+PROPOSAL_SOURCES = {"spot": "listed in a Content/Data/Continents/*/SPOTS.md"}
+ROLE_NEEDS = {"Vendor": ("ShopID",), "Ferry": ("MooringID", "FerryDestinationID"), "Dockhand": ("MooringID",), "Shrine": ("RespawnPointID",)}
+TIMED_USES = ("Buff", "HealOverTime")
 # Columns of any loaded table that define IDs of a kind (P0-A's roster and encounter parts).
 DEFINING_COLUMNS = {"QuestNpcID": "npc", "EncounterID": "encounter"}
 OBJECTIVE_TARGETS = {"TalkToNpc": "npc", "KillEncounter": "encounter", "KillEnemyType": "enemy", "ReachLocation": "location",
@@ -114,6 +129,7 @@ class Table:
     header: list = field(default_factory=list)
     rows: list = field(default_factory=list)
     part_rows: int = 0
+    planned: bool = False   # PLANNED_PARTS: the engine does not merge this table's parts yet
 
     def by_name(self):
         out = {}
@@ -235,6 +251,42 @@ def find_code_ids(root):
     return ids, native_tags
 
 
+def find_native_classes(texts):
+    """Names of the UCLASSes in Source/ as a /Script/ShadowGods.<Name> path spells them (no U/A prefix)."""
+    names = set()
+    for text in texts:
+        names.update(re.findall(r"\bclass\s+(?:\w+_API\s+)?[UA]([A-Z]\w*)\s*(?:final\s*)?:\s*public\b", text))
+    return names
+
+
+def find_item_stats(texts):
+    """(stat names for EquipStats and Buff, vital names for Restore) as ShadowGodsItemEffects.cpp lists them."""
+    stats, vitals = [], []
+    for text in texts:
+        stats += re.findall(r'\{\s*TEXT\("(\w+)"\)\s*,\s*UAttrs::Get\w+Attribute\(\)\s*,\s*ShadowGodsGameplayTags::Data_Stat_\w+\s*\}', text)
+        vitals += re.findall(r'\{\s*TEXT\("(\w+)"\)\s*,\s*UAttrs::Get\w+Attribute\(\)\s*,\s*UAttrs::GetMax\w+Attribute\(\)\s*\}', text)
+    return stats, vitals
+
+
+def find_persona_ids(root):
+    """The authored Control Plane personas' ids, or None when there is no ControlPlane/ to read."""
+    folder = root / "ControlPlane" / "src" / "services" / "db" / "personas"
+    if not folder.is_dir():
+        return None
+    ids = set()
+    for path in folder.glob("*.ts"):
+        ids.update(re.findall(r'\bid:\s*"(npc_\w+)"', path.read_text(encoding="utf-8")))
+    return ids
+
+
+def find_proposed_spots(data):
+    """Spot IDs the sites' SPOTS.md contracts list (`Spot_...` in backticks)."""
+    spots = set()
+    for path in sorted((data / "Continents").glob("*/SPOTS.md")):
+        spots.update(re.findall(r"`(Spot_[A-Za-z0-9_]+)`", path.read_text(encoding="utf-8")))
+    return spots
+
+
 def find_max_level(texts):
     for text in texts:
         match = re.search(r"MaxCharacterLevel\s*=\s*(\d+)", text)
@@ -350,7 +402,8 @@ def load_tables(root, report, fix_skeletons=False):
         if struct not in structs:
             report.error(f"{name}.csv", f"row struct {struct} not found in Source/")
             continue
-        table = Table(name, struct, parts.get(name, ""), structs[struct])
+        planned = name not in parts and name in PLANNED_PARTS
+        table = Table(name, struct, parts.get(name) or PLANNED_PARTS.get(name, ""), structs[struct], planned=planned)
         path = data / f"{name}.csv"
         if not path.is_file():
             report.error(f"{name}.csv", "missing: the game loads it")
@@ -373,9 +426,13 @@ def load_tables(root, report, fix_skeletons=False):
             path = data / "Continents" / folder / f"{table.part}.csv"
             rel = f"Continents/{folder}/{table.part}.csv"
             if not path.is_file():
-                report.warning(rel, f"missing: copy {table.name}.csv's header to start the part")
+                if not table.planned:
+                    report.warning(rel, f"missing: copy {table.name}.csv's header to start the part")
                 continue
             header, rows = read_csv(path, rel, report)
+            if rows and table.planned:
+                report.warning(rel, f"the engine does not merge {table.part} parts yet ({table.name} is not in PartTables in "
+                                    "ShadowGodsDataSubsystem.cpp): its rows are checked here but never loaded")
             problems = header_problems(table, header, table.header)
             if problems and rows:
                 for problem in problems:
@@ -466,6 +523,7 @@ def check_references(tables, folders, root, report, max_level):
     tags = set(declared_tags) | native_tags
     dictionary = root / "GDD" / "data-dictionary.md"
     proposed = set(re.findall(r"`([A-Za-z][A-Za-z0-9_.]*)`", dictionary.read_text(encoding="utf-8"))) if dictionary.is_file() else set()
+    proposed |= find_proposed_spots(root / "Game" / "Content" / "Data")
 
     def names(table):
         return set(rows.get(table, {}))
@@ -530,12 +588,151 @@ def check_references(tables, folders, root, report, max_level):
             report.error(row.where, f"Price {row.get('Price')} must be positive")
         if row.name != f"{row.get('ShopID')}__{row.get('ItemID')}":
             report.warning(row.where, f"row name {row.name} does not follow <ShopID>__<ItemID>")
+        need_tag(row.get("RequiredWorldEvent"), row.where, "RequiredWorldEvent")
     for shop in sorted(code_ids["shop"] - defined["shop"]):
         report.error("Source/", f"the code sells from {shop}, which has no DT_Shop_Starting rows")
 
+    source_texts = [strip_comments(p.read_text(encoding="utf-8", errors="replace")) for p in source_files(root)]
+    check_class_paths(tables, find_native_classes(source_texts), resolve, report)
+    check_item_columns(tables, *find_item_stats(source_texts), report)
+    check_world_rows(tables, resolve, need_tag, report, find_persona_ids(root))
     check_quests(tables, rows, resolve, need_tag, report)
     check_continents(tables, folders, root, tag_files, resolve, report)
     check_lanes(tables, resolve, report)
+
+
+def check_class_paths(tables, native, resolve, report):
+    """Every /Script/ShadowGods.<Name> cell names a UCLASS in Source/; an enemy class whose EnemyID is
+    proposed in the data dictionary (ShadowGodsEnemy_X for Enemy_X) is pending until it is built."""
+    for table in tables.values():
+        columns = [c.name for c in table.columns if c.type.startswith(("TSubclassOf<", "TSoftClassPtr<"))]
+        for row in table.rows:
+            for column in columns:
+                match = re.fullmatch(r"/Script/ShadowGods\.(\w+)", row.get(column))
+                if not match or match.group(1) in native:
+                    continue
+                enemy = re.fullmatch(r"ShadowGodsEnemy_(\w+)", match.group(1))
+                if enemy and f"Enemy_{enemy.group(1)}" in resolve.proposed:
+                    report.pend("enemy class", match.group(1), row.where)
+                else:
+                    report.error(row.where, f"{row.name}.{column}: no class {match.group(1)} in Source/")
+
+
+def parse_stats(text, allowed):
+    """{name: value} of a "Name=Value;Name=Value" cell (ShadowGodsItemEffects::ParseStats), or an error string."""
+    values = {}
+    for pair in (part.strip() for part in text.split(";")):
+        if not pair:
+            continue
+        name, equals, value = (piece.strip() for piece in pair.partition("="))
+        if not equals:
+            return None, f"'{pair}' is not Name=Value"
+        if name not in allowed:
+            return None, f"'{name}' is not one of: {', '.join(allowed) or '(nothing: this use takes no stats)'}"
+        if not re.fullmatch(r"-?(\d+\.?\d*|\.\d+)", value):
+            return None, f"'{value}' is not a number ({name})"
+        if name in values:
+            return None, f"{name} is given twice"
+        values[name] = float(value)
+    return values, None
+
+
+def check_item_columns(tables, stats, vitals, report):
+    """DT_Items' generic effect columns, as ShadowGodsItemEffects::ValidateItem reads them (skipped when
+    the stat names cannot be read from Source/)."""
+    if not stats or not vitals or "DT_Items" not in tables:
+        return
+    for row in tables["DT_Items"].rows:
+        where, label = row.where, row.name
+        worn = row.get("EquipSlot") not in ("", "None")
+        equip, problem = parse_stats(row.get("EquipStats"), stats)
+        if problem:
+            report.error(where, f"{label}.EquipStats: {problem}")
+        elif equip and not worn:
+            report.error(where, f"{label}: EquipStats on an item that is never worn (EquipSlot None)")
+        if worn and not row.get("EquipEffect") and not row.get("EquipStats"):
+            report.error(where, f"{label}: a wearable needs an EquipEffect or EquipStats, or it does nothing when worn")
+        use, duration = row.get("UseEffect") or "None", row.get("UseDurationSeconds") or "0"
+        seconds = float(duration) if re.fullmatch(r"-?(\d+\.?\d*|\.\d+)", duration) else 0.0
+        if use == "None":
+            if row.get("UseStats") or seconds != 0:
+                report.error(where, f"{label}: UseStats / UseDurationSeconds without a UseEffect")
+            continue
+        if row.get("ItemType") != "Consumable":
+            report.error(where, f"{label}: a UseEffect on an item that is not a Consumable")
+            continue
+        allowed = {"Heal": ["Health"], "HealOverTime": ["Health"], "Restore": vitals, "Buff": stats}.get(use, [])
+        values, problem = parse_stats(row.get("UseStats"), allowed)
+        if problem:
+            report.error(where, f"{label}.UseStats: {problem}")
+            continue
+        if (use in TIMED_USES) != (seconds > 0):
+            report.error(where, f"{label}: " + ("a Buff or HealOverTime needs a positive UseDurationSeconds" if use in TIMED_USES
+                                                else "UseDurationSeconds on an instant use"))
+        if use != "Heal" and not values:
+            report.error(where, f"{label}.UseStats names nothing to restore or raise")
+        if use != "Buff" and any(not 0 < value <= 1 for value in values.values()):
+            report.error(where, f"{label}.UseStats: {use} takes fractions of the maximum in (0, 1]")
+
+
+def check_world_rows(tables, resolve, need_tag, report, personas):
+    """Roster and encounter rows (P0-A): spots, roles, moorings, shops, variant events, personas, and that every
+    counted encounter spawns as many enemies as its KillEncounter quests count."""
+    def check_spot(row):
+        spot = row.get("SpotID")
+        if not spot or spot in resolve.defined.get("spot", ()):
+            return
+        if spot in resolve.proposed:
+            report.pend("spot", spot, row.where)
+        else:
+            report.warning(row.where, f"{row.name}: SpotID {spot} is neither built (TEXT(\"Spot_...\") in Source/) nor listed in its "
+                                      "folder's SPOTS.md: no site places the row")
+
+    def variant_events(row):
+        required, blocked = row.ids("RequiredWorldEvents"), row.ids("BlockedByWorldEvents")
+        for event in required + blocked:
+            need_tag(event, row.where, "variant world event")
+        for event in sorted(set(required) & set(blocked)):
+            report.error(row.where, f"{row.name} both requires and is blocked by {event}: it never shows")
+        return tuple(sorted(required)), tuple(sorted(blocked))
+
+    for row in tables["DT_Roster"].rows if "DT_Roster" in tables else []:
+        role = row.get("NpcRole")
+        if not row.get("QuestNpcID") or not row.get("SpotID"):
+            report.error(row.where, f"{row.name}: a roster row needs a QuestNpcID and a SpotID")
+        check_spot(row)
+        resolve.check("shop", row.get("ShopID"), row.where, "ShopID")
+        for column in ("MooringID", "FerryDestinationID", "RespawnPointID"):
+            resolve.check("location", row.get(column), row.where, column)
+        for column in ROLE_NEEDS.get(role, ()):
+            if not row.get(column):
+                report.error(row.where, f"{row.name}: a {role} needs its {column}")
+        persona = row.get("ControlPlaneId")
+        if persona and personas is not None and persona not in personas:
+            report.warning(row.where, f"{row.name}: ControlPlaneId {persona} is no authored persona in "
+                                      "ControlPlane/src/services/db/personas/: the NPC speaks only its authored lines")
+        variant_events(row)
+
+    groups = {}
+    for row in tables["DT_Encounters"].rows if "DT_Encounters" in tables else []:
+        if not row.get("SpotID"):
+            report.error(row.where, f"{row.name}: an encounter row needs a SpotID")
+        check_spot(row)
+        conditions = variant_events(row)
+        if row.get("EncounterID"):
+            groups.setdefault(row.get("EncounterID"), []).append((row, conditions))
+
+    for quest in tables["DT_Quests"].rows if "DT_Quests" in tables else []:
+        spawns = groups.get(quest.get("ObjectiveTargetID")) if quest.get("ObjectiveType") == "KillEncounter" else None
+        count = quest.get("ObjectiveCount")
+        if not spawns or not re.fullmatch(r"\d+", count):
+            continue
+        if len({conditions for _, conditions in spawns}) > 1:
+            report.warning(quest.where, f"{quest.name}: {quest.get('ObjectiveTargetID')}'s rows show under different world "
+                                        f"events: check that every world state spawns the {count} it counts")
+        elif len(spawns) != int(count):
+            report.error(quest.where, f"{quest.name} counts {count} of {quest.get('ObjectiveTargetID')}, which spawns "
+                                      f"{len(spawns)} ({spawns[0][0].source})")
 
 
 def check_quests(tables, rows, resolve, need_tag, report):
@@ -705,7 +902,8 @@ def print_report(tables, report, quiet=False, out=None):
         for ident in sorted(report.pending):
             kind, wheres = report.pending[ident]
             shown = ", ".join(wheres[:3]) + (f" and {len(wheres) - 3} more" if len(wheres) > 3 else "")
-            print(f"pending: {ident} ({kind}, proposed in GDD/data-dictionary.md, not built yet): {shown}", file=out)
+            source = PROPOSAL_SOURCES.get(kind, "proposed in GDD/data-dictionary.md")
+            print(f"pending: {ident} ({kind}, {source}, not built yet): {shown}", file=out)
     rows = sum(len(t.rows) for t in tables.values())
     part_rows = sum(t.part_rows for t in tables.values())
     print(f"{len(tables)} tables, {rows} rows ({part_rows} from continent parts); {len(report.errors)} errors, "

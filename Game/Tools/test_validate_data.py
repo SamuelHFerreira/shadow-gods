@@ -29,6 +29,29 @@ def quest(quest_id, **cells):
     return row
 
 
+def roster(name, **cells):
+    """A DT_Roster row: a storyteller with the given cells overriding the defaults."""
+    row = {"Name": name, "QuestNpcID": "npc_ashveil_test", "DisplayName": "Test", "NpcRole": "Storyteller", "SpotID": "Spot_Proving_Warden"}
+    row.update(cells)
+    return row
+
+
+def encounter(name, **cells):
+    """A DT_Encounters row of Encounter_AV_Test with the given cells overriding the defaults."""
+    row = {"Name": name, "EncounterID": "Encounter_AV_Test", "EnemyClass": "/Script/ShadowGods.ShadowGodsEnemy_Undead",
+           "SpotID": "Spot_Proving_Field", "Offset": "(X=0.000000,Y=0.000000,Z=0.000000)", "Yaw": "0.000000"}
+    row.update(cells)
+    return row
+
+
+def item(item_id, **cells):
+    """A DT_Items row: a plain material with the given cells overriding the defaults."""
+    row = {"Name": item_id, "ItemID": item_id, "DisplayName": "Test", "ItemType": "Material", "EquipSlot": "None",
+           "BaseValue": "10", "RequiredLevel": "1", "UseEffect": "None", "UseDurationSeconds": "0"}
+    row.update(cells)
+    return row
+
+
 class ScratchRepo:
     """A copy of the parts of the repository the validator reads, to break on purpose."""
 
@@ -58,6 +81,21 @@ class ScratchRepo:
             for row in rows:
                 writer.writerow([row.get(name, "") for name in header])
         return path
+
+    def clear_parts(self):
+        """Every continent folder back to header-only parts (no roster, encounters or SPOTS.md), so a
+        test sees only the base tables and the rows it writes, whatever the kingdoms hold today."""
+        for folder in (self.data / "Continents").iterdir():
+            for path in folder.iterdir():
+                if path.name in ("Roster.csv", "Encounters.csv", "SPOTS.md"):
+                    path.unlink()
+                elif path.suffix == ".csv":
+                    table = "DT_Shop_Starting" if path.stem == "Shops" else f"DT_{path.stem}"
+                    path.write_text(",".join(self.header(table)) + "\n", encoding="utf-8")
+
+    def write_spots(self, folder, *spots):
+        path = self.data / "Continents" / folder / "SPOTS.md"
+        path.write_text("| SpotID |\n|---|\n" + "".join(f"| `{spot}` |\n" for spot in spots), encoding="utf-8")
 
     def edit(self, rel, old, new, count=1):
         path = self.root / rel
@@ -108,6 +146,7 @@ class CurrentDataTests(unittest.TestCase):
 class BrokenDataTests(unittest.TestCase):
     def setUp(self):
         self.repo = ScratchRepo(self)
+        self.repo.clear_parts()
 
     def test_bare_array_cell(self):
         self.repo.edit("Game/Content/Data/DT_Quests.csv", ",(Quest_HeraldSummons),KillEncounter", ",Quest_HeraldSummons,KillEncounter")
@@ -233,6 +272,71 @@ class BrokenDataTests(unittest.TestCase):
     def test_code_shop_without_rows(self):
         self.repo.edit("Game/Content/Data/DT_Shop_Starting.csv", ",Shop_Vale_General,", ",Shop_Vale_Generic,", count=-1)
         self.assertIn("Shop_Vale_General, which has no DT_Shop_Starting rows", text(self.repo.validate()))
+
+    def test_roster_and_encounter_parts(self):
+        personas = Path("ControlPlane") / "src" / "services" / "db" / "personas"
+        shutil.copytree(REPO / personas, self.repo.root / personas)
+        self.repo.add_tags("Ashveil", "Quest_AV_Shift", "Quest_AV_Rail", "Event_AV_Known")
+        self.repo.write_spots("Ashveil", "Spot_Ballast_Listed")
+        self.repo.write_part("Ashveil", "Quests", "DT_Quests", [
+            quest("Quest_AV_Shift", ObjectiveType="KillEncounter", ObjectiveTargetID="Encounter_AV_Test", ObjectiveCount="3"),
+            quest("Quest_AV_Rail", ObjectiveTargetID="npc_ashveil_test"),
+        ])
+        self.repo.write_part("Ashveil", "Roster", "DT_Roster", [
+            roster("Ballast_Test", SpotID="Spot_Ballast_Listed", RequiredWorldEvents="(Event_AV_Known)"),
+            roster("Ballast_Vendor", NpcRole="Vendor", SpotID="Spot_Ballast_Listed"),
+            roster("Ballast_Ferry", NpcRole="Ferry", MooringID="POI_BallastMouthPiers", SpotID="Spot_Ballast_Listed"),
+            roster("Ballast_Lost", SpotID="Spot_Ballast_Nowhere", BlockedByWorldEvents="(Event_AV_Unknown)",
+                   ControlPlaneId="npc_ashveil_nobody"),
+        ])
+        self.repo.write_part("Ashveil", "Encounters", "DT_Encounters", [
+            encounter("AV_Test_1", EnemyClass="/Script/ShadowGods.ShadowGodsEnemy_ClockedZealot"),
+            encounter("AV_Test_2", EnemyClass="/Script/ShadowGods.ShadowGodsEnemy_Typo"),
+        ])
+        report = self.repo.validate()
+        errors, warnings = "\n".join(report.errors), "\n".join(report.warnings)
+        self.assertIn("Ballast_Vendor: a Vendor needs its ShopID", errors)
+        self.assertIn("Ballast_Ferry: a Ferry needs its FerryDestinationID", errors)
+        self.assertIn("variant world event Event_AV_Unknown is not a gameplay tag", errors)
+        self.assertIn("no class ShadowGodsEnemy_Typo in Source/", errors)
+        self.assertIn("Quest_AV_Shift counts 3 of Encounter_AV_Test, which spawns 2", errors)
+        self.assertNotIn("Event_AV_Known", errors)
+        self.assertNotIn("npc_ashveil_test", errors)                     # the roster part defines it
+        self.assertIn("SpotID Spot_Ballast_Nowhere is neither built", warnings)
+        self.assertIn("ControlPlaneId npc_ashveil_nobody is no authored persona", warnings)
+        self.assertIn("the engine does not merge Roster parts yet", warnings)
+        for pending in ("Spot_Ballast_Listed", "ShadowGodsEnemy_ClockedZealot", "POI_BallastMouthPiers"):
+            self.assertIn(pending, report.pending)
+        self.assertEqual(report.pending["Spot_Ballast_Listed"][0], "spot")
+        # Rows that show under different world events: the count can't be checked, so it warns.
+        self.repo.write_part("Ashveil", "Encounters", "DT_Encounters", [
+            encounter("AV_Test_1"), encounter("AV_Test_2"), encounter("AV_Test_3", RequiredWorldEvents="(Event_AV_Known)")])
+        report = self.repo.validate()
+        self.assertNotIn("Encounter_AV_Test, which spawns", "\n".join(report.errors))
+        self.assertIn("rows show under different world events", "\n".join(report.warnings))
+
+    def test_item_effect_columns(self):
+        self.repo.write_part("Tidemarch", "Items", "DT_Items", [
+            item("Item_TM_Good", ItemType="Consumable", UseEffect="Buff", UseStats="MaxPoise=20;Defense=-2", UseDurationSeconds="60"),
+            item("Item_TM_Typo", EquipSlot="Body", EquipStats="Defence=3"),
+            item("Item_TM_Unworn", EquipStats="Defense=3"),
+            item("Item_TM_Bare", EquipSlot="Accessory"),
+            item("Item_TM_Untimed", ItemType="Consumable", UseEffect="HealOverTime", UseStats="Health=0.3"),
+            item("Item_TM_Whole", ItemType="Consumable", UseEffect="Restore", UseStats="Mana=2"),
+            item("Item_TM_Armour", ItemType="Armor", UseEffect="Heal"),
+        ])
+        self.repo.write_part("Tidemarch", "Shops", "DT_Shop_Starting", [
+            {"Name": "Shop_TM_Test__Item_TM_Good", "ShopID": "Shop_TM_Test", "ItemID": "Item_TM_Good", "Price": "22",
+             "StockCount": "-1", "RequiredWorldEvent": "Event_TM_Nope"}])
+        errors = text(self.repo.validate())
+        self.assertNotIn("Item_TM_Good", errors.replace("Shop_TM_Test__Item_TM_Good", ""))
+        self.assertIn("Item_TM_Typo.EquipStats: 'Defence' is not one of: MaxHealth", errors)
+        self.assertIn("Item_TM_Unworn: EquipStats on an item that is never worn", errors)
+        self.assertIn("Item_TM_Bare: a wearable needs an EquipEffect or EquipStats", errors)
+        self.assertIn("Item_TM_Untimed: a Buff or HealOverTime needs a positive UseDurationSeconds", errors)
+        self.assertIn("Item_TM_Whole.UseStats: Restore takes fractions of the maximum", errors)
+        self.assertIn("Item_TM_Armour: a UseEffect on an item that is not a Consumable", errors)
+        self.assertIn("RequiredWorldEvent Event_TM_Nope is not a gameplay tag", errors)
 
 
 if __name__ == "__main__":
