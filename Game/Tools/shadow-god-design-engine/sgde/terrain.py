@@ -357,7 +357,7 @@ def aspect_north(h, cell):
 
 def landform_masks(h_asl, cell, area, seed=0, snow_line=2000.0, permanent_snow=2700.0, treeline=1800.0,
                    forest_floor=-1e9, rock_slope=(36.0, 48.0), snow_slope=(36.0, 48.0), forest_slope=(36.0, 46.0),
-                   ao=None, x=None, y=None, slope_scale=1.0):
+                   ao=None, x=None, y=None, slope_scale=1.0, forest_cover=0.0):
     """Vertex-colour masks for terrain in [0, 1]: (ao, snow, rock, forest).
 
     h_asl in metres above sea level; area = drainage area (m^2) from flow_accumulation.
@@ -365,7 +365,8 @@ def landform_masks(h_asl, cell, area, seed=0, snow_line=2000.0, permanent_snow=2
     the permanent line, only on slopes under ~45 degrees. Rock: steep slopes, sharp convex crests
     and the scree belt above the treeline. Forest: below the treeline on moderate slopes, denser
     in hollows and along drainage, broken into stands and clearings.
-    slope_scale: coarse grids smooth slopes away; their slope tangents are multiplied by this."""
+    slope_scale: coarse grids smooth slopes away; their slope tangents are multiplied by this.
+    forest_cover: shifts the stand noise so more of the ground is wooded (0 = half and half)."""
     if x is None:
         x, y = grid_coords(h_asl.shape, cell)
     gx, gy = np.gradient(h_asl, cell)
@@ -396,7 +397,8 @@ def landform_masks(h_asl, cell, area, seed=0, snow_line=2000.0, permanent_snow=2
     forest = 1.0 - smoothstep(tree_top - 160.0, tree_top + 40.0, h_asl)
     forest *= smoothstep(forest_floor - 30.0, forest_floor + 30.0, h_asl) if forest_floor > -1e8 else 1.0
     forest *= 1.0 - smoothstep(forest_slope[0], forest_slope[1], sl)
-    stands = smoothstep(-0.15, 0.25, n2 + 0.25 * np.clip(concave, 0, 1) + 0.08 * (flow - 4.0))
+    # forest_cover (0..~0.4, scalar or per cell) closes the clearings: gentle country is wooded.
+    stands = smoothstep(-0.15, 0.25, n2 + forest_cover + 0.25 * np.clip(concave, 0, 1) + 0.08 * (flow - 4.0))
     forest = np.clip(forest * stands, 0.0, 1.0)
     cavity = 1.0 - 0.35 * np.clip(concave, 0.0, 1.0)
     return np.clip(ao * cavity, 0.0, 1.0), snow, rock, forest

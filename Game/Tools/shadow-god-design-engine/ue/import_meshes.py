@@ -15,8 +15,9 @@ Reads <art root>/Source/Design/Meshes/manifest.json (written by `sgde build`) an
                                   (GrimeStrength, GrimeColor), B per-part variation (VariationStrength)
                                   and A ground dirt (DirtStrength, DirtColor).
     Materials/M_SG_Landform       far terrain: meadow, rock, forest (deciduous, larch, conifer by
-                                  altitude) and snow blended by vertex colour (G snow, B rock,
-                                  A forest; R AO) with large-scale colour variation.
+                                  altitude; autumn crowns muted by AutumnMute) and snow blended by
+                                  vertex colour (G snow, B rock, A forest; R AO) with large-scale
+                                  colour variation.
     Materials/MI_SGDE_<Family>    one per material family the manifest uses (plus a default set):
                                   values from the manifest's blueprint hints when present, else
                                   built-in defaults; MI_SGDE_Default is the fallback.
@@ -26,6 +27,9 @@ Reads <art root>/Source/Design/Meshes/manifest.json (written by `sgde build`) an
                                   (none | simple | convex | complex), slots -> MI_SGDE_<Slot>.
                                   Sockets from the manifest ("sockets": name, position_cm,
                                   rotation_deg as pitch/yaw/roll, scale, tag) replace the mesh's.
+                                  Nanite meshes keep a close fallback mesh (relative error
+                                  SGDE_NANITE_FALLBACK_ERROR, default 0.05): the game renders at
+                                  Shader Model 5 today, where every Nanite mesh draws its fallback.
                                   Re-imported only when the .glb's hash changes (tag SGDEHash).
 The glTF files are in Unreal axes and centimetres once imported (sgde/gltf.py), so no import
 transform is applied.
@@ -43,8 +47,12 @@ MOUNT = "/ShadowGodsArt"
 TEX_DIR = MOUNT + "/Textures"
 MAT_DIR = MOUNT + "/Materials"
 MESH_ROOT = MOUNT + "/Meshes"
-MATERIAL_VERSION = "sgde-materials-3"
+MATERIAL_VERSION = "sgde-materials-5"
 SKIP_UNCHANGED = os.environ.get("SGDE_FORCE_REIMPORT", "") == ""
+# Nanite's fallback mesh is what renders where Nanite is off (Shader Model 5, which the game uses
+# today). Its relative error is in hundredths of the mesh's size (FMeshNaniteSettings); the engine's
+# Auto target (1.0) cuts a 120k-triangle horizon sector to under 5k triangles.
+FALLBACK_RELATIVE_ERROR = float(os.environ.get("SGDE_NANITE_FALLBACK_ERROR", "0.05"))
 
 AT = unreal.AssetToolsHelpers.get_asset_tools()
 EAL = unreal.EditorAssetLibrary
@@ -329,7 +337,14 @@ def build_landform_material(defaults):
         for sampler in (bc, nm, orm):
             link(uv, "", sampler, "UVs")
         tint = vector(material, f"{name}_Tint", (1.0, 1.0, 1.0, 1.0), -2800, y - 100)
-        layers[name] = (mul(material, bc, "RGB", tint, "", -2650, y), nm, orm)
+        colour = mul(material, bc, "RGB", tint, "", -2650, y)
+        if name in ("Autumn", "Larch"):
+            # Autumn crowns read muted at landscape distances: desaturate them (AutumnMute 0..1).
+            desat = node(material, unreal.MaterialExpressionDesaturation, -2550, y + 60)
+            link(colour, "", desat, "")
+            link(scalar(material, "AutumnMute", 0.7, -2700, y + 120), "", desat, "Fraction")
+            colour = desat
+        layers[name] = (colour, nm, orm)
 
     # Forest colour by altitude: ASL = WorldZ / 100 + BaseASL.
     base_asl = scalar(material, "BaseASL", 350.0, -3400, 1500)
@@ -643,9 +658,11 @@ def finish_mesh(mesh, entry, instances):
         slot = str(static_material.get_editor_property("material_slot_name"))
         mesh.set_material(index, resolve_material(slot, entry, instances))
     nanite = mesh.get_editor_property("nanite_settings")
-    if bool(nanite.get_editor_property("enabled")) != bool(entry.get("nanite")):
-        nanite.set_editor_property("enabled", bool(entry.get("nanite")))
-        mesh.set_editor_property("nanite_settings", nanite)
+    nanite.set_editor_property("enabled", bool(entry.get("nanite")))
+    if entry.get("nanite"):
+        nanite.set_editor_property("fallback_target", unreal.NaniteFallbackTarget.RELATIVE_ERROR)
+        nanite.set_editor_property("fallback_relative_error", FALLBACK_RELATIVE_ERROR)
+    mesh.set_editor_property("nanite_settings", nanite)
     set_collision(mesh, entry.get("collision", "simple"))
     set_sockets(mesh, entry.get("sockets") or [])
     EAL.set_metadata_tag(mesh, "SGDEHash", entry["hash"])
