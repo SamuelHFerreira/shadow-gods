@@ -1,0 +1,16 @@
+{
+  "kind": "lathe_prop",
+  "name": "Urn_Limestone_A",
+  "kit": "Props",
+  "seed": 2,
+  "params": {
+    "profile": [[0, 0], [17, 0], [18, 2.5], [15, 5], [11, 12], [12, 20], [21, 33], [25, 48], [23, 61], [16, 71],
+                [13.5, 77], [17, 81], [17.5, 84], [0, 84]],
+    "segments": 72,
+    "fluting": {"count": 16, "depth": 0.05, "z_range": [24, 58]},
+    "bands": [{"z": 66.0, "height": 3.0, "proud": 0.7, "slot": "Metal_BrassPolished"}],
+    "slot": "Stone_Limestone"
+  },
+  "inspired_by": ["Galeport's balustrade urns: fluted pale limestone with a brass collar"],
+  "notes": "Turned prop: fluted belly, brass band. Pivot at the base."
+}

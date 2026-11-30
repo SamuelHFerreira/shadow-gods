@@ -1,0 +1,61 @@
+{
+  "kind": "mountain_panorama",
+  "name": "Horizon_Vale",
+  "kit": "Landscape",
+  "seed": 1207,
+  "params": {
+    "base_asl_m": 350.0,
+    "inner": {"radius_km": 1.5, "height_asl_m": 430.0, "rise_km": 1.0},
+    "bands": [
+      {"name": "Foothills", "r0_km": 1.5, "r1_km": 6.0, "relief_asl_m": [480, 1000], "character": "rounded",
+       "wavelength_km": 3.0, "sectors": 12, "quad_deg": 0.2, "detail_m": 6.0,
+       "bearings": [[0, 0.85], [45, 0.9], [90, 0.75], [135, 0.55], [180, 0.15], [225, 0.45], [270, 0.75], [315, 0.85]]},
+      {"name": "FrontRange", "r0_km": 6.0, "r1_km": 15.0, "relief_asl_m": [1000, 2600], "character": "alpine",
+       "wavelength_km": 7.0, "sectors": 12, "quad_deg": 0.2, "detail_m": 22.0,
+       "bearings": [[0, 1.0], [45, 0.85], [90, 0.65], [135, 0.4], [180, 0.1], [225, 0.35], [270, 0.72], [315, 0.85]]},
+      {"name": "HighRange", "r0_km": 15.0, "r1_km": 38.0, "relief_asl_m": [1500, 3900], "character": "glacial",
+       "wavelength_km": 12.0, "sectors": 8, "quad_deg": 0.25, "detail_m": 35.0,
+       "bearings": [[0, 1.0], [45, 0.85], [90, 0.5], [135, 0.35], [180, 0.25], [225, 0.45], [270, 0.7], [315, 0.9]]},
+      {"name": "Skyline", "r0_km": 38.0, "r1_km": 80.0, "relief_asl_m": [1400, 4500], "character": "silhouette",
+       "wavelength_km": 18.0, "sectors": 6, "quad_deg": 0.3, "detail_m": 50.0,
+       "bearings": [[0, 0.95], [90, 0.75], [180, 0.6], [270, 0.75]]}
+    ],
+    "valley_gaps": [
+      {"name": "NorthValley", "bearing_deg": 2, "width_km": 2.4, "r0_km": 1.5, "r1_km": 5.2, "floor_asl_m": [420, 470],
+       "depth": 0.92, "meander_deg": 4.0, "shape": "u"},
+      {"name": "CorvanePass", "bearing_deg": 5, "width_deg": 11, "r0_km": 6.0, "r1_km": 34.0, "floor_asl_m": [620, 2050],
+       "depth": 0.95, "meander_deg": 1.0, "shape": "u"},
+      {"name": "WestRoadSaddle", "bearing_deg": 268, "width_km": 1.2, "r0_km": 1.2, "r1_km": 4.0, "floor_asl_m": [620, 680],
+       "depth": 0.85, "meander_deg": 3.0, "shape": "u"},
+      {"name": "SouthPlain", "bearing_deg": 180, "width_deg": 70, "r0_km": 1.5, "r1_km": 30.0, "floor_asl_m": [360, 420],
+       "depth": 0.85, "meander_deg": 6.0, "shape": "u"},
+      {"name": "EastNotch", "bearing_deg": 112, "width_deg": 7, "r0_km": 12.0, "r1_km": 80.0, "floor_asl_m": [900, 1400],
+       "depth": 0.7, "meander_deg": 2.0, "shape": "v"},
+      {"name": "SouthNotch", "bearing_deg": 196, "width_deg": 10, "r0_km": 30.0, "r1_km": 80.0, "floor_asl_m": [600, 900],
+       "depth": 0.6, "meander_deg": 2.0, "shape": "v"}
+    ],
+    "features": [
+      {"type": "saddle", "name": "CorvaneApproach", "bearing_deg": 4, "distance_km": 4.2, "radius_km": 1.8, "height_asl_m": 460},
+      {"type": "spur", "name": "CorvaneSpur", "bearing_deg": 5, "distance_km": 5.75, "summit_asl_m": 770,
+       "summit_radius_m": 190, "length_km": 2.4, "width_m": 950, "face_m": 120, "drop_m": 330, "fall_m": 120},
+      {"type": "peak", "name": "NorthWestHorn", "bearing_deg": 22, "distance_km": 11.5, "height_asl_m": 2550, "radius_km": 2.8},
+      {"type": "peak", "name": "EastHorn", "bearing_deg": 72, "distance_km": 16.0, "height_asl_m": 1950, "radius_km": 3.6},
+      {"type": "peak", "name": "NorthHorn", "bearing_deg": 348, "distance_km": 27.0, "height_asl_m": 3900, "radius_km": 6.0},
+      {"type": "escarpment", "name": "GreyspireEdge", "points": [[305, 2.2], [314, 3.3], [322, 4.4], [330, 5.6]],
+       "plateau_side": "away", "top_asl_m": [640, 580], "height_m": [210, 130], "plateau_km": 1.4, "dip_m_per_km": 20,
+       "bed_m": 14, "setback_m": 5, "joint_m": 150, "talus": 0.32, "fade_km": 0.7},
+      {"type": "stacks", "name": "GreyspireSisters", "bed_m": 8, "setback": 0.14, "base_z_m": 0, "sink_m": 6,
+       "slot": "Stone_LimestoneWeathered", "target_triangles": 260000,
+       "items": [{"bearing_deg": 317, "distance_km": 0.7, "height_m": 55, "radius_m": 20},
+                 {"bearing_deg": 312, "distance_km": 1.05, "height_m": 78, "radius_m": 26},
+                 {"bearing_deg": 320, "distance_km": 1.45, "height_m": 42, "radius_m": 17}]}
+    ],
+    "snow_line_asl_m": 2000,
+    "permanent_snow_asl_m": 2700,
+    "treeline_asl_m": 1800,
+    "preview": {"telephoto": [[5, 20, 2.5], [318, 30, 1.5], [72, 25, 3.0], [350, 25, 4.0]]}
+  },
+  "inspired_by": ["Game/Docs art review 2026-11: the panorama SGDE should generate (six bands to 80 km, Corvane spur, Greyspire Edge)",
+                  "Alpine valleys seen from a valley floor: dendritic drainage, arêtes, talus aprons, aerial perspective"],
+  "notes": "True-distance horizon for the Emberfall Vale. +X is north. UE z = 0 is 350 m ASL. Corvane Keep goes on CorvaneSpur's summit (anchor in the manifest extras). The playable Vale (r < 1.5 km) is not part of it."
+}

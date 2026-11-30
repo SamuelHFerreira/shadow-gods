@@ -1,0 +1,10 @@
+{
+  "kind": "rock",
+  "name": "Rock_Boulder_Vale_A",
+  "kit": "Nature",
+  "seed": 7,
+  "params": {"shape": "boulder", "target_triangles": 260000, "moss": 0.55},
+  "inspired_by": ["Art review 2026-11, finding 12: SDF rocks with fracture planes and strata, sunk 30-50% into the ground",
+                  "Weathered crystalline boulders: planar joints, chipped arrises, lichen on the tops"],
+  "notes": "Vale boulder (crystalline Stone_Rock). Pivot at ground level; about 25 cm sits below z = 0. Scatter in clusters of 1 large, 3-5 medium, 10+ small."
+}

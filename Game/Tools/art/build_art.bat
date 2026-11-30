@@ -19,6 +19,8 @@ if "%ART_ROOT%"=="" set "ART_ROOT=J:\ShadowGodsArt"
 if "%UE_ROOT%"=="" set "UE_ROOT=J:\EpicGames\UE_5.8"
 
 set "TOOLS=%~dp0"
+rem The "meshes" step runs SGDE's importer (reads <art root>\Source\Design\Meshes\manifest.json).
+set "SHADOWGODS_SGDE_IMPORT=%TOOLS%..\shadow-god-design-engine\ue\import_meshes.py"
 set "PLUGIN_DIR=%ART_ROOT%\Plugins\ShadowGodsArt"
 set "BUILDER_DIR=%ART_ROOT%\Builder"
 set "BUILDER=%BUILDER_DIR%\ArtBuilder.uproject"

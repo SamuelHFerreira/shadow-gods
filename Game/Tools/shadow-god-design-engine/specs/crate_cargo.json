@@ -1,0 +1,9 @@
+{
+  "kind": "crate",
+  "name": "Crate_Cargo_A",
+  "kit": "Props",
+  "seed": 5,
+  "params": {"size_cm": [110.0, 75.0, 70.0]},
+  "inspired_by": ["Dockside cargo crates: plank panels, proud frames, diagonal braces, iron corner brackets"],
+  "notes": "Movable prop for Galeport's quays and Millhaven's yards. Wood_Weathered and Metal_IronCast."
+}

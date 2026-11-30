@@ -1,0 +1,9 @@
+{
+  "kind": "rock",
+  "name": "Rock_Outcrop_Bedded_A",
+  "kit": "Nature",
+  "seed": 21,
+  "params": {"shape": "outcrop", "target_triangles": 320000, "strata": 1.0, "strata_spacing_cm": 26.0, "dip_deg": 8.0, "moss": 0.7},
+  "inspired_by": ["Art review 2026-11, section 3.4: horizontally bedded limestone with ledges and joints"],
+  "notes": "A low bedded outcrop for the Greyspire's skirts and the Vale's hillsides. Sunk about 35%."
+}

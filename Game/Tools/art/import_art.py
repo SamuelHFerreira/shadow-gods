@@ -8,7 +8,9 @@ Environment:
     SHADOWGODS_ART_ROOT   art root (default J:/ShadowGodsArt). Source textures are read from
                           <root>/Source/Textures (generate_textures.py output, with manifest.json).
     SHADOWGODS_ART_STEPS  optional comma list of the steps to run (default: all):
-                          mannequin, guard, audio, textures ("textures" also builds the materials).
+                          mannequin, guard, audio, textures ("textures" also builds the materials),
+                          meshes (SGDE meshes: Game/Tools/shadow-god-design-engine/ue/import_meshes.py,
+                          found via SHADOWGODS_SGDE_IMPORT or next to this folder).
                           "guard" and "audio" only add or update their own assets, so they are safe
                           while an editor with the plugin mounted is open.
     The plugin must be mounted (UE_ADDITIONAL_PLUGIN_PATHS=<root>/Plugins) so /ShadowGodsArt/ exists.
@@ -44,6 +46,7 @@ The game loads all of this by path and falls back to its blockout look when the 
 import json
 import os
 import re
+import runpy
 import struct
 import zlib
 
@@ -483,6 +486,20 @@ def import_audio():
     log(f"imported {len(pending)} sounds ({len(loops)} looping sounds in the manifest)")
 
 
+# --- SGDE meshes -----------------------------------------------------------------------------
+
+def import_sgde_meshes():
+    """The "meshes" step: SGDE's own importer builds its materials and Meshes/<Kit>/SM_<Name>."""
+    if not wants("meshes"):
+        return
+    here = os.path.dirname(os.path.abspath(globals().get("__file__", "")))
+    script = os.environ.get("SHADOWGODS_SGDE_IMPORT") or os.path.join(here, "..", "shadow-god-design-engine", "ue", "import_meshes.py")
+    if not os.path.exists(script):
+        unreal.log_warning(f"[ShadowGodsArt] SGDE importer not found ({script}); meshes skipped")
+        return
+    runpy.run_path(script, run_name="sgde_import_meshes")["main"]()
+
+
 # --- main ------------------------------------------------------------------------------------
 
 def main():
@@ -499,6 +516,7 @@ def main():
     if wants("audio"):
         import_audio()
     if not wants("textures"):
+        import_sgde_meshes()
         log("done")
         return
 
@@ -566,6 +584,7 @@ def main():
     else:
         unreal.log_warning("[ShadowGodsArt] terrain layers incomplete; MI_Terrain_Vale not built")
 
+    import_sgde_meshes()
     log("done")
 
 

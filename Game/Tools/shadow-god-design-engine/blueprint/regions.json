@@ -1,0 +1,506 @@
+{
+  "_comment": "Regions of Emberfall Vale. value_key targets are OKLab L for a lit frame of the region in its lighting_mood (near_black = share of pixels under L 0.30, near_white over L 0.85, as sgde.reference measures them). Reference statistics quoted in notes come from 'sgde refs stats' over .sources/images (2,463 images); the reference folders only set mood, never colours to copy. See docs/art-style-blueprint.md.",
+  "regions": {
+    "millhaven": {
+      "display_name": "Millhaven",
+      "description": "The Vale's walled market town: jettied half-timbered houses in five limewashes, stone houses with crow-stepped gables, slate roofs, a guildhall, tavern and chapel round a square at the foot of the citadel's stair.",
+      "mood": "A gothic farming town living on a dying king's goodwill: warm candle-lit windows and braziers against cool slate and stone, dark timber, the king's crimson as the one loud colour.",
+      "references": {
+        "folders": ["Cidade", "Cidade/Cidades", "Cidade/Interiores", "Cidade/Castelos & Torres"],
+        "notes": "Cidade (233 images): median L 0.40, 33% near black, 5% near white, chroma median 0.028, warm/cool +0.33. Cidade/Cidades (19): L 0.47 with blue skies (warm/cool +0.23). Interiores (36): L 0.33, 42% near black, strongly warm (+0.82): the candle-lit indoor key. Environment review 9 used Cidade/Cidades/mordrisvale_fair (a dense fair square) as the density model."
+      },
+      "palette": {
+        "primary": "#7d776d",
+        "secondary": "#d8d0be",
+        "accent": "#7a1e1a",
+        "metal": "#33363b",
+        "glow": "#ffb46b",
+        "shadow": "#4a3a2c"
+      },
+      "value_key": {
+        "key": "mid",
+        "median": 0.42,
+        "near_black": [0.15, 0.3],
+        "near_white": [0.02, 0.1],
+        "notes": "Daylight exterior: the sky is the brightest large area; three masses about 20% light, 50% mid, 30% dark (environment review 8.2). The current game sits far lower (median V 0.23-0.29) because of the grade, not the albedos."
+      },
+      "saturation": {
+        "chroma_median": 0.035,
+        "chroma_max": 0.16,
+        "notes": "Muted surfaces (reference chroma median 0.028); crimson cloth and warm windows carry the saturation. One saturated hue per frame besides emissives."
+      },
+      "shape_language": {
+        "dominant_angles_deg": [90, 55, 60, 45],
+        "curvature": 0.15,
+        "verticality": 0.75,
+        "notes": "Vertical and pointed: an irregular skyline, top-heavy jettied houses, heavy battered bases, verticals leaning 0.5-2 degrees, ridges sagging 2-6 cm over 5 m; braces at 45-60 degrees. No two adjacent roofs with the same height, pitch and cap (environment review 5.3, 8.5)."
+      },
+      "proportions": {
+        "ground_storey_cm": [300, 330],
+        "plinth_cm": [40, 80],
+        "upper_storey_cm": [260, 280],
+        "jetty_cm": [30, 45],
+        "roof_pitch_timber_deg": [50, 60],
+        "roof_pitch_stone_deg": [55, 62],
+        "eaves_overhang_cm": [40, 60],
+        "window_width_cm": [50, 70],
+        "window_height_cm": [80, 110],
+        "door_width_cm": [100, 110],
+        "door_height_cm": [200, 210],
+        "door_recess_cm": [15, 25],
+        "wall_timber_cm": [18, 22],
+        "wall_stone_cm": [50, 70],
+        "stud_spacing_cm": [50, 70],
+        "street_width_m": [4, 7],
+        "lane_width_m": [2, 3],
+        "lean_deg": [0.5, 2],
+        "ridge_sag_cm_per_5m": [2, 6],
+        "chimney_above_ridge_cm": [120, 200],
+        "plane_break_every_m": [1, 2]
+      },
+      "detail_density": 0.65,
+      "detail_notes": "A break in the facade plane every 1-2 m (beam, sill, sign, set-back); something at the base every 3-5 m; timber bevels 1-2 cm, masonry 1-3 cm with edge wear; 4-8 readable units and 10-20 chips per square metre of wall (environment review 8.5, materials review 3.6).",
+      "families": [
+        "Stone_Fieldstone", "Stone_GraniteAshlar", "Stone_Sandstone", "Plaster_LimewashCream", "Plaster_LimewashOchre",
+        "Plaster_LimewashRose", "Plaster_UmberWash", "Wood_Timber", "Wood_Weathered", "Wood_Tarred", "Slate_Roof", "Tile_Clay",
+        "Thatch_Weathered", "Metal_SteelBlackened", "Metal_SteelBare", "Metal_Bronze", "Metal_Gilt", "Metal_Rust", "Cloth_Crimson",
+        "Cloth_Linen", "Cloth_ChapelBlue", "Cloth_CharcoalWool", "Cloth_Russet", "Cloth_Ochre", "Cloth_Canvas", "Leather_Umber",
+        "Rope_Hemp", "Glass_Leaded", "Ground_Cobble", "Ground_Mud", "Ground_RoadDust", "Ground_AutumnMeadow", "Moss_Forest",
+        "Glow_Candle", "Glow_Ember", "Glow_Shrine"
+      ],
+      "default_families": {
+        "primary": "Stone_Fieldstone",
+        "secondary": "Plaster_LimewashCream",
+        "accent": "Cloth_Crimson",
+        "metal": "Metal_SteelBlackened",
+        "glow": "Glow_Candle",
+        "shadow": "Wood_Timber"
+      },
+      "lighting_mood": "afternoon",
+      "proposal_defaults": {
+        "npc": {"height_cm": 180, "heads_tall": 7.75, "shoulder_to_hip": 1.3, "height_over_width": 3.6, "hem_flare": 1.0, "archetype": "wall_watchman"},
+        "prop": {"height_cm": 100, "height_over_width": 1.0, "taper": 1.0, "top_heaviness": 0.5},
+        "env_piece": {"height_cm": 700, "height_over_width": 1.4, "taper": 0.8, "top_heaviness": 0.45}
+      }
+    },
+    "citadel": {
+      "display_name": "Millhaven Citadel (and Corvane Keep)",
+      "description": "The gothic keep on the crag at Millhaven's heart, behind a crenellated curtain wall with round towers and needle spires; Corvane Keep on the northern skyline shares its language.",
+      "mood": "Sealed, ancient and cold: dark basalt and slate needles against the sky, gilt finials catching the last light, crimson banners, braziers on the stair. Nobody remembers it open.",
+      "references": {
+        "folders": ["Cidade/Castelos & Torres", "Cidade/Fortes", "Cidade/Sombrio", "Portais"],
+        "notes": "Castelos & Torres (15): L 0.41, 31% near black, chroma 0.032. Fortes (25): L 0.48 under cool skies (warm/cool +0.09, blue 23%). Sombrio (20): L 0.30, 51% near black: the night-castle key. Environment review 9: the winter citadel (towers of unequal height, the crag carrying the mass) and castle_night_light (warm interior against blue moonlight)."
+      },
+      "palette": {
+        "primary": "#45434a",
+        "secondary": "#7a7570",
+        "accent": "#8e1f1f",
+        "metal": "#e5c060",
+        "glow": "#ff7a2a",
+        "shadow": "#26252a"
+      },
+      "value_key": {
+        "key": "low",
+        "median": 0.38,
+        "near_black": [0.25, 0.4],
+        "near_white": [0.01, 0.06],
+        "notes": "Seen at dusk against a bright sky band: a dark mass with a few warm lights. Lancets at most 2-3 EV above mid-grey."
+      },
+      "saturation": {
+        "chroma_median": 0.025,
+        "chroma_max": 0.15,
+        "notes": "Near-neutral stone; crimson banners and braziers are the only saturated areas."
+      },
+      "shape_language": {
+        "dominant_angles_deg": [90, 70, 62, 45],
+        "curvature": 0.25,
+        "verticality": 0.95,
+        "notes": "Strict gothic rhythm of buttresses, lancets and pinnacles; towers of unequal height (plus or minus 15%) with four cap types (candle-snuffer cone, crenellated top, hoarding gallery, broach spire); battered plinths at 10-20 degrees."
+      },
+      "proportions": {
+        "wall_thickness_cm": [200, 300],
+        "battered_plinth_cm": [80, 150],
+        "batter_deg": [10, 20],
+        "buttress_width_cm": [80, 120],
+        "buttress_projection_cm": [100, 200],
+        "lancet_width_cm": [60, 120],
+        "lancet_height_cm": [300, 700],
+        "rose_window_cm": [300, 500],
+        "round_tower_radius_cm": [300, 500],
+        "tower_cone_pitch_deg": [60, 70],
+        "merlon_width_cm": [150, 200],
+        "merlon_height_cm": [180, 220],
+        "crenel_width_cm": [60, 90],
+        "machicolation_spacing_cm": [120, 150],
+        "stair_tread_cm": [35, 40],
+        "stair_riser_cm": [15, 18],
+        "steps_between_landings": [10, 12],
+        "tallest_spire_m": 64,
+        "gilt_finial_cm": [150, 250]
+      },
+      "detail_density": 0.75,
+      "detail_notes": "Ashlar courses 30-45 cm with one-in-twenty replacement stones; string courses every 4-6 m; crockets every 30-40 cm on pinnacles; gargoyles at roof drains with stain masks below (environment review 5.4).",
+      "families": [
+        "Stone_CitadelBasalt", "Stone_GraniteAshlar", "Stone_Fieldstone", "Stone_Rock", "Slate_Roof", "Metal_Gilt", "Metal_SteelBlackened",
+        "Metal_SteelBare", "Metal_Rust", "Cloth_Crimson", "Wood_Timber", "Glass_Leaded", "Glow_Ember", "Glow_Candle"
+      ],
+      "default_families": {
+        "primary": "Stone_CitadelBasalt",
+        "secondary": "Stone_GraniteAshlar",
+        "accent": "Cloth_Crimson",
+        "metal": "Metal_Gilt",
+        "glow": "Glow_Ember",
+        "shadow": "Slate_Roof"
+      },
+      "lighting_mood": "dusk",
+      "proposal_defaults": {
+        "env_piece": {"height_cm": 1800, "height_over_width": 2.5, "taper": 0.7, "top_heaviness": 0.4},
+        "prop": {"height_cm": 150, "height_over_width": 1.6, "taper": 0.9, "top_heaviness": 0.5}
+      }
+    },
+    "vale_wilds": {
+      "display_name": "Emberfall Vale (open country and Thornhollow Wood)",
+      "description": "Tenant farms, hedgerows, the windmill hill, Thornhollow's gnarled autumn wood and the foothills rising to the boundary ranges.",
+      "mood": "Autumn turning: rust-red and ember-orange crowns, straw and bracken, dark bark and evergreen stands, under a warm low sun with cool blue shadows and distance.",
+      "references": {
+        "folders": ["Cenarios/Floresta", "Cenarios/Montanha", "Cenarios/Planicie", "Eventos", "Inimigos/Besta"],
+        "notes": "Floresta (37): L 0.34, 43% near black, chroma 0.045 (the most saturated folder after Planicie), green 29%: forest interiors are dark and green, so the Vale's rust canopy is our own choice. Montanha (63): L 0.44, blue 16% of hue weight in the distance. Planicie (9): L 0.65, chroma 0.054: the open south view. Eventos: forest in pale fog (Thornhollow's fog mood, environment review 9)."
+      },
+      "palette": {
+        "primary": "#7a5a3a",
+        "secondary": "#33482a",
+        "accent": "#8c3b1e",
+        "metal": "#7a4a2e",
+        "glow": "#ff7a2a",
+        "shadow": "#3e342c"
+      },
+      "value_key": {
+        "key": "mid",
+        "median": 0.45,
+        "near_black": [0.12, 0.3],
+        "near_white": [0.03, 0.12],
+        "notes": "Open country at afternoon: sky 0.7-0.95 V, far ranges 0.55-0.8 and cooler, middle ground 0.3-0.6, foreground darks 0.08-0.25 (environment review 8.2); at least 0.12 value between depth bands. Inside Thornhollow the key drops to the Floresta folder's 0.34."
+      },
+      "saturation": {
+        "chroma_median": 0.05,
+        "chroma_max": 0.15,
+        "notes": "The most saturated region: autumn foliage under diffuse light shows its colour best (overcast mood)."
+      },
+      "shape_language": {
+        "dominant_angles_deg": [0, 15, 35, 80],
+        "curvature": 0.7,
+        "verticality": 0.4,
+        "notes": "Rolling land with eroded, bedded landforms; big-medium-small at about 60/30/10 at every scale; no regular spacing of trees, rocks or peaks; clustered vegetation by species and altitude (environment review 8.3, 8.6)."
+      },
+      "proportions": {
+        "tree_height_m": [8, 22],
+        "conifer_height_m": [12, 30],
+        "hedgerow_height_m": [1.2, 2.5],
+        "field_strip_width_m": [8, 20],
+        "boulder_cm": [60, 400],
+        "bare_patch_max_m": 10,
+        "farmhouse_storeys": [1, 2],
+        "roof_pitch_thatch_deg": [45, 55]
+      },
+      "detail_density": 0.5,
+      "detail_notes": "At least three scales of ground detail at any distance (macro patch, mid tile, micro scatter); no bare uniform patch over 10 x 10 m where people walk; soil skirts on rocks (environment review 8.5).",
+      "families": [
+        "Ground_AutumnMeadow", "Ground_ForestFloor", "Ground_Mud", "Ground_RoadDust", "Grass_Straw", "Foliage_Autumn",
+        "Foliage_BeechCopper", "Foliage_Conifer", "Moss_Forest", "Bark_Oak", "Bark_Birch", "Stone_Rock", "Stone_Fieldstone",
+        "Thatch_Weathered", "Wood_Weathered", "Metal_Rust", "Fur_Coarse", "Fur_Underfur", "Horn_Pale", "Leather_Umber",
+        "Cloth_Russet", "Glow_Ember", "Snow"
+      ],
+      "default_families": {
+        "primary": "Ground_AutumnMeadow",
+        "secondary": "Foliage_Conifer",
+        "accent": "Foliage_Autumn",
+        "metal": "Metal_Rust",
+        "glow": "Glow_Ember",
+        "shadow": "Bark_Oak"
+      },
+      "lighting_mood": "afternoon",
+      "proposal_defaults": {
+        "npc": {"height_cm": 180, "heads_tall": 7.5, "shoulder_to_hip": 1.25, "height_over_width": 3.4, "hem_flare": 1.0, "archetype": "mill_farmer"},
+        "prop": {"height_cm": 120, "height_over_width": 1.0, "taper": 0.9, "top_heaviness": 0.45},
+        "env_piece": {"height_cm": 900, "height_over_width": 1.3, "taper": 0.6, "top_heaviness": 0.6}
+      }
+    },
+    "galeport": {
+      "display_name": "Galeport and the Greyspire",
+      "description": "The sky-harbour on the Greyspire's summit: a radial city of pale limestone and whitewash under verdigris copper, brass fittings, cast-iron aether lamps, four piers cantilevered over a 95 m drop, the Aether Works and the shipyard.",
+      "mood": "Bright, windy and alchemical: pale masses drawn over with thin brass lines and iron filigree, canvas and bunting, teal aether light at dusk; besieged but proud.",
+      "references": {
+        "folders": ["Ships/Ariship", "Mecanus", "Steam", "(root)"],
+        "notes": "Ships/Ariship (203): L 0.63, 16% near black, 23% near white, chroma 0.025, warm/cool +0.48: the brightest key of any folder (partly white backdrops). Mecanus (26): L 0.72; Steam (206): L 0.46, warm +0.54. Environment review 9: Mecanus' vertical city stacked in haze (density, cables, bunting) and the loose La Rochelle harbour at golden hour. The palette itself is original (Game/Docs/galeport.md)."
+      },
+      "palette": {
+        "primary": "#c9bfa9",
+        "secondary": "#6fa892",
+        "accent": "#2a3654",
+        "metal": "#cfae6a",
+        "glow": "#3fe0c8",
+        "shadow": "#2f3236"
+      },
+      "value_key": {
+        "key": "mid",
+        "median": 0.58,
+        "near_black": [0.06, 0.18],
+        "near_white": [0.06, 0.18],
+        "notes": "The pale city is the high-key counterweight to the Vale: limestone and whitewash at sRGB 185-215, dark accents only in iron, tar and shadow."
+      },
+      "saturation": {
+        "chroma_median": 0.035,
+        "chroma_max": 0.13,
+        "notes": "Verdigris and navy are the steady colours; aether teal is the signal and must not be the only saturated thing in frame (environment review 8.6)."
+      },
+      "shape_language": {
+        "dominant_angles_deg": [0, 40, 90],
+        "curvature": 0.6,
+        "verticality": 0.35,
+        "notes": "Horizontal and round: strata, cornices, domes, oculi, round arches and a radial plan; crisp, pale and rounded materials (environment review 5.3, materials review 3.3). Copper roofs 35-45 degrees, domes ribbed every 15 degrees."
+      },
+      "proportions": {
+        "ground_storey_cm": 380,
+        "upper_storey_cm": 290,
+        "plinth_cm": [40, 60],
+        "rusticated_block_cm": [60, 90],
+        "ashlar_course_cm": [35, 45],
+        "roof_pitch_copper_deg": [35, 45],
+        "dome_rib_spacing_deg": 15,
+        "window_width_cm": [70, 90],
+        "window_height_cm": [150, 180],
+        "oculus_diameter_cm": [60, 90],
+        "door_width_cm": [120, 140],
+        "door_height_cm": [240, 260],
+        "wall_cm": [45, 60],
+        "cornice_depth_cm": [30, 45],
+        "avenue_width_m": [8, 10],
+        "balustrade_height_cm": [60, 80],
+        "baluster_spacing_cm": 25,
+        "lamp_post_height_cm": [350, 450],
+        "deck_plank_width_cm": [20, 25]
+      },
+      "detail_density": 0.6,
+      "detail_notes": "Green run-off streaks on limestone below every copper seam and gutter are the city's single most important realism cue; brass bezels with rivets at 10-12 cm; standing seams at 50-60 cm (environment review 5.4).",
+      "families": [
+        "Stone_Limestone", "Stone_LimestoneWeathered", "Stone_GraniteTrim", "Plaster_Whitewash", "Brick_Red", "Copper_Verdigris",
+        "Copper_VerdigrisDeep", "Copper_Sheathing", "Metal_Copper", "Metal_Brass", "Metal_BrassPolished", "Metal_Gilt",
+        "Metal_IronCast", "Wood_HullOak", "Wood_HoneyOak", "Wood_DeckTeak", "Wood_Weathered", "Wood_Tarred", "Paint_NavyBlack",
+        "Cloth_Canvas", "Cloth_Envelope", "Cloth_EnvelopeAged", "Cloth_SootCanvas", "Cloth_Navy", "Cloth_Teal", "Cloth_Ochre",
+        "Cloth_Crimson", "Cloth_Linen", "Cloth_Plum", "Cloth_Oilcloth", "Leather_Umber", "Leather_Oiled", "Rope_Hemp",
+        "Glass_Leaded", "Ground_Cobble", "Foliage_Conifer", "Glow_Aether", "Glow_Candle", "Glow_Ember", "Glow_Shrine"
+      ],
+      "default_families": {
+        "primary": "Stone_Limestone",
+        "secondary": "Copper_Verdigris",
+        "accent": "Cloth_Navy",
+        "metal": "Metal_Brass",
+        "glow": "Glow_Aether",
+        "shadow": "Metal_IronCast"
+      },
+      "lighting_mood": "morning",
+      "proposal_defaults": {
+        "airship": {
+          "hull_length_cm": 2600,
+          "envelope_to_hull_length": 1.4,
+          "envelope_fineness": 4.5,
+          "envelope_diameter_to_hull_height": 1.6,
+          "gap_to_envelope_diameter": 0.18,
+          "hull_height_to_length": 0.2,
+          "beam_to_length": 0.24,
+          "overall_height_to_length": 0.47,
+          "envelope_count": 1,
+          "ship_class": "kittiwake"
+        },
+        "npc": {"height_cm": 180, "heads_tall": 7.75, "shoulder_to_hip": 1.3, "height_over_width": 3.5, "hem_flare": 1.0, "archetype": "rigger"},
+        "prop": {"height_cm": 100, "height_over_width": 1.0, "taper": 1.0, "top_heaviness": 0.5},
+        "env_piece": {"height_cm": 800, "height_over_width": 1.0, "taper": 0.95, "top_heaviness": 0.5}
+      }
+    },
+    "barrow": {
+      "display_name": "Ashgrave Barrow",
+      "description": "The burial complex beneath the Sunken Field: corbelled passages, ossuaries, side chambers, the Warden's hall, sarcophagi, skull piles and Antiga Alexandria's crescent-and-star on rotting banners.",
+      "mood": "A mass grave older than the war: low and heavy, damp stone, bone and rust, sickly moss, torchlight pools and the pale mint glow of the restless dead.",
+      "references": {
+        "folders": ["Cidade/Sombrio", "Cidade/Interiores", "Undead", "DGs"],
+        "notes": "Sombrio (20): L 0.30 and 51% near black, the darkest folder. Interiores (36): L 0.33, 42% near black, warm +0.82 (torch-lit). Undead (66): L 0.36, 37% near black, palette #211815/#382e25/#6e6253 with muted yellow-green #8b8974. DGs: moss on treads, roots into terraces (environment review 9)."
+      },
+      "palette": {
+        "primary": "#5c5a50",
+        "secondary": "#c4b89a",
+        "accent": "#5a2a24",
+        "metal": "#7a4a2e",
+        "glow": "#9ef0b8",
+        "shadow": "#211815"
+      },
+      "value_key": {
+        "key": "low",
+        "median": 0.28,
+        "near_black": [0.4, 0.6],
+        "near_white": [0.0, 0.03],
+        "notes": "Low key is right here (environment review 8.2: 30-50% near black for dungeons), with light pools as the focus; never crush to #000 (shadow floor about #0a0a0c)."
+      },
+      "saturation": {
+        "chroma_median": 0.025,
+        "chroma_max": 0.12,
+        "notes": "Bone, stone and rust stay muted; the grave light and torches are the only chroma."
+      },
+      "shape_language": {
+        "dominant_angles_deg": [0, 90, 45],
+        "curvature": 0.35,
+        "verticality": 0.2,
+        "notes": "Low, heavy and corbelled: squat round arches, stepped corbels, slumped courses, tumbled stones; broken symmetry everywhere."
+      },
+      "proportions": {
+        "passage_width_cm": [180, 300],
+        "passage_height_cm": [220, 320],
+        "hall_height_cm": [500, 900],
+        "corbel_step_cm": [15, 25],
+        "sarcophagus_length_cm": [200, 240],
+        "sarcophagus_width_cm": [80, 100],
+        "rubble_course_cm": [15, 35]
+      },
+      "detail_density": 0.45,
+      "detail_notes": "Clutter concentrates at wall feet and in niches (bones, shards, rusted blades); walls are calmer; soot above every torch.",
+      "families": [
+        "Stone_Barrow", "Stone_Rock", "Stone_Fieldstone", "Bone_Aged", "Bone_Stained", "Metal_Rust", "Metal_Bronze",
+        "Cloth_FadedCrimson", "Cloth_GraveShroud", "Moss_Sickly", "Ground_Mud", "Wood_Timber", "Glow_Grave", "Glow_Ember", "Glow_Candle"
+      ],
+      "default_families": {
+        "primary": "Stone_Barrow",
+        "secondary": "Bone_Aged",
+        "accent": "Cloth_FadedCrimson",
+        "metal": "Metal_Rust",
+        "glow": "Glow_Grave",
+        "shadow": "Bone_Stained"
+      },
+      "lighting_mood": "night",
+      "proposal_defaults": {
+        "prop": {"height_cm": 90, "height_over_width": 0.8, "taper": 1.0, "top_heaviness": 0.45},
+        "env_piece": {"height_cm": 400, "height_over_width": 0.9, "taper": 0.9, "top_heaviness": 0.5}
+      }
+    },
+    "cult": {
+      "display_name": "Duskwatch Tower (the eclipse cult)",
+      "description": "The half-collapsed signal tower on high ground, repurposed by the forbidden-magic cult: a buttressed platform, rune circle, braziers of green fire and violet standards.",
+      "mood": "Eclipse-chasers at work: violet cloth and green fire against scorched grey stone and a darkening sky; tall, narrow and ringed.",
+      "references": {
+        "folders": ["Portais", "Cenarios/Mistico", "Cidade/Misticos", "Inimigos/Demonios"],
+        "notes": "Portais (33): L 0.32, 42% near black, chroma p90 0.079 and blue/azure 26% of hue weight: one glowing event in a dark frame (environment review 9: a rift as the only saturated accent). Cenarios/Mistico (24) palette carries dark rich violet #462a56 and magenta #935381. Cidade/Misticos (35): blue 20%."
+      },
+      "palette": {
+        "primary": "#5a5652",
+        "secondary": "#4a2c5a",
+        "accent": "#7a3cff",
+        "metal": "#c39b60",
+        "glow": "#7cff5a",
+        "shadow": "#2b1f2d"
+      },
+      "value_key": {
+        "key": "low",
+        "median": 0.32,
+        "near_black": [0.35, 0.5],
+        "near_white": [0.0, 0.04],
+        "notes": "Dusk or storm frames with the fire as the focal light pool."
+      },
+      "saturation": {
+        "chroma_median": 0.03,
+        "chroma_max": 0.2,
+        "notes": "The one place where a vivid accent is allowed in quantity: the green fire. Violet is light-borne (runes), the cloth stays deep."
+      },
+      "shape_language": {
+        "dominant_angles_deg": [90, 75],
+        "curvature": 0.5,
+        "verticality": 0.85,
+        "notes": "Tall and narrow with circles: eclipse rings, rune circles, ring-headed staffs, pointed hoods and long sleeves (characters review 4.3); the ruined tower is a broken vertical."
+      },
+      "proportions": {
+        "tower_height_m": [18, 26],
+        "rune_circle_diameter_m": [6, 10],
+        "eclipse_ring_cm": 38,
+        "standard_height_cm": [300, 450]
+      },
+      "detail_density": 0.5,
+      "detail_notes": "Ritual clutter (charms, cords, censers, candles) concentrates round the circle; the ruin itself is coarse.",
+      "families": [
+        "Stone_DuskwatchRubble", "Stone_Rock", "Stone_Fieldstone", "Cloth_Violet", "Cloth_CultRobe", "Cloth_Plum", "Metal_Bronze",
+        "Metal_SteelBlackened", "Metal_Rust", "Bone_Aged", "Wood_Weathered", "Ground_Scorched", "Glow_CultFire", "Glow_Rune", "Glow_Candle"
+      ],
+      "default_families": {
+        "primary": "Stone_DuskwatchRubble",
+        "secondary": "Cloth_Violet",
+        "accent": "Cloth_Plum",
+        "metal": "Metal_Bronze",
+        "glow": "Glow_CultFire",
+        "shadow": "Cloth_CultRobe"
+      },
+      "lighting_mood": "dusk",
+      "proposal_defaults": {
+        "npc": {"height_cm": 185, "heads_tall": 8.0, "shoulder_to_hip": 1.05, "height_over_width": 4.2, "hem_flare": 1.3, "archetype": "cultist_warlock"},
+        "prop": {"height_cm": 160, "height_over_width": 2.0, "taper": 0.8, "top_heaviness": 0.55},
+        "env_piece": {"height_cm": 2200, "height_over_width": 3.0, "taper": 0.85, "top_heaviness": 0.4}
+      }
+    },
+    "undead": {
+      "display_name": "The Sunken Field and the restless dead",
+      "description": "The scorched, sunken battlefield of the Last War: headstones, ringed crosses, soldiers' graves, broken columns, rusted blades and tattered standards, where wights rise in incursions.",
+      "mood": "The royal army, broken: the Warrior's heraldry faded on bone and rust, rotted cloth in fog, pale mint grave light in the sockets.",
+      "references": {
+        "folders": ["Undead", "Eventos", "Inimigos/Humanoides normais"],
+        "notes": "Undead (66): L 0.36, 37% near black, chroma 0.025, warm +0.69 (bone and rust are warm; the cold is in the light). Eventos (61): L 0.37, 37% near black: dark ruins against warm/cool cloud splits."
+      },
+      "palette": {
+        "primary": "#c4b89a",
+        "secondary": "#4a4636",
+        "accent": "#5a2a24",
+        "metal": "#7a4a2e",
+        "glow": "#9ef0b8",
+        "shadow": "#211815"
+      },
+      "value_key": {
+        "key": "low",
+        "median": 0.35,
+        "near_black": [0.3, 0.45],
+        "near_white": [0.0, 0.05],
+        "notes": "Fog mood: blacks lifted to about #1a1c20, towers and crosses as grey cut-outs in layers."
+      },
+      "saturation": {
+        "chroma_median": 0.025,
+        "chroma_max": 0.12,
+        "notes": "Desaturated (fog grade 0.8); the grave light keeps full saturation."
+      },
+      "shape_language": {
+        "dominant_angles_deg": [90, 70, 15],
+        "curvature": 0.3,
+        "verticality": 0.55,
+        "notes": "The same royal shapes, broken: asymmetric, sagging, torn hems in irregular strips (never a regular sawtooth), a forward stoop of 15-20 degrees (characters review 4.3)."
+      },
+      "proportions": {
+        "headstone_height_cm": [60, 140],
+        "ringed_cross_height_cm": [150, 260],
+        "stoop_deg": [15, 20],
+        "grave_spacing_m": [1.5, 4]
+      },
+      "detail_density": 0.4,
+      "detail_notes": "Sparse field furniture in clusters with gaps; detail on the figures (bone overlays, mail tatters), not on the ground.",
+      "families": [
+        "Bone_Aged", "Bone_Stained", "Cloth_GraveShroud", "Cloth_FadedCrimson", "Metal_Rust", "Metal_SteelBlackened", "Stone_Fieldstone",
+        "Stone_Barrow", "Ground_Scorched", "Ground_Mud", "Moss_Sickly", "Leather_Umber", "Glow_Grave"
+      ],
+      "default_families": {
+        "primary": "Bone_Aged",
+        "secondary": "Cloth_GraveShroud",
+        "accent": "Cloth_FadedCrimson",
+        "metal": "Metal_Rust",
+        "glow": "Glow_Grave",
+        "shadow": "Ground_Scorched"
+      },
+      "lighting_mood": "fog",
+      "proposal_defaults": {
+        "npc": {"height_cm": 175, "heads_tall": 7.5, "shoulder_to_hip": 1.3, "height_over_width": 3.4, "hem_flare": 1.1, "archetype": "undead_wight"},
+        "prop": {"height_cm": 110, "height_over_width": 1.5, "taper": 0.9, "top_heaviness": 0.5},
+        "env_piece": {"height_cm": 250, "height_over_width": 1.6, "taper": 0.85, "top_heaviness": 0.55}
+      }
+    }
+  }
+}

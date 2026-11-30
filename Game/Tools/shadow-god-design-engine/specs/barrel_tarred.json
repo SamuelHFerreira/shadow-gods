@@ -1,0 +1,9 @@
+{
+  "kind": "barrel",
+  "name": "Barrel_Tarred_A",
+  "kit": "Props",
+  "seed": 3,
+  "params": {"height_cm": 92.0, "bulge_radius_cm": 30.0, "end_radius_cm": 25.0, "staves": 18},
+  "inspired_by": ["Coopered oak casks: tapered staves, four iron hoops, chime-set heads"],
+  "notes": "Movable prop (no Nanite, 26-DOP collision). Wood_Tarred staves, Metal_IronCast hoops."
+}
