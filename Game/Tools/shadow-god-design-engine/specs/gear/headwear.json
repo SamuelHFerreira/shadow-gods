@@ -1,0 +1,21 @@
+{"kind": "gear", "name": "Gear_Headwear", "kit": "Gear", "seed": 11,
+ "notes": "Helmets and hats (characters review 7, H-). Head frame.",
+ "params": {"pieces": [
+  {"name": "Gear_GreatHelm", "piece": "great_helm", "frame": "head", "catalogue": "H-01"},
+  {"name": "Gear_HornedHelm", "piece": "horned_helm", "frame": "head", "catalogue": "H-03"},
+  {"name": "Gear_KettleHat", "piece": "kettle_hat", "frame": "head", "catalogue": "H-04",
+   "variants": [{"suffix": "_Rust", "roles": {"iron": "Metal_Rust", "edge": "Metal_IronCast"}}]},
+  {"name": "Gear_Tricorn", "piece": "tricorn", "frame": "head", "catalogue": "H-11"},
+  {"name": "Gear_TricornTorn", "piece": "tricorn", "frame": "head", "catalogue": "H-11",
+   "params": {"torn": true, "crushed": 0.8, "cockade": false},
+   "roles": {"felt": "Cloth_SootCanvas", "braid": "Metal_Brass"}},
+  {"name": "Gear_TopHat", "piece": "top_hat", "frame": "head", "catalogue": "H-18"},
+  {"name": "Gear_WideHat", "piece": "wide_hat", "frame": "head", "catalogue": "H-20"},
+  {"name": "Gear_Cavalier", "piece": "cavalier_hat", "frame": "head", "catalogue": "H-22"},
+  {"name": "Gear_PeakedCap", "piece": "peaked_cap", "frame": "head", "catalogue": "H-19"},
+  {"name": "Gear_HeraldCap", "piece": "peaked_cap", "frame": "head", "catalogue": "H-19",
+   "params": {"feather": true, "badge": true, "visor": 3.5},
+   "roles": {"cloth": "Cloth_Crimson", "badge": "Metal_Gilt", "visor": "Leather_Oiled"}},
+  {"name": "Gear_Circlet", "piece": "circlet", "frame": "head", "catalogue": "H-21", "params": {"rx": 11.2, "ry": 9.8, "z": 6.0},
+   "roles": {"gem": "Glow_Shrine"}}
+ ]}}

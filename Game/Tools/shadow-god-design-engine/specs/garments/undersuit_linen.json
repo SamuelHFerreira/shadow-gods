@@ -1,0 +1,16 @@
+{
+  "kind": "garment",
+  "name": "Undersuit_Linen",
+  "kit": "Garments",
+  "seed": 3,
+  "params": {
+    "bodies": ["Manny", "Quinn"],
+    "body_split": true,
+    "pieces": [
+      {"name": "Tunic", "type": "tunic", "slot": "Cloth_Linen"},
+      {"name": "Trousers", "type": "trousers", "slot": "Cloth_CharcoalWool"},
+      {"name": "Boots", "type": "boots", "slot": "Leather_Oiled"}
+    ]
+  },
+  "notes": "The proof undersuit (characters review 8, U-01/U-02/F-01): a linen tunic with sleeves to the wrist and a slight flare at the hip hem, wool trousers to the ankle, calf boots with a welted sole. Each garment is recoloured at runtime from its blueprint family."
+}
