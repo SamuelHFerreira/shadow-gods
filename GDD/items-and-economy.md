@@ -54,6 +54,15 @@ Sorcerer and Rogue).
 | `Item_HealingPotion` | - | Drink (F): heals 50% / 40% / 35% of max health on Easy / Normal / Hard; topped up for free at the shrine and on respawn |
 | `Item_StaminaTonic` | - | Drink (G): refills stamina |
 
+**Data-driven gear and consumables.** New gear needs no effect class: its `EquipStats` column
+(`AttackPower=4;MaxPoise=5`) is applied through one generic effect while it is worn. Consumables
+other than the potion and the tonic use the **consumable slot**: C uses the selected one, V
+selects the next one held, and the HUD shows it under the gold line ("Vent Salts x2 [C]   1/3
+[V]"). Using one takes 0.7 s, and a stagger interrupts it, as with a potion. What it does comes from
+its `UseEffect`: `Heal` and `Restore` give back a fraction of health, stamina, mana or poise at
+once; `Buff` adds stats for a time; `HealOverTime` gives back a fraction of health once a second
+over its duration. Column details: `data-dictionary.md`, "Item effect and shop columns".
+
 **The off hand decides the guard.** Every class can raise a guard (hold right mouse), but how
 much of a blocked frontal hit gets through, and what it costs in stamina, depends on what the
 character holds (`UExecCalc_Damage::GetGuardValues`):
@@ -133,9 +142,13 @@ one.
   `Item_HolySymbol` and `Item_ChainmailArmor`; `Class_Bailiff` to `Item_RogueDaggers` and
   `Item_ClothArmor`.
 - The new consumables (`Item_VentSalts`, `Item_Slagcake`, `Item_DreamTea`, `Item_RainTea`,
-  `Item_ReckoningGin`, `Item_SaltwortPoultice`, `Item_EmberDraught`, `Item_DilutedDrop`) need
-  timed effects and heal-over-time (`needs: NewEffect`) and input bindings beyond today's F
-  (potion) and G (tonic).
+  `Item_ReckoningGin`, `Item_SaltwortPoultice`, `Item_EmberDraught`, `Item_DilutedDrop`) are
+  plain `UseEffect` rows used from the consumable slot (C, V to pick); their columns are listed in
+  `data-dictionary.md`, "Item effect and shop columns". New gear writes its bonuses as `EquipStats`
+  (the "While worn" column below, e.g. `AttackPower=4;MaxPoise=5`). What still `needs: NewEffect`
+  (its advanced part) is marked so below: resistances, procs, auras and drain changes.
+- A shop row can wait for a world event (`RequiredWorldEvent`, e.g. stock that appears once a
+  kingdom's choice is made); price changes are `needs: WorldVariant`'s extended part.
 - Materials (`Item_VeinglassShard`, `Item_SloughScale`) use the existing `Material` item type and
   quest keys (`Item_ToothToken`) the existing `QuestItem` type. `Item_WayfindersCharm` is a worn
   accessory instead.
@@ -168,8 +181,8 @@ are +2/+3 and +1..+3 at 25-70). Restrictions list promoted classes with their ba
 | `Item_GuildPlate` | Armor | Body | `Class_Warrior`, `Class_Cleric`, `Class_Runesmith`, `Class_Veinwarden` | 180 | +4 Defense, +10 Max Poise |
 | `Item_QuiltedAshcoat` | Armor | Body | — | 150 | +3 Defense, +10 Max Stamina |
 | `Item_AshMask` | Armor (accessory) | Accessory | — | 140 | +15 Max Stamina; ash-storms and steam vents don't blind or choke the wearer (`needs: NewEffect`) |
-| `Item_VentSalts` | Consumable | None | — | 18 | Sniffed: +20 Max Poise for 30 s (`needs: NewEffect`: a timed buff consumable) |
-| `Item_Slagcake` | Consumable | None | — | 12 | Eaten: restores 15% of max health over 10 s (`needs: NewEffect`: heal over time) |
+| `Item_VentSalts` | Consumable | None | — | 18 | Sniffed: +20 Max Poise for 30 s (`Buff`, `MaxPoise=20`, 30 s) |
+| `Item_Slagcake` | Consumable | None | — | 12 | Eaten: restores 15% of max health over 10 s (`HealOverTime`, `Health=0.15`, 10 s) |
 
 #### Materials
 
@@ -242,8 +255,8 @@ All of this is flavour: the game keeps one currency, and every shop below prices
 | `Item_OilclothJerkin` | Armor | Body | — | 220 | +4 Defense (layered halfling oilcloth; the unrestricted Tier II body armour) |
 | `Item_WardensMantle` | Armor | Body | `Class_Veinwarden` | (promotion; value 260) | +5 Defense, +20 Max Mana (storm-glass lamellar bound in felt over grey gauze; `Class_Veinwarden`'s starting item) |
 | `Item_ReefPearlCharm` | Armor | Accessory | — | 180 | +30 Max Mana |
-| `Item_DreamTea` | Consumable | None | — | 18 | Restores 40% of max mana; for 30 s, Dreamwrack drain is halved (`needs: NewEffect`) |
-| `Item_RainTea` | Consumable | None | — | 14 | Heals 30% of max health over 10 s (`needs: NewEffect`) |
+| `Item_DreamTea` | Consumable | None | — | 18 | Restores 40% of max mana (`Restore`, `Mana=0.4`); for 30 s, Dreamwrack drain is halved (`needs: NewEffect`, advanced part) |
+| `Item_RainTea` | Consumable | None | — | 14 | Heals 30% of max health over 10 s (`HealOverTime`, `Health=0.3`, 10 s) |
 | `Item_WayfindersCharm` | Armor | Accessory | — | not sold (value 40); `Quest_TW_WayfindersKnotTied`'s reward | +5 Max Stamina. Carried, it lets an own ship of any class fly the Thistle Gales (`needs: ContinentVoyage`) |
 
 #### Materials
@@ -313,10 +326,10 @@ Tidemarch counts in **tallies** (split, notched sticks: each party keeps half, a
 | `Item_NotarysCoat` | Armor | Body | `Class_Sorcerer`, `Class_Rogue`, `Class_Bailiff`, `Class_Cleric` | 150 | +3 Defense, +15 Max Mana |
 | `Item_NotarysBands` | Armor | Accessory | — | 140 | +20 Max Stamina; also `Quest_TM_ForgeriesProtected`'s reward |
 | `Item_PocketLedger` | Armor | Accessory | `Class_Bailiff` | not sold (value 220; the Bailiff's promotion) | +2 Attack Power; writ-marked targets take 10% more damage (`needs: NewEffect`) |
-| `Item_ReckoningGin` | Consumable | None | — | 22 | Drink: +20 Max Poise and -2 Defense for 60 s (`needs: NewEffect`: a timed buff, and a consumable key) |
-| `Item_SaltwortPoultice` | Consumable | None | — | 18 | Apply: heals 30% of max health over 10 s (`needs: NewEffect`: heal over time, and a consumable key); `Quest_TM_SaltwortReturn` gives three |
+| `Item_ReckoningGin` | Consumable | None | — | 22 | Drink: +20 Max Poise and -2 Defense for 60 s (`Buff`, `MaxPoise=20;Defense=-2`, 60 s) |
+| `Item_SaltwortPoultice` | Consumable | None | — | 18 | Apply: heals 30% of max health over 10 s (`HealOverTime`, `Health=0.3`, 10 s); `Quest_TM_SaltwortReturn` gives three |
 
-Notes. `Item_BoardingAxe` is also `Quest_TM_WagerWon`'s reward. `Item_PocketLedger` is to the Bailiff what `Item_CaptainsGreatcoat` is to the Captain: granted by the promotion, never sold. The new consumables need input bindings beyond today's F (potion) and G (tonic).
+Notes. `Item_BoardingAxe` is also `Quest_TM_WagerWon`'s reward. `Item_PocketLedger` is to the Bailiff what `Item_CaptainsGreatcoat` is to the Captain: granted by the promotion, never sold. The new consumables are used from the consumable slot (C; V picks the next).
 
 #### Shops
 
@@ -378,8 +391,8 @@ only: shops and quest rewards use the game's one currency. Dragon-sworn players 
 | `Item_GiltScaleMail` | Armor | Body | `Class_Warrior`, `Class_Runesmith`, `Class_Cleric`, `Class_Veinwarden` | 360 | +6 Defense |
 | `Item_WhiteScaleCloak` | Armor | Body | — | 340 | +5 Defense; resistance to magic damage and reduced fall damage (`needs: NewEffect`) |
 | `Item_SunglassLens` | Armor | Accessory | — | 260 | +30 Max Mana; faster mana regeneration in Wound-light (`needs: NewEffect`) |
-| `Item_EmberDraught` | Consumable | None | — | 25 | Drink: +3 Attack Power for 30 s (`needs: NewEffect`) |
-| `Item_DilutedDrop` | Consumable | None | — | 30 | Drink: +25 Max Health for 120 s (`needs: NewEffect`); illegal, sold under the counter |
+| `Item_EmberDraught` | Consumable | None | — | 25 | Drink: +3 Attack Power for 30 s (`Buff`, `AttackPower=3`, 30 s) |
+| `Item_DilutedDrop` | Consumable | None | — | 30 | Drink: +25 Max Health for 120 s (`Buff`, `MaxHealth=25`, 120 s); illegal, sold under the counter |
 | `Item_SloughScale` | Material | None | — | 40 | None: a crafting material (ItemType `Material`, which exists; until a crafting loop exists it sells back at half value) |
 | `Item_ToothToken` | QuestItem | None | — | not sold (value 0) | None: lets any own ship sail the Outflow (`world-map.md`); `Quest_SW_ToothToken`'s reward (ItemType `QuestItem`) |
 
