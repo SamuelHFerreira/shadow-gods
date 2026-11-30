@@ -1,6 +1,9 @@
-Name,ContinentID,DisplayName,LevelAsset,bPlayable,GDDSummary,TravelMapPosition
-Continent_Valcrest,Continent_Valcrest,Valcrest Reach,/Game/Maps/Continent_01/Continent_01_P.Continent_01_P,true,The last human kingdom - King Eric's domain.,"(X=0.500000,Y=0.500000)"
-Continent_Duskmere,Continent_Duskmere,Duskmere,,false,Haunted moors and swamps tied to the Shadow God.,"(X=0.300000,Y=0.250000)"
-Continent_Ashveil,Continent_Ashveil,Ashveil Peaks,,false,Volcanic peaks and dwarven forge-cities.,"(X=0.700000,Y=0.200000)"
-Continent_Thistlewind,Continent_Thistlewind,Thistlewind Isles,,false,Jungle archipelago of halflings and elves.,"(X=0.200000,Y=0.750000)"
-Continent_Kharsad,Continent_Kharsad,Kharsad Dunes,,false,Deserts of the Beastkin tribes and forbidden-magic cultists.,"(X=0.750000,Y=0.700000)"
+Name,ContinentID,DisplayName,LevelAsset,bPlayable,GDDSummary,TravelMapPosition,DataFolder,SiteOrigin,DefaultRespawnID
+Continent_Valcrest,Continent_Valcrest,Valcrest Reach,/Game/Maps/Continent_01/Continent_01_P.Continent_01_P,true,The last free human kingdom - King Eric's domain.,"(X=0.500000,Y=0.500000)",WorldThread,"(X=0.000000,Y=0.000000,Z=0.000000)",POI_MillhavenShrine
+Continent_Duskmere,Continent_Duskmere,Duskmere,,false,Haunted moors and swamps tied to the Shadow God.,"(X=0.300000,Y=0.250000)",,"(X=0.000000,Y=0.000000,Z=0.000000)",
+Continent_Ashveil,Continent_Ashveil,Ashveil Peaks,,false,The dwarven kingdom of the Anvil-Throne: forge-cities round the Nail of a chained god.,"(X=0.700000,Y=0.200000)",Ashveil,"(X=15000000.000000,Y=15000000.000000,Z=0.000000)",POI_BallastHallOfHours
+Continent_Tidemarch,Continent_Tidemarch,Tidemarch,,false,The human kingdom that paid the gods: a city below the sea inside a ring-dyke.,"(X=0.080000,Y=0.400000)",Tidemarch,"(X=4000000.000000,Y=-25000000.000000,Z=0.000000)",POI_MoonhytheSettlingBench
+Continent_Thistlewind,Continent_Thistlewind,Thistlewind Isles,,false,The elven kingdom in the eye of a storm that never ends; halflings by treaty.,"(X=0.200000,Y=0.750000)",Thistlewind,"(X=-15000000.000000,Y=-15000000.000000,Z=0.000000)",POI_HushEchoWell
+Continent_Kharsad,Continent_Kharsad,Kharsad Dunes,,false,Deserts of the Beastkin tribes and forbidden-magic cultists.,"(X=0.750000,Y=0.700000)",,"(X=0.000000,Y=0.000000,Z=0.000000)",
+Continent_Sunwound,Continent_Sunwound,The Sunwound,,false,The Dragon kingdom of Arkhmuth on the rim of the wound that killed Tera.,"(X=0.940000,Y=0.450000)",Sunwound,"(X=0.000000,Y=28000000.000000,Z=0.000000)",POI_GildmawShineAltar
+Continent_Proving,Continent_Proving,The Proving,,false,"Test site, not on the travel map: a small island far out, for site, voyage and far-from-origin tests.","(X=0.000000,Y=0.000000)",Proving,"(X=-30000000.000000,Y=0.000000,Z=0.000000)",POI_ProvingShrine

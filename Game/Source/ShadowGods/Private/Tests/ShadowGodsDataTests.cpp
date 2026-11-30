@@ -37,6 +37,7 @@ namespace ShadowGodsDataTests
 			{ TEXT("DT_Items"), FST_ItemDefinition::StaticStruct() },
 			{ TEXT("DT_Shop_Starting"), FST_ShopEntry::StaticStruct() },
 			{ TEXT("DT_Continents"), FST_ContinentDefinition::StaticStruct() },
+			{ TEXT("DT_Lanes"), FST_SkyLane::StaticStruct() },
 			{ TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct() },
 		};
 	}
@@ -46,27 +47,36 @@ namespace ShadowGodsDataTests
 		return UShadowGodsDataSubsystem::LoadTable(GetTransientPackage(), Name, Struct, Problems);
 	}
 
-	/** Raw CSV cells by row name and column, to compare against what the importer resolved. */
+	/** Raw CSV cells by row name and column - the base CSV and every continent part - to compare against what the importer resolved. */
 	TMap<FName, TMap<FString, FString>> ReadRawCsv(const TCHAR* Name)
 	{
 		TMap<FName, TMap<FString, FString>> Result;
-		FString Text;
-		if (!FFileHelper::LoadFileToString(Text, *FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data"), FString(Name) + TEXT(".csv"))))
+		TArray<FString> Files = { FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data"), FString(Name) + TEXT(".csv")) };
+		if (const TCHAR* PartName = UShadowGodsDataSubsystem::GetPartName(Name))
 		{
-			return Result;
+			Files.Append(UShadowGodsDataSubsystem::GetPartFiles(PartName));
 		}
-		const FCsvParser Parser(MoveTemp(Text));
-		const FCsvParser::FRows& Rows = Parser.GetRows();
-		if (Rows.Num() < 2)
+		for (const FString& File : Files)
 		{
-			return Result;
-		}
-		for (int32 RowIndex = 1; RowIndex < Rows.Num(); ++RowIndex)
-		{
-			TMap<FString, FString>& Cells = Result.Add(FName(Rows[RowIndex][0]));
-			for (int32 Column = 0; Column < Rows[0].Num() && Column < Rows[RowIndex].Num(); ++Column)
+			FString Text;
+			if (!FFileHelper::LoadFileToString(Text, *File))
 			{
-				Cells.Add(Rows[0][Column], Rows[RowIndex][Column]);
+				continue;
+			}
+			const FCsvParser Parser(MoveTemp(Text));
+			const FCsvParser::FRows& Rows = Parser.GetRows();
+			for (int32 RowIndex = 1; RowIndex < Rows.Num(); ++RowIndex)
+			{
+				const FName RowName(Rows[RowIndex][0]);
+				if (Result.Contains(RowName))
+				{
+					continue; // the first definition is the one the table keeps
+				}
+				TMap<FString, FString>& Cells = Result.Add(RowName);
+				for (int32 Column = 0; Column < Rows[0].Num() && Column < Rows[RowIndex].Num(); ++Column)
+				{
+					Cells.Add(Rows[0][Column], Rows[RowIndex][Column]);
+				}
 			}
 		}
 		return Result;
