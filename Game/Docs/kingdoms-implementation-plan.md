@@ -59,7 +59,7 @@ Abbreviations used below for paths:
     - `INT` moves to DX12 SM6 with hardware ray-traced Lumen and virtual shadow maps.
 11. **`INT` and main have diverged in the same files.** `integration` rewrites `BuildLighting` (spawns `AShadowGodsSkyDirector`), `ShadowGodsSliceArt*`, `ShadowGodsArtReviewDirector.cpp` and `AShadowGodsGameState` (clock, one `FShadowGodsWeatherState`). It lacks main's SGDE horizon (`BuildHorizon`). **The refactor must start after `integration` is merged into main**, or it conflicts in every file it touches.
 12. **The autoplay bot is slice-specific.** It hard-codes Millhaven and Galeport for its shrine, trader and ferry, and stops at `bCompletedVerticalSlice`.
-13. **I do not know today's build times or memory use.** The subsystem logs "blockout built (%d blocks) in %.2f s" and "dressed the slice (%d triangles) in %.2f s". P0-A records these as the baseline.
+13. **I do not know today's build times or memory use.** The subsystem logs "blockout built (%d blocks) in %.2f s" and "dressed the slice (%d triangles) in %.2f s". P0-A records these as the baseline (done: see P0-A's status in 5.2; memory use is still unmeasured).
 
 ## 1. Architecture decision
 
@@ -430,6 +430,18 @@ Sizes: S < 300 lines, M 300-1,000, L 1,000-3,000, XL > 3,000. "Build" means the 
     - a rendered review shot of the Proving site;
     - client build time of the Proving site logged.
   - Size: L.
+  - **Status (2026-11-30): done** on its branch, in the 2.5 sequence (baseline test, blockout
+    builder, Valcrest as a site, dispatch, art base, roster and encounters with variants, AI
+    dormancy, the Proving). Baseline recorded on main and unchanged after every commit: headless
+    blockout 2,035 blocks (2,037 with the eclipse), 76 hill chunks, 20 NPCs, 31 enemies, 39 points
+    of interest; with the art plugin 1,232 blocks and 3,654,063 triangles (art 4.1-4.4 s, blockout
+    0.5-0.7 s). Autoplay (Easy, average, seed 1, Warrior) identical before and after: completed in
+    324.7 s, 0 deaths, level 7. The spike passed at 300 km (navmesh path, AI walk, physics, VSM and
+    Lumen; client build of the Proving 0.016 s); the one failure is the sky dome, a 200 km sphere
+    round the origin, which P1-S must move with the site. Numbers in
+    `vertical-slice-level-blockout.md`, "Sites". Proving's rows live in `DT_Roster.csv` and
+    `DT_Encounters.csv` until P0-B's parts loader moves them to `Continents/Proving/`; its landing
+    is not yet a mooring (P0-E, with the lanes).
 - **P0-B, quests and data (build).**
   - Goal: data parts loading, `Config/Tags`, the new `DT_Continents` columns and rows (all four continents plus Proving), `DT_Lanes.csv`, the new quest columns (`ExclusiveWithQuestIDs`, `AnyPrerequisiteQuestIDs`, `ObjectiveTimeLimitSeconds`; `EscortNpc` enum value reserved), Choice, AnyOf, LevelCap20, 3D `ReachLocation` (`|dz| < 400 cm`), `validate_data.py`.
   - Owns the second hot-spot row, `DATA/DT_Quests.csv`, `DATA/DT_Continents.csv`, `DATA/DT_Lanes.csv`, the `DATA/Continents/*` skeleton with headers, `REPO/Game/Config/Tags/*.ini` skeletons, `REPO/Game/Tools/validate_data.py`, `Docs/data-import-guide.md`, and new `Tests/ShadowGodsQuestFeatureTests.cpp`.

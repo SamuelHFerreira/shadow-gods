@@ -3,6 +3,7 @@
 #include "Items/ShadowGodsItemTypes.h"
 #include "World/ShadowGodsContinentTypes.h"
 #include "Quests/ShadowGodsQuestTypes.h"
+#include "World/ShadowGodsRosterTypes.h"
 #include "Engine/DataTable.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -23,6 +24,8 @@ void UShadowGodsDataSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Shops = LoadTable(this, TEXT("DT_Shop_Starting"), FST_ShopEntry::StaticStruct());
 	Continents = LoadTable(this, TEXT("DT_Continents"), FST_ContinentDefinition::StaticStruct());
 	Quests = LoadTable(this, TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct());
+	Roster = LoadTable(this, TEXT("DT_Roster"), FST_NpcSpawn::StaticStruct());
+	Encounters = LoadTable(this, TEXT("DT_Encounters"), FST_EncounterSpawn::StaticStruct());
 }
 
 UShadowGodsDataSubsystem* UShadowGodsDataSubsystem::Get(const UObject* WorldContextObject)

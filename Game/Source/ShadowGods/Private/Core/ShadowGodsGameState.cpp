@@ -21,6 +21,10 @@ void AShadowGodsGameState::SetWorldStateTag(FGameplayTag Tag, bool bActive)
 		return;
 	}
 
+	if (bActive == WorldStateTags.HasTagExact(Tag))
+	{
+		return;
+	}
 	if (bActive)
 	{
 		WorldStateTags.AddTag(Tag);
@@ -29,6 +33,12 @@ void AShadowGodsGameState::SetWorldStateTag(FGameplayTag Tag, bool bActive)
 	{
 		WorldStateTags.RemoveTag(Tag);
 	}
+	OnWorldStateTagsChanged.Broadcast(WorldStateTags);
+}
+
+void AShadowGodsGameState::OnRep_WorldStateTags()
+{
+	OnWorldStateTagsChanged.Broadcast(WorldStateTags);
 }
 
 void AShadowGodsGameState::BeginPlay()

@@ -44,7 +44,8 @@ private:
 	enum class EMood : uint8 { None, Explore, Combat, Boss, Silent };
 
 	void SetMood(EMood NewMood);
-	void SetAmbience(ShadowGodsSliceLayout::EArea NewArea);
+	/** Fades over to the ambience bed Bed (the site's, at the listener's pawn). */
+	void SetAmbience(FName Bed);
 	void Stinger(FName Sound);
 	void ScanThreats(double Now, const FVector& Center);
 	void TickCapture(double RealNow);
@@ -57,8 +58,7 @@ private:
 
 	bool bStarted = false;
 	EMood Mood = EMood::None;
-	ShadowGodsSliceLayout::EArea Area = ShadowGodsSliceLayout::EArea::Open;
-	bool bHasArea = false;
+	FName AmbienceBed;
 	double LastCombatTime = -100.0;
 	double LastBossTime = -100.0;
 	double NextScanTime = 0.0;

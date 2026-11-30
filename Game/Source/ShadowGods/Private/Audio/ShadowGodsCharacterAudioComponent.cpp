@@ -6,7 +6,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Items/ShadowGodsInventoryComponent.h"
 #include "ShadowGodsGameplayTags.h"
-#include "World/ShadowGodsSliceLayout.h"
+#include "World/ShadowGodsSliceWorldSubsystem.h"
 
 UShadowGodsCharacterAudioComponent::UShadowGodsCharacterAudioComponent()
 {
@@ -143,7 +143,8 @@ void UShadowGodsCharacterAudioComponent::TickFootsteps(float DeltaTime)
 		if (StrideProgress >= Stride)
 		{
 			StrideProgress = FMath::Fmod(StrideProgress, Stride);
-			const bool bStone = ShadowGodsSliceLayout::IsStoneUnderfoot(Location);
+			const UShadowGodsSliceWorldSubsystem* Sites = UShadowGodsSliceWorldSubsystem::Get(Owner);
+			const bool bStone = Sites && Sites->IsStoneUnderfoot(Location);
 			const float Volume = Owner->IsSprinting() ? 1.25f : (Speed < 300.f ? 0.7f : 1.f);
 			const FVector Foot = Location - FVector(0.f, 0.f, Owner->GetSimpleCollisionHalfHeight() * 0.9f);
 			Play(bStone ? TEXT("Footstep_Stone") : TEXT("Footstep_Dirt"), Volume * (Voice.bHeavy ? 1.3f : 1.f), 0.08f, &Foot);

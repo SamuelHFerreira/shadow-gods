@@ -29,8 +29,7 @@ namespace ShadowGodsSliceArtPrivate
 using namespace ShadowGodsSliceArtPrivate;
 
 FShadowGodsSliceArt::FShadowGodsSliceArt(UWorld& InWorld, UShadowGodsArtSubsystem& InArt, const FShadowGodsSliceArtLayout& InLayout, const TMap<FName, FVector>& InPointsOfInterest)
-	: World(InWorld)
-	, Art(InArt)
+	: FShadowGodsArtBuilderBase(InWorld, InArt)
 	, Layout(InLayout)
 	, PointsOfInterest(InPointsOfInterest)
 {
@@ -54,61 +53,6 @@ int32 FShadowGodsSliceArt::Build()
 }
 
 // --- infrastructure ----------------------------------------------------------------------------
-
-AActor* FShadowGodsSliceArt::Spawn(const FShadowGodsMeshBuilder& Builder, const TCHAR* Label, bool bMovable, bool bCastShadow, const FVector& Offset, float CullDistance, const FVector& Scale)
-{
-	if (Builder.IsEmpty())
-	{
-		return nullptr;
-	}
-	FActorSpawnParameters Params;
-	Params.ObjectFlags |= RF_Transient;
-	Params.Name = MakeUniqueObjectName(World.PersistentLevel, AActor::StaticClass(), FName(FString::Printf(TEXT("Art_%s"), Label)));
-	AActor* Actor = World.SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params);
-	if (!Actor)
-	{
-		return nullptr;
-	}
-	UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(Actor, TEXT("Mesh"));
-	Mesh->SetMobility(bMovable ? EComponentMobility::Movable : EComponentMobility::Static);
-	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Mesh->SetCanEverAffectNavigation(false);
-	Mesh->SetCastShadow(bCastShadow);
-	Mesh->SetRelativeLocation(Offset);
-	Mesh->SetRelativeScale3D(Scale);
-	if (CullDistance > 0.f)
-	{
-		Mesh->SetCullDistance(CullDistance);
-	}
-	Actor->SetRootComponent(Mesh);
-	Mesh->RegisterComponent();
-	Builder.Commit(Mesh, [this](FName Surface) { return MaterialFor(Surface); });
-	Triangles += Builder.NumTriangles();
-	return Actor;
-}
-
-UStaticMeshComponent* FShadowGodsSliceArt::SpawnKitProp(UStaticMesh& Mesh, const FTransform& Transform, const TCHAR* Label)
-{
-	FActorSpawnParameters Params;
-	Params.ObjectFlags |= RF_Transient;
-	Params.Name = MakeUniqueObjectName(World.PersistentLevel, AActor::StaticClass(), FName(FString::Printf(TEXT("Art_%s"), Label)));
-	AActor* Actor = World.SpawnActor<AActor>(AActor::StaticClass(), Transform, Params);
-	if (!Actor)
-	{
-		return nullptr;
-	}
-	UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(Actor, TEXT("Mesh"));
-	Component->SetMobility(EComponentMobility::Static);
-	Component->SetStaticMesh(&Mesh);
-	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Component->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
-	Component->SetCanEverAffectNavigation(false);
-	Component->SetGenerateOverlapEvents(false);
-	Actor->SetRootComponent(Component);
-	Component->SetWorldTransform(Transform);
-	Component->RegisterComponent();
-	return Component;
-}
 
 AActor* FShadowGodsSliceArt::SpawnShipActor(const TCHAR* Label, bool bMovable, const FVector& Location)
 {
@@ -136,73 +80,6 @@ FString FShadowGodsSliceArt::GetHarbourPropPath(const TCHAR* Name)
 UStaticMesh* FShadowGodsSliceArt::GetHarbourProp(const TCHAR* Name)
 {
 	return Art.GetStaticMesh(GetHarbourPropPath(Name));
-}
-
-AActor* FShadowGodsSliceArt::SpawnStaticMesh(UStaticMesh* Mesh, const TCHAR* Label, const FVector& Offset, bool bCastShadow)
-{
-	if (!Mesh)
-	{
-		return nullptr;
-	}
-	FActorSpawnParameters Params;
-	Params.ObjectFlags |= RF_Transient;
-	Params.Name = MakeUniqueObjectName(World.PersistentLevel, AActor::StaticClass(), FName(FString::Printf(TEXT("Art_%s"), Label)));
-	AActor* Actor = World.SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params);
-	if (!Actor)
-	{
-		return nullptr;
-	}
-	UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(Actor, TEXT("Mesh"));
-	Component->SetMobility(EComponentMobility::Static);
-	Component->SetStaticMesh(Mesh);
-	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Component->SetCanEverAffectNavigation(false);
-	Component->SetCastShadow(bCastShadow);
-	Component->SetRelativeLocation(Offset);
-	Actor->SetRootComponent(Component);
-	Component->RegisterComponent();
-	return Actor;
-}
-
-UMaterialInterface* FShadowGodsSliceArt::MaterialFor(FName Surface)
-{
-	if (UMaterialInterface** Found = Materials.Find(Surface))
-	{
-		return *Found;
-	}
-	UMaterialInterface* Result = Art.ResolveBuilderSurface(Surface);
-	Materials.Add(Surface, Result);
-	return Result;
-}
-
-void FShadowGodsSliceArt::SpawnLight(const FVector& Location, const FLinearColor& Color, float Intensity, float Radius, bool bFlicker, float FireVolume)
-{
-	FActorSpawnParameters Params;
-	Params.ObjectFlags |= RF_Transient;
-	APointLight* Point = World.SpawnActor<APointLight>(Location, FRotator::ZeroRotator, Params);
-	if (!Point)
-	{
-		return;
-	}
-	UPointLightComponent* Light = Cast<UPointLightComponent>(Point->GetLightComponent());
-	Light->SetMobility(EComponentMobility::Movable);
-	Light->SetLightColor(Color);
-	Light->SetIntensity(Intensity);
-	Light->SetAttenuationRadius(Radius);
-	Light->SetCastShadows(false);
-	if (bFlicker)
-	{
-		UShadowGodsLightFlickerComponent* Flicker = NewObject<UShadowGodsLightFlickerComponent>(Point);
-		Flicker->RegisterComponent();
-		Flicker->Setup(Light);
-	}
-	if (FireVolume > 0.f)
-	{
-		if (UShadowGodsAudioSubsystem* Audio = UShadowGodsAudioSubsystem::Get(&World))
-		{
-			Audio->AttachLoop(Point->GetRootComponent(), TEXT("Loop_Fire"), FireVolume);
-		}
-	}
 }
 
 // --- the citadel -------------------------------------------------------------------------------

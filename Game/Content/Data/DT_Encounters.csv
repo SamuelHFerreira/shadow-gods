@@ -1,0 +1,3 @@
+Name,EncounterID,EnemyClass,SpotID,Offset,Yaw,RequiredWorldEvents,BlockedByWorldEvents
+Proving_Wight_1,Encounter_Proving,/Script/ShadowGods.ShadowGodsEnemy_Undead,Spot_Proving_Field,"(X=0.000000,Y=-300.000000,Z=0.000000)",0.000000,,
+Proving_Wight_2,Encounter_Proving,/Script/ShadowGods.ShadowGodsEnemy_Undead,Spot_Proving_Field,"(X=0.000000,Y=300.000000,Z=0.000000)",0.000000,,

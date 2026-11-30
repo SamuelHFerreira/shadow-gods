@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "World/ShadowGodsArtBuilderBase.h"
 #include "World/ShadowGodsSliceLayout.h"
 
 class AActor;
@@ -81,9 +82,9 @@ namespace ShadowGodsCastleArt
  * the ruined Duskwatch tower and its cult circle, the barrow's masonry, the eclipse and the
  * clouds. Purely visual: every mesh has collision disabled and follows the blockout's footprints
  * (FShadowGodsSliceArtLayout), which keep their collision. Client-side only (see
- * UShadowGodsSliceWorldSubsystem::BuildArt).
+ * FShadowGodsSite_Valcrest::BuildArt). Valcrest's site frame is the identity.
  */
-class FShadowGodsSliceArt
+class FShadowGodsSliceArt : public FShadowGodsArtBuilderBase
 {
 public:
 	FShadowGodsSliceArt(UWorld& InWorld, UShadowGodsArtSubsystem& InArt, const FShadowGodsSliceArtLayout& InLayout, const TMap<FName, FVector>& InPointsOfInterest);
@@ -124,19 +125,10 @@ public:
 	static FString GetHarbourPropPath(const TCHAR* Name);
 
 private:
-	/** Spawns the builder's mesh; Offset moves it, CullDistance > 0 hides it beyond that range, Scale scales it about Offset. */
-	AActor* Spawn(const FShadowGodsMeshBuilder& Builder, const TCHAR* Label, bool bMovable = false, bool bCastShadow = true, const FVector& Offset = FVector::ZeroVector, float CullDistance = 0.f, const FVector& Scale = FVector::OneVector);
-	/** Spawns a static mesh from the art plugin (no collision, static) at Offset. */
-	AActor* SpawnStaticMesh(UStaticMesh* Mesh, const TCHAR* Label, const FVector& Offset = FVector::ZeroVector, bool bCastShadow = true);
-	UMaterialInterface* MaterialFor(FName Surface);
-	/** A static mesh from the art plugin at Transform (world): no collision, never moves. */
-	UStaticMeshComponent* SpawnKitProp(UStaticMesh& Mesh, const FTransform& Transform, const TCHAR* Label);
 	/** An empty actor (a root at Location) to hang a kit ship on (UShadowGodsAirshipComponent::Create). */
 	AActor* SpawnShipActor(const TCHAR* Label, bool bMovable, const FVector& Location = FVector::ZeroVector);
 	/** A Galeport harbour prop from the art plugin (GetHarbourPropPath); null when it lacks it. */
 	UStaticMesh* GetHarbourProp(const TCHAR* Name);
-	/** A point light; flickering ones are flames, and FireVolume > 0 gives them a crackling loop. */
-	void SpawnLight(const FVector& Location, const FLinearColor& Color, float Intensity, float Radius, bool bFlicker, float FireVolume = 0.f);
 
 	// The land (ShadowGodsSliceArtLand.cpp).
 	void BuildTerrain();
@@ -228,12 +220,8 @@ private:
 	/** A square belfry tower: clasping buttresses, paired belfry lancets, corner pinnacles, an octagonal spire. */
 	void AddBelfryTower(FShadowGodsMeshBuilder& Builder, const FVector& Base, float Half, float Height, float SpireHeight, FName Glow, FName Surface = ShadowGodsCastleArt::Stone);
 
-	UWorld& World;
-	UShadowGodsArtSubsystem& Art;
 	const FShadowGodsSliceArtLayout& Layout;
 	const TMap<FName, FVector>& PointsOfInterest;
-	TMap<FName, UMaterialInterface*> Materials;
-	int32 Triangles = 0;
 	/** Galeport's lamps (world), when drawn with the kit's lamp. */
 	TArray<FTransform> KitLamps;
 	/** Where each pier's mooring mast's cone is (world), by deck name. */
