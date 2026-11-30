@@ -36,6 +36,8 @@
 #include "Misc/Parse.h"
 #include "ProceduralMeshComponent.h"
 #include "World/ShadowGodsNavigationSystem.h"
+#include "World/ShadowGodsSkyDirector.h"
+#include "Misc/App.h"
 #include "NavigationSystem.h"
 #include "AI/NavigationSystemConfig.h"
 #include "GameFramework/WorldSettings.h"
@@ -1344,162 +1346,21 @@ void UShadowGodsSliceWorldSubsystem::BuildLighting()
 	FActorSpawnParameters Params;
 	Params.ObjectFlags |= RF_Transient;
 
-	// The dressed level (ShadowGodsArt) gets a darker dusk: lower sun, colder fill, volumetric fog,
-	// clouds.
-	const UShadowGodsArtSubsystem* Art = UShadowGodsArtSubsystem::Get(this);
-	const bool bMood = Art && Art->IsAvailable();
-
-	// A low autumn sun: the eclipse is coming, so the light is warm but long-shadowed.
-	if (ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector(0.f, 0.f, 3000.f), bMood ? FRotator(-9.f, 22.f, 0.f) : FRotator(-38.f, 35.f, 0.f), Params))
+	// The sun, moon, sky, clouds, fog, sky light, exposure and grade follow the replicated time of day
+	// and weather (AShadowGodsSkyDirector). Lumen's ray-traced global illumination fills the shade,
+	// so there are no fill lights. Headless runs (-nullrhi) draw nothing and skip it.
+	if (FApp::CanEverRender())
 	{
-		UDirectionalLightComponent* Light = Cast<UDirectionalLightComponent>(Sun->GetLightComponent());
-		Light->SetMobility(EComponentMobility::Movable);
-		Light->SetIntensity(bMood ? 4.f : 7.f);
-		Light->SetLightColor(bMood ? FLinearColor(1.f, 0.5f, 0.27f) : FLinearColor(1.f, 0.82f, 0.62f));
-		Light->bEnableLightShaftBloom = bMood;
-		Light->SetVolumetricScatteringIntensity(bMood ? 1.4f : 1.f);
-		Light->SetAtmosphereSunLight(true);
-		// The sun, not the fill light, drives forward shading / fog (avoids the engine's on-screen warning).
-		Light->SetForwardShadingPriority(1);
-		Light->SetDynamicShadowDistanceMovableLight(30000.f);
-		Light->SetDynamicShadowCascades(4);
-		Light->bCastCloudShadows = bMood;
-		// The sun also lights the far landscape, which is kept out of the fill lights' channel.
-		Light->SetLightingChannels(true, true, false);
-	}
-
-	if (AActor* Sky = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params))
-	{
-		USkyAtmosphereComponent* Atmosphere = NewObject<USkyAtmosphereComponent>(Sky, TEXT("SkyAtmosphere"));
-		Sky->SetRootComponent(Atmosphere);
-		if (bMood)
-		{
-			// Ash-laden dusk: more haze, a dimmer blue; distant ridges fade into it.
-			Atmosphere->SetMieScatteringScale(0.03f);
-			Atmosphere->SetMieAnisotropy(0.85f);
-			Atmosphere->SetRayleighScattering(FLinearColor(0.0331f, 0.0697f, 0.1649f) * 0.55f);
-			Atmosphere->SetAerialPespectiveViewDistanceScale(0.7f);
-		}
-		Atmosphere->RegisterComponent();
-	}
-
-	if (bMood)
-	{
-		// Clouds over the Vale, lit from below by the low sun (the engine's simple cloud material).
-		if (UMaterialInterface* CloudMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst")))
-		{
-			if (AActor* Clouds = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params))
-			{
-				UVolumetricCloudComponent* Cloud = NewObject<UVolumetricCloudComponent>(Clouds, TEXT("Clouds"));
-				Clouds->SetRootComponent(Cloud);
-				Cloud->SetMaterial(CloudMaterial);
-				Cloud->SetLayerBottomAltitude(2.2f);
-				Cloud->SetLayerHeight(6.f);
-				Cloud->RegisterComponent();
-			}
-		}
-		else
-		{
-			UE_LOG(LogShadowGods, Warning, TEXT("Slice builder: the engine's volumetric cloud material is missing; no clouds."));
-		}
-	}
-
-	if (ASkyLight* SkyLight = World->SpawnActorDeferred<ASkyLight>(ASkyLight::StaticClass(), FTransform::Identity, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
-	{
-		USkyLightComponent* Light = SkyLight->GetLightComponent();
-		Light->SetMobility(EComponentMobility::Movable);
-		Light->bRealTimeCapture = true;
-		Light->bLowerHemisphereIsBlack = false;
-		Light->SetLowerHemisphereColor(bMood ? FLinearColor(0.06f, 0.045f, 0.04f) : FLinearColor(0.12f, 0.08f, 0.05f));
-		Light->SetIntensity(bMood ? 0.95f : 1.5f);
-		SkyLight->FinishSpawning(FTransform::Identity);
-		Light->RecaptureSky();
-	}
-
-	// Shadow-less cool fill from the opposite side: without it every shadowed face rendered pure
-	// black in playtest screenshots (the runtime sky capture contributes little ambient).
-	if (ADirectionalLight* Fill = World->SpawnActor<ADirectionalLight>(FVector(0.f, 0.f, 3000.f), FRotator(-30.f, 215.f, 0.f), Params))
-	{
-		UDirectionalLightComponent* Light = Cast<UDirectionalLightComponent>(Fill->GetLightComponent());
-		Light->SetMobility(EComponentMobility::Movable);
-		Light->SetIntensity(bMood ? 0.9f : 2.2f);
-		Light->SetLightColor(bMood ? FLinearColor(0.45f, 0.55f, 0.9f) : FLinearColor(0.6f, 0.68f, 0.9f));
-		Light->SetCastShadows(false);
-		Light->SetAtmosphereSunLight(false);
-	}
-	// A weaker second fill for the faces turned from both (north-west walls were black).
-	if (bMood)
-	{
-		if (ADirectionalLight* Fill = World->SpawnActor<ADirectionalLight>(FVector(0.f, 0.f, 3000.f), FRotator(-25.f, 120.f, 0.f), Params))
-		{
-			UDirectionalLightComponent* Light = Cast<UDirectionalLightComponent>(Fill->GetLightComponent());
-			Light->SetMobility(EComponentMobility::Movable);
-			Light->SetIntensity(0.45f);
-			Light->SetLightColor(FLinearColor(0.6f, 0.58f, 0.7f));
-			Light->SetCastShadows(false);
-			Light->SetAtmosphereSunLight(false);
-		}
+		World->SpawnActor<AShadowGodsSkyDirector>(AShadowGodsSkyDirector::StaticClass(), FTransform::Identity, Params);
 	}
 
 	// The coming eclipse hangs over the Vale (GDD/continents/continent-01-valcrest.md): a dark disc
-	// high in the northern sky, ringed by a pale corona.
-	SpawnCosmetic(SphereMesh, EclipseCenter, FRotator::ZeroRotator, FVector(EclipseRadius / 50.f), FLinearColor(0.01f, 0.01f, 0.012f));
-	SpawnCosmetic(SphereMesh, EclipseCenter + FVector(900.f, 0.f, 0.f), FRotator::ZeroRotator, FVector(EclipseRadius * 1.09f / 50.f), FLinearColor(0.9f, 0.75f, 0.5f));
-
-	// Slight exposure compensation: the blockout reads better a little darker and moodier.
-	if (APostProcessVolume* PostProcess = World->SpawnActor<APostProcessVolume>(FVector::ZeroVector, FRotator::ZeroRotator, Params))
-	{
-		PostProcess->bUnbound = true;
-		FPostProcessSettings& Settings = PostProcess->Settings;
-		Settings.bOverride_AutoExposureBias = true;
-		Settings.AutoExposureBias = bMood ? -0.85f : -0.3f;
-		Settings.bOverride_VignetteIntensity = true;
-		Settings.VignetteIntensity = bMood ? 0.65f : 0.5f;
-		if (bMood)
-		{
-			// Muted, contrasty, cool shadows and warm highlights - the reference art's grade.
-			Settings.bOverride_ColorSaturation = true;
-			Settings.ColorSaturation = FVector4(0.82f, 0.82f, 0.82f, 1.f);
-			Settings.bOverride_ColorContrast = true;
-			Settings.ColorContrast = FVector4(1.12f, 1.12f, 1.12f, 1.f);
-			Settings.bOverride_ColorGainShadows = true;
-			Settings.ColorGainShadows = FVector4(0.9f, 0.95f, 1.08f, 1.f);
-			Settings.bOverride_ColorGainHighlights = true;
-			Settings.ColorGainHighlights = FVector4(1.06f, 1.f, 0.92f, 1.f);
-			Settings.bOverride_BloomIntensity = true;
-			Settings.BloomIntensity = 0.9f;
-			Settings.bOverride_FilmGrainIntensity = true;
-			Settings.FilmGrainIntensity = 0.12f;
-		}
-	}
-
-	if (AExponentialHeightFog* Fog = World->SpawnActor<AExponentialHeightFog>(FVector(0.f, 0.f, -200.f), FRotator::ZeroRotator, Params))
-	{
-		UExponentialHeightFogComponent* FogComponent = Fog->GetComponent();
-		FogComponent->SetFogDensity(bMood ? 0.009f : 0.006f);
-		FogComponent->SetFogInscatteringColor(bMood ? FLinearColor(0.13f, 0.1f, 0.13f) : FLinearColor(0.45f, 0.32f, 0.25f));
-		if (bMood)
-		{
-			// A thin haze over the Vale that thickens into the distance (the ridges and mountains
-			// fade into it), a low mist in its hollows, and the sun's glow through the haze.
-			FogComponent->SetFogHeightFalloff(0.16f);
-			FogComponent->SetStartDistance(2000.f);
-			FogComponent->SetFogMaxOpacity(0.94f);
-			FExponentialHeightFogData Mist;
-			Mist.FogDensity = 0.006f;
-			Mist.FogHeightFalloff = 0.9f;
-			Mist.FogHeightOffset = 0.f;
-			FogComponent->SetSecondFogData(Mist);
-			FogComponent->SetDirectionalInscatteringExponent(6.f);
-			FogComponent->SetDirectionalInscatteringStartDistance(4000.f);
-			FogComponent->SetDirectionalInscatteringColor(FLinearColor(0.9f, 0.42f, 0.18f) * 0.6f);
-			FogComponent->SetVolumetricFog(true);
-			FogComponent->SetVolumetricFogDistance(9000.f);
-			FogComponent->SetVolumetricFogScatteringDistribution(0.55f);
-			FogComponent->SetVolumetricFogExtinctionScale(1.2f);
-			FogComponent->SetVolumetricFogAlbedo(FColor(200, 185, 180));
-		}
-	}
+	// high in the northern sky, ringed by a pale corona. The dressed level draws it in the sky dome;
+	// the blockout's spheres sit in the same direction far beyond the clouds, so clouds pass in front.
+	constexpr float BeyondTheClouds = 30.f;
+	const FVector Eclipse = EclipseCenter * BeyondTheClouds;
+	SpawnCosmetic(SphereMesh, Eclipse, FRotator::ZeroRotator, FVector(EclipseRadius * BeyondTheClouds / 50.f), FLinearColor(0.01f, 0.01f, 0.012f));
+	SpawnCosmetic(SphereMesh, Eclipse + EclipseCenter.GetSafeNormal() * 900.f * BeyondTheClouds, FRotator::ZeroRotator, FVector(EclipseRadius * 1.09f * BeyondTheClouds / 50.f), FLinearColor(0.9f, 0.75f, 0.5f));
 
 	auto SpawnPointLight = [World, &Params](const FVector& Location, const FLinearColor& Color, float Intensity, float Radius)
 	{

@@ -124,11 +124,17 @@ private:
 	void ReanchorClock(double TotalHours, float HoursPerSecond);
 	float NormalHoursPerSecond() const;
 
-	UPROPERTY(Replicated)
+	UPROPERTY(ReplicatedUsing = OnRep_Clock)
 	FShadowGodsClockAnchor Clock;
 
-	UPROPERTY(Replicated)
+	UPROPERTY(ReplicatedUsing = OnRep_WeatherState)
 	FShadowGodsWeatherState WeatherState;
+
+	/** Clients log what the server sent (the anchor only changes when the time or speed is set). */
+	UFUNCTION()
+	void OnRep_Clock();
+	UFUNCTION()
+	void OnRep_WeatherState();
 
 	// Server-side schedule.
 	float DayLengthMinutes = ShadowGodsWorldClock::DefaultDayMinutes;

@@ -82,6 +82,18 @@ float AShadowGodsGameState::GetDayLengthMinutes() const
 	return Clock.HoursPerSecond > 0.f ? 24.f / Clock.HoursPerSecond / 60.f : 0.f;
 }
 
+void AShadowGodsGameState::OnRep_Clock()
+{
+	UE_LOG(LogShadowGods, Display, TEXT("World clock (from the server): %s, a day lasts %.1f real minutes."),
+		*ShadowGodsWorldClock::FormatClock(GetDayNumber(), GetTimeOfDayHours()), GetDayLengthMinutes());
+}
+
+void AShadowGodsGameState::OnRep_WeatherState()
+{
+	UE_LOG(LogShadowGods, Display, TEXT("Weather (from the server): turning %s over %.0f s."),
+		*ShadowGodsWorldClock::WeatherDisplayName(WeatherState.To).ToString(), WeatherState.BlendSeconds);
+}
+
 void AShadowGodsGameState::ReanchorClock(double TotalHours, float HoursPerSecond)
 {
 	Clock.ServerSeconds = GetServerWorldTimeSeconds();
