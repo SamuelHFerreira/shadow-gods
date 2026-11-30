@@ -69,6 +69,35 @@ Easy / Normal / Hard) stops the hit completely for a quarter of the stamina. The
 opens when the guard has been down for half a second, so tapping block repeatedly doesn't work.
 Too little stamina breaks the guard: the hit lands in full with double poise damage.
 
+## Ships (`Shop_Galeport_Shipyard`)
+
+Airships are items of type `Vessel`: never equipped, bought one of each from Shipbroker Oswin
+Larke at Galeport's shipyard. A ship lets its owner sail between the moorings they have charted;
+the most valuable one is their flagship and moors at a berth in Galeport. Plan, berths and voyages:
+`Game/Docs/galeport.md`, "Ships of one's own". Class facts (length, crew, the broker's lines, the
+kit mesh) live in `Source/ShadowGods/Public/Items/ShadowGodsVessels.h`.
+
+| ItemID | Class | Restricted to | Price | Captain's price |
+|---|---|---|---|---|
+| `Vessel_Petrel` | Petrel-class Aether Skiff, 9.4 m | — | 450 | 338 |
+| `Vessel_Tern` | Tern-class Courier Cutter, 21 m | — | 900 | 675 |
+| `Vessel_Kittiwake` | Kittiwake-class Passenger Packet, 36 m | — | 1500 | 1125 |
+| `Vessel_Cormorant` | Cormorant-class Merchant Lugger, 40 m | — | 2400 | 1800 |
+| `Vessel_Skua` | Skua-class Frigate, 48 m | `Class_Captain` | 3800 | 2850 |
+| `Vessel_Albatross` | Albatross-class Heavy Galleon, 58 m | `Class_Captain` | 5500 | 4125 |
+| `Vessel_WrensLantern` | Wren's Lantern, a Tern-class cutter | — | not sold (value 900) | `Quest_Cap_FirstCommand`'s reward |
+
+Rules (server-side, `UShadowGodsVendorComponent`):
+- one of each ship;
+- an item's `RestrictedToClassIDs` gates its purchase as well as its use (every shop);
+- Captains pay 25% less for ships, and only for ships. The same price function serves the shop's
+  list and the purchase.
+
+Design notes: average players finish the main story with about 500 gold, and completionists with
+about 1,800-2,200. A Petrel is within an average player's reach by the end. A completionist can
+afford a Kittiwake, or a Cormorant as a Captain. The warships are a goal beyond the slice. A
+Sailor who becomes a Captain gets a Tern for free: the Wren's Lantern, their first command.
+
 ## Future legendary items and quest rewards (not built this phase)
 
 The source lore describes several artifact-tier relics far beyond a starting shop's

@@ -110,6 +110,31 @@ Tier mirrors the original talent system's levels 01–05. Talents with no `Unloc
 
 Galeport's chandlery (`Shop_Galeport_Chandlery`) sells potions, tonics, the Sailor's kit, aether charms, leather armour and short swords.
 
+## Ships (`ItemType` `Vessel`) and the shipyard (`Shop_Galeport_Shipyard`)
+| ItemID | Class | Restricted to | Price |
+|---|---|---|---|
+| `Vessel_Petrel` | Petrel-class Aether Skiff | — | 450 |
+| `Vessel_Tern` | Tern-class Courier Cutter | — | 900 |
+| `Vessel_Kittiwake` | Kittiwake-class Passenger Packet | — | 1500 |
+| `Vessel_Cormorant` | Cormorant-class Merchant Lugger | — | 2400 |
+| `Vessel_Skua` | Skua-class Frigate | `Class_Captain` | 3800 |
+| `Vessel_Albatross` | Albatross-class Heavy Galleon | `Class_Captain` | 5500 |
+| `Vessel_WrensLantern` | Wren's Lantern (a Tern-class cutter) | — | not sold; `Quest_Cap_FirstCommand`'s reward |
+
+Captains pay 25% less for ships. Class facts (length, crew, lines, kit mesh `SM_Airship_<Class>`) are
+in `Source/ShadowGods/Public/Items/ShadowGodsVessels.h`; see `items-and-economy.md`, "Ships".
+
+## Moorings (landing points of interest, `UShadowGodsVoyageSubsystem`)
+| Landing | Mooring | Keeper (`QuestNpcID`) |
+|---|---|---|
+| `POI_GaleportFerry` | Galeport's Grand Pier | `npc_ferry_galeport` (Ferrymistress Wren; ferry to `POI_FerryVale`) |
+| `POI_FerryVale` | Millhaven's mooring mast | `npc_ferry_vale` (Ferrymaster Hob; ferry to `POI_GaleportFerry`) |
+| `POI_DuskwatchMast` | the Duskwatch mast | `npc_dockhand_duskwatch` (Dockhand Tamsin Rook) |
+| `POI_AshgraveMast` | the Ashgrave mast | `npc_dockhand_ashgrave` (Dockhand Ezra Fell) |
+
+A player charts a mooring by talking to its keeper, arriving there or walking up to it
+(`AShadowGodsPlayerState::DiscoveredMoorings`); a ship owner sails to the charted ones.
+
 ## Continents (`ContinentID`) — the world of Tera
 | ContinentID | Name | Status | Summary |
 |---|---|---|---|
@@ -144,7 +169,7 @@ Every QuestID is also a registered gameplay tag (`Config/DefaultGameplayTags.ini
 | `Quest_GaleportPassage`, `Quest_GaleportWelcome` | Take the ferry (`npc_ferry_vale`); meet the mayor | HeraldSummons | Open Galeport's side storylines |
 | `Quest_GP_*` (24 quests) | Galeport's twelve side storylines | GaleportWelcome | See `continents/continent-01-valcrest.md`; `Quest_GP_BeaconLens` sets `Event_GaleportBeaconLit`, `Quest_GP_Defended` sets `Event_GaleportDefended` |
 | `Quest_Sai_SignOn` … `Quest_Sai_Commission` | The Sailors' Guild's chain | GaleportPassage | `Class_Sailor` only; the commission's `RewardClassID` promotes to `Class_Captain` |
-| `Quest_Cap_FirstCommand` | Talk to `npc_galeport_shipwright` | Sai_Commission | `Class_Captain` only; grants `Talent_Cap_CaptainsPresence`, sets `Event_FirstCommand` |
+| `Quest_Cap_FirstCommand` | Talk to `npc_galeport_shipwright` | Sai_Commission | `Class_Captain` only; grants `Talent_Cap_CaptainsPresence` and the ship `Vessel_WrensLantern`, sets `Event_FirstCommand` |
 
 Kill objectives also count kills made before the quest opened (`AShadowGodsPlayerState::KillCredits`): enemies never respawn, so the Sailor's hunt for Vex completes at once if she already fell to the side storyline.
 
@@ -158,5 +183,6 @@ Kill objectives also count kills made before the quest opened (`AShadowGodsPlaye
 | `npc_galeport_commodore` | Commodore Isra Calloway | The Sailors' Guild; the Sailor's road to Captain. |
 | `npc_galeport_alchemist` | Master Alchemist Fen Aurel | The Aether Works; speaks of aether's effects, never its recipes. |
 | `npc_galeport_chandler` | Chandler Lisbet Mott | Galeport's vendor (`Shop_Galeport_Chandlery`); never quotes prices. |
+| `npc_galeport_shipbroker` | Shipbroker Oswin Larke | Sells ships at the shipyard (`Shop_Galeport_Shipyard`), across the lane from Shipwright Kael; knows each class's patter; never quotes prices. |
 
-Galeport's other people (ferry masters, shipwright, lamplighter, cartographer, innkeeper, tollwarden) speak authored lines only.
+Galeport's other people (ferry masters, shipwright, lamplighter, cartographer, innkeeper, tollwarden) and the dockhands at the Vale's masts (`npc_dockhand_duskwatch`, `npc_dockhand_ashgrave`) speak authored lines only.

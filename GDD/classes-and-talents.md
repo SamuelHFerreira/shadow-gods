@@ -186,7 +186,10 @@ Sorrel Vex, and receive the commission (`Quest_Sai_Commission`, `RewardClassID` 
 `Class_Captain`). The promotion keeps everything the Sailor earned and adds on top of it
 (`GE_Promotion_Captain`: +25 health, +10 stamina, +15 poise, +2 attack, +1 defense). It
 grants the Captain's starting talents and the greatcoat, keeps the Sailor's tree, and opens
-the Captain's own tree. The figure is redressed as a Captain on the spot.
+the Captain's own tree. The figure is redressed as a Captain on the spot. A Captain's first command
+(`Quest_Cap_FirstCommand`) is a ship: the Wren's Lantern, a Tern-class cutter. Captains pay a
+quarter less for ships, and only they may buy the Skua frigate and the Albatross galleon
+(`items-and-economy.md`, "Ships").
 
 | TalentID | Tier | Prerequisite | Gated by | Effect |
 |---|---|---|---|---|

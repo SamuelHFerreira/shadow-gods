@@ -16,7 +16,7 @@
 | Left Shift (hold) | Sprint - 1.6x speed, drains stamina while moving; any action ends it |
 | F | Drink a healing potion (takes a moment; a stagger interrupts it) |
 | G | Drink a stamina tonic (refills stamina; sold by the trader) |
-| E | Talk / trade / rest at the shrine |
+| E | Talk / trade / rest at the shrine / take the ferry or sail (voyage menu: number keys) |
 | Q, R, 1, 2 | Class abilities (Ability1-4) as talents unlock them |
 | Middle mouse | Lock on to the nearest enemy in view |
 | T | Talent menu (spend points from levels and quests) |
@@ -32,6 +32,14 @@ gate takes you up the Greyspire to Galeport, the sky-harbour. It has twelve side
 mayor, the harbour, the pirates of the Black Gannet), and the ferry brings you back down. Pick the
 **Sailor** (cutlass and alchemical pistol) to follow the Sailors' Guild's chain there and be
 promoted to **Captain**. See `galeport.md`.
+
+**Ships:** the shipbroker at Galeport's shipyard sells airships, one of each class (the frigate
+and the galleon to Captains only; Captains pay a quarter less), and a Captain's first command is
+a ship. Your best ship moors at a berth on Galeport's piers, where every player sees it. With a
+ship, talking to a ferry master or a dockhand opens the **voyage menu**: `[1]` takes the ferry
+where one runs, the other numbers sail your ship to any mooring you have found (the Grand Pier,
+Hob's mast below Millhaven, the masts by Duskwatch and by Ashgrave Barrow). Walk up to a mooring,
+or talk to its keeper, to find it.
 
 **Reading enemies:** a raised, glowing weapon and a red "!" over the head mean an attack is
 winding up - dodge, block, or step out of reach before it lands. A yellow body means staggered
@@ -108,8 +116,13 @@ available in the editor under Tools > Session Frontend > Automation):
 - `ShadowGods.Enemies.*`, `ShadowGods.Progression.*`, `ShadowGods.Quests.*`,
   `ShadowGods.World.*` - archetype stats and AI-usable attacks, character creation and talent
   purchase rules, the XP curve, the main quest chain to the ending, the Sailor's promotion to
-  Captain (and kills counting for quests opened later), the runtime slice build (Galeport's
-  people and encounters too) and its fallback routes through Millhaven and Galeport.
+  Captain (and kills counting for quests opened later, and the Wren's Lantern), the runtime slice
+  build (Galeport's people and encounters too, every mooring's keeper) and its fallback routes
+  through Millhaven and Galeport and round the mooring masts, the berths' clearance, and voyages
+  (ship, chart and keeper's reach; the ferry unchanged without a ship).
+- `ShadowGods.Items.*` - buying ships (gold, one of each, Captains-only classes, the Captain's
+  price), the flagship and the berths' assignment. `ShadowGods.Data.VesselsResolve` checks the
+  ship catalogue against the CSVs.
 
 ## Multiplayer smoke test (dedicated server + autoplay client)
 
@@ -126,7 +139,8 @@ start menu from the server (class options on the client command line aren't sent
 the bot answers it with the number keys like a player. `-class=`/`-race=` on the client command
 line choose (default Human Warrior). This exercises every client-to-server path the slice has:
 movement, predicted abilities, interaction, the shop, talents, quest and message replication,
-death and respawn.
+death and respawn. A Sailor client that becomes a Captain also exercises the voyage menu (the bot
+picks the ferry from it) and the replicated chart of moorings.
 
 To include the LLM-voiced NPC dialogue in this test, with agents standing in for the model, see
 `agent-npc-test-mode.md`.
@@ -159,6 +173,11 @@ UnrealEditor.exe <path>\ShadowGods.uproject -game -windowed -ResX=1280 -ResY=720
 `-SGArtReview=<filter>` keeps only the shots whose names contain the filter: `galeport` (the
 summit city, its piers, landmarks, the cliffs from the Vale, the ferry mast, and the Sailor,
 Captain and Galeport enemies on its square), `town`, `castle`, `horizon`, `death`...
+`berths` and `masts` show the players' berths and the Vale's two new mooring masts. Nobody owns a
+ship in a review, so fill the berths with `-SGBerthPreview=<ItemID,...>` (four IDs, berth order),
+e.g. `-SGArtReview=berths -SGBerthPreview=Vessel_Albatross,Vessel_Skua,Vessel_Petrel,Vessel_WrensLantern`.
+A ship's kit mesh is used once the art plugin has it; until then the log says which stand-in
+was drawn.
 
 ## Sound
 

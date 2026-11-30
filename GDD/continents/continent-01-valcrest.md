@@ -105,8 +105,11 @@ Shrine under the crag. Plan and build: `Game/Docs/galeport.md`.
 - Ferry: Ferrymaster Hob (Vale) and Ferrymistress Wren (Galeport).
 - Mayor Ottilie Vane, Harbormaster Brannoc Thale, Commodore Isra Calloway (Sailors' Guild),
   Master Alchemist Fen Aurel.
-- Shipwright Dorrit Kael, Chandler Lisbet Mott (`Shop_Galeport_Chandlery`), the lamplighter
+- Shipwright Dorrit Kael, Shipbroker Oswin Larke (`Shop_Galeport_Shipyard`: she builds the
+  ships, he sells them), Chandler Lisbet Mott (`Shop_Galeport_Chandlery`), the lamplighter
   Old Pell, the cartographer Siv Arden, the innkeeper Marla Gant, Tollwarden Asher Crane.
+- The Guild's masts in the Vale, for ships of one's own: Dockhand Tamsin Rook by Duskwatch,
+  Dockhand Ezra Fell by Ashgrave Barrow.
 
 **Side storylines** (all optional, opening after `Quest_GaleportPassage` and the mayor's
 welcome):
@@ -124,7 +127,13 @@ welcome):
 12. Prayer to the Four Winds.
 
 **The Sailor's road.** A Sailor signs on with the Guild and, through its chain, becomes a
-Captain (see `classes-and-talents.md`). A Captain's first command waits at the shipyard.
+Captain (see `classes-and-talents.md`). A Captain's first command waits at the shipyard: the
+Wren's Lantern, a Tern-class cutter.
+
+**Ships of one's own.** Anyone with the gold can buy a ship from the shipbroker; the Skua frigate
+and the Albatross galleon go to Captains only, and Captains pay less. A ship sails between the
+moorings its owner has found: the Grand Pier, Hob's mast below Millhaven, and the Guild's masts by
+Duskwatch and Ashgrave Barrow. Plan: `Game/Docs/galeport.md`, "Ships of one's own".
 
 ## `npc_eric_herald` and the Eric/curse/eclipse plot
 
