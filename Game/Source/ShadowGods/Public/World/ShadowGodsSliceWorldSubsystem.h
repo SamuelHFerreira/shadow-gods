@@ -3,9 +3,11 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "World/ShadowGodsSliceLayout.h"
+#include "Templates/SharedPointer.h"
 #include "ShadowGodsSliceWorldSubsystem.generated.h"
 
 class AStaticMeshActor;
+class FShadowGodsBlockoutBuilder;
 class UStaticMesh;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
@@ -39,7 +41,7 @@ public:
 	bool IsSliceActive() const { return bSliceActive; }
 
 	/** How many blocks and hill chunks Valcrest's blockout placed (the golden checks, ShadowGods.World.ValcrestBuildUnchanged). */
-	int32 GetBlockoutActorCount() const { return BlockoutActors.Num(); }
+	int32 GetBlockoutActorCount() const;
 
 	/** Named points of interest (quest waypoints, respawn points, NPC spots). */
 	bool GetPointOfInterest(FName PointID, FVector& OutLocation) const;
@@ -117,24 +119,12 @@ private:
 	/** What the blockout placed, for the art layer. */
 	FShadowGodsSliceArtLayout ArtLayout;
 
-	/** Every blockout block and hill chunk; hidden (collision kept) once the art layer replaces their look. */
-	TArray<TWeakObjectPtr<AActor>> BlockoutActors;
+	/** Places the blockout and records every block and hill chunk (hidden, collision kept, once the art layer replaces their look). */
+	TSharedPtr<FShadowGodsBlockoutBuilder> Blockout;
 
-	UPROPERTY(Transient)
-	TMap<uint32, TObjectPtr<UMaterialInstanceDynamic>> MaterialCache;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UStaticMesh> CubeMesh;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UStaticMesh> CylinderMesh;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UStaticMesh> SphereMesh;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UStaticMesh> ConeMesh;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UMaterialInterface> BaseMaterial;
+	/** The builder's engine basic shapes (it keeps them referenced). */
+	UStaticMesh* CubeMesh = nullptr;
+	UStaticMesh* CylinderMesh = nullptr;
+	UStaticMesh* SphereMesh = nullptr;
+	UStaticMesh* ConeMesh = nullptr;
 };

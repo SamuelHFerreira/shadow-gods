@@ -1,4 +1,5 @@
 #include "World/ShadowGodsSliceWorldSubsystem.h"
+#include "World/ShadowGodsBlockoutBuilder.h"
 #include "World/ShadowGodsSliceArt.h"
 #include "World/ShadowGodsSliceTown.h"
 #include "World/ShadowGodsGaleportLayout.h"
@@ -408,6 +409,11 @@ void UShadowGodsSliceWorldSubsystem::Initialize(FSubsystemCollectionBase& Collec
 	}
 }
 
+int32 UShadowGodsSliceWorldSubsystem::GetBlockoutActorCount() const
+{
+	return Blockout ? Blockout->GetActors().Num() : 0;
+}
+
 void UShadowGodsSliceWorldSubsystem::Deinitialize()
 {
 	FWorldDelegates::OnWorldInitializedActors.Remove(ActorsInitializedHandle);
@@ -677,27 +683,25 @@ void UShadowGodsSliceWorldSubsystem::EnsureBuilt()
 	}
 	bSliceActive = true;
 
-	CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	CylinderMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	SphereMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	ConeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
-	BaseMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	if (!CubeMesh || !CylinderMesh || !SphereMesh || !ConeMesh)
-	{
-		UE_LOG(LogShadowGods, Error, TEXT("Slice builder: engine basic shapes are missing; cannot build the vertical slice."));
-		return;
-	}
-
-	UE_LOG(LogShadowGods, Log, TEXT("Building the Emberfall Vale vertical slice at runtime (map '%s' has no PlayerStart)."), *World->GetMapName());
-
 	// Purely cosmetic blocks (roofs, canopies, the keep) are only worth spawning when nothing
 	// dresses the blockout: not on a dedicated server, nor when the art layer replaces the look.
 	const UShadowGodsArtSubsystem* Art = UShadowGodsArtSubsystem::Get(this);
 	bBlockoutLook = World->GetNetMode() != NM_DedicatedServer && !(Art && Art->IsAvailable());
+	Blockout = MakeShared<FShadowGodsBlockoutBuilder>(*World, FTransform::Identity, bBlockoutLook);
+	if (!Blockout->LoadShapes())
+	{
+		return;
+	}
+	CubeMesh = Blockout->GetCube();
+	CylinderMesh = Blockout->GetCylinder();
+	SphereMesh = Blockout->GetSphere();
+	ConeMesh = Blockout->GetCone();
+
+	UE_LOG(LogShadowGods, Log, TEXT("Building the Emberfall Vale vertical slice at runtime (map '%s' has no PlayerStart)."), *World->GetMapName());
 
 	const double StartSeconds = FPlatformTime::Seconds();
 	BuildGeometry();
-	UE_LOG(LogShadowGods, Log, TEXT("Slice builder: blockout built (%d blocks) in %.2f s."), BlockoutActors.Num(), FPlatformTime::Seconds() - StartSeconds);
+	UE_LOG(LogShadowGods, Log, TEXT("Slice builder: blockout built (%d blocks) in %.2f s."), Blockout->GetActors().Num(), FPlatformTime::Seconds() - StartSeconds);
 
 	// The navmesh covers the walled playable area (see UShadowGodsNavigationSystem).
 	if (UShadowGodsNavigationSystem* Navigation = Cast<UShadowGodsNavigationSystem>(FNavigationSystem::GetCurrent<UNavigationSystemV1>(World)))
@@ -741,105 +745,43 @@ void UShadowGodsSliceWorldSubsystem::BuildArt()
 	const int32 Triangles = Builder.Build();
 
 	// The blockout stays for collision and navigation; only its look is replaced.
-	for (const TWeakObjectPtr<AActor>& Block : BlockoutActors)
-	{
-		if (AActor* Actor = Block.Get())
-		{
-			Actor->ForEachComponent<UPrimitiveComponent>(false, [](UPrimitiveComponent* Component) { Component->SetVisibility(false); });
-		}
-	}
+	Blockout->HideAll();
 	UE_LOG(LogShadowGods, Display, TEXT("Art: dressed the slice (%d triangles) in %.2f s."), Triangles, FPlatformTime::Seconds() - StartSeconds);
 }
 
 UMaterialInstanceDynamic* UShadowGodsSliceWorldSubsystem::GetColorMaterial(const FLinearColor& Color)
 {
-	if (!BaseMaterial || GetWorld()->GetNetMode() == NM_DedicatedServer)
-	{
-		return nullptr;
-	}
-
-	const uint32 Key = Color.ToFColor(true).ToPackedARGB();
-	if (TObjectPtr<UMaterialInstanceDynamic>* Found = MaterialCache.Find(Key))
-	{
-		return *Found;
-	}
-
-	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(BaseMaterial, this);
-	Material->SetVectorParameterValue(TEXT("Color"), Color);
-	MaterialCache.Add(Key, Material);
-	return Material;
+	return Blockout->GetColorMaterial(Color);
 }
 
 AStaticMeshActor* UShadowGodsSliceWorldSubsystem::SpawnBlock(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color, bool bCollision)
 {
-	// Deferred so mesh, scale and collision are set before the component registers: the blocks
-	// stay Static. Movable bases made the server send player positions relative to the floor
-	// actor, which each machine spawns on its own - clients couldn't resolve it and ignored every
-	// movement correction (found by the multiplayer autoplay test).
-	const FTransform Transform(Rotation, Location, Scale);
-	AStaticMeshActor* Actor = GetWorld()->SpawnActorDeferred<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-	if (!Actor)
-	{
-		return nullptr;
-	}
-
-	UStaticMeshComponent* Component = Actor->GetStaticMeshComponent();
-	Component->SetMobility(EComponentMobility::Static);
-	Component->SetStaticMesh(Mesh);
-	if (UMaterialInstanceDynamic* Material = GetColorMaterial(Color))
-	{
-		Component->SetMaterial(0, Material);
-	}
-	if (!bCollision)
-	{
-		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Component->SetCanEverAffectNavigation(false);
-	}
-	Actor->SetFlags(RF_Transient);
-	Actor->FinishSpawning(Transform);
-	BlockoutActors.Add(Actor);
-	return Actor;
+	return Blockout->SpawnBlock(Mesh, Location, Rotation, Scale, Color, bCollision);
 }
 
 AStaticMeshActor* UShadowGodsSliceWorldSubsystem::SpawnCosmetic(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color)
 {
-	return bBlockoutLook ? SpawnBlock(Mesh, Location, Rotation, Scale, Color, false) : nullptr;
+	return Blockout->SpawnCosmetic(Mesh, Location, Rotation, Scale, Color);
 }
 
 AStaticMeshActor* UShadowGodsSliceWorldSubsystem::SpawnBox(const FVector& Center, const FVector& Size, const FLinearColor& Color, float Yaw)
 {
-	// The engine cube is 100 cm with its pivot at the centre.
-	return SpawnBlock(CubeMesh, Center, FRotator(0.f, Yaw, 0.f), Size / 100.f, Color);
+	return Blockout->SpawnBox(Center, Size, Color, Yaw);
 }
 
 void UShadowGodsSliceWorldSubsystem::SpawnWallSegment(const FVector& From, const FVector& To, float Height, float Thickness, const FLinearColor& Color, uint8 Kind)
 {
-	const FVector Delta = To - From;
-	const float Length = Delta.Size2D();
-	if (Length < 1.f)
+	if ((To - From).Size2D() < 1.f)
 	{
 		return;
 	}
 	ArtLayout.Walls.Add({ From, To, Height, Thickness, static_cast<FShadowGodsSliceArtLayout::EWallKind>(Kind) });
-	const FVector Center = (From + To) * 0.5f + FVector(0.f, 0.f, Height * 0.5f);
-	SpawnBox(Center, FVector(Length, Thickness, Height), Color, Delta.Rotation().Yaw);
+	Blockout->SpawnWallSegment(From, To, Height, Thickness, Color);
 }
 
 void UShadowGodsSliceWorldSubsystem::SpawnRamp(const FVector2D& Foot, const FVector2D& Head, float HalfWidth, float Rise, float Lift, const FLinearColor& Color, float BaseZ)
 {
-	// A solid wedge, not a thin slab: with a slab, characters could walk underneath its upper end
-	// and get wedged (found by autoplay). The box is thick enough that its underside sits below the
-	// ground everywhere; only its top face is exposed. Lift raises the top face (balustrades).
-	const FVector2D Delta = Head - Foot;
-	const float Run = static_cast<float>(Delta.Size());
-	const FVector2D Along = Delta / FMath::Max(Run, 1.f);
-	const float Length = FMath::Sqrt(Run * Run + Rise * Rise);
-	const float Pitch = FMath::Atan2(Rise, Run);
-	const float Thickness = 600.f;
-	const FVector SurfaceCenter(FVector2D((Foot + Head) * 0.5f), BaseZ + Rise * 0.5f);
-	const FVector SurfaceNormal(-FMath::Sin(Pitch) * Along.X, -FMath::Sin(Pitch) * Along.Y, FMath::Cos(Pitch));
-	SpawnBlock(CubeMesh, SurfaceCenter + SurfaceNormal * (Lift - Thickness * 0.5f), FRotator(FMath::RadiansToDegrees(Pitch), FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X)), 0.f),
-		FVector(Length / 100.f + 0.4f, HalfWidth * 2.f / 100.f, Thickness / 100.f), Color);
+	Blockout->SpawnRamp(Foot, Head, HalfWidth, Rise, Lift, Color, BaseZ);
 }
 
 void UShadowGodsSliceWorldSubsystem::BuildTerrainCollision()
@@ -851,7 +793,6 @@ void UShadowGodsSliceWorldSubsystem::BuildTerrainCollision()
 	const float Chunk = 6000.f;
 	const float Cell = 300.f;
 	const int32 Cells = FMath::RoundToInt(Chunk / Cell);
-	UMaterialInterface* Ground = GetColorMaterial(GroundColor);
 	int32 Chunks = 0;
 	for (float X0 = -GroundHalfExtent; X0 < GroundHalfExtent - 1.f; X0 += Chunk)
 	{
@@ -874,24 +815,10 @@ void UShadowGodsSliceWorldSubsystem::BuildTerrainCollision()
 			Builder.AddGrid(TEXT("Ground"), FVector2D(X0, Y0), FVector2D(X0 + Chunk, Y0 + Chunk), Cells, Cells,
 				[](const FVector2D& Point) { return GetGroundHeight(Point); }, [](const FVector2D&) { return FColor::White; });
 
-			FActorSpawnParameters Params;
-			Params.ObjectFlags |= RF_Transient;
-			AActor* Actor = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params);
-			if (!Actor)
+			if (!Blockout->SpawnCollisionMesh(Builder, GroundColor, TEXT("Hills")))
 			{
 				continue;
 			}
-			UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(Actor, TEXT("Hills"));
-			// Static, like every other floor (see SpawnBlock).
-			Mesh->SetMobility(EComponentMobility::Static);
-			Mesh->bUseComplexAsSimpleCollision = true;
-			Mesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
-			Mesh->SetCastShadow(false);
-			Mesh->SetVisibility(bBlockoutLook);
-			Actor->SetRootComponent(Mesh);
-			Builder.Commit(Mesh, [Ground](FName) { return Ground; }, true);
-			Mesh->RegisterComponent();
-			BlockoutActors.Add(Actor);
 			++Chunks;
 		}
 	}
