@@ -38,6 +38,45 @@ winding up - dodge, block, or step out of reach before it lands. A yellow body m
 (free hits). Dying returns you to the shrine with full health and potions; the enemies that were
 fighting you also recover (Souls-like reset); anything you killed stays dead.
 
+## Time of day and weather
+
+The Vale has a day and night and changing weather. The server owns both and every player sees the
+same sky: the game state replicates only an anchor (a game time at a server time, and the clock's
+speed) and the current weather turn, and each machine works the rest out from the synchronised
+server time.
+
+- **The clock:** a game day lasts 48 real minutes. Sessions start on Day 1 at 08:00. The sun rises
+  due east at 06:30, stands 38° high due south at 12:30 and sets due west at 18:30; a near-full
+  moon rides high in the south all night. Phases: Dawn 05:30, Morning 07:30, Noon 11:30,
+  Afternoon 13:30, Dusk 17:30, Night 19:30. "Night" for gameplay means the sun is down.
+- **The weather:** Clear, Cloudy, Overcast, Fog, Rain or Storm. A seeded schedule picks the next
+  weather every 2 to 5 game hours and turns into it over 60 to 120 real seconds. Clear and cloudy
+  skies are commonest, fog gathers around dawn and burns off by midday, and rain and storms are
+  rarer (storms mostly follow overcast or rain). The session's first weather is clear or cloudy.
+  Storm lightning strikes on the same moments on every machine.
+- **The HUD:** a panel at the top right shows `Day N · HH:MM`, the sun (by day) or the moon (by
+  night) on an arc from the eastern to the western horizon, the phase of the day and the weather.
+
+| Command-line flag | Effect |
+|---|---|
+| `-SGTime=HH:MM` | Start at this time of day (also decimal hours, `-SGTime=21.5`) |
+| `-SGDayMinutes=N` | One game day lasts N real minutes |
+| `-SGWeather=<name>` | Start in this weather and hold it (no schedule) |
+| `-SGWeatherSeed=N` | Seed the weather schedule (default: derived from `-seed` when given, so seeded runs see the same weather; otherwise random) |
+
+Console commands (development builds; typed on a client, they run on the server):
+
+| Command | Effect |
+|---|---|
+| `sg.SetTime 21:30` (or `21.5`) | Move the clock within the current day |
+| `sg.TimeScale N` | Run the clock N times its normal speed: `0` stops it, `60` makes a day last 48 seconds |
+| `sg.DayMinutes N` | Set the day's length in real minutes |
+| `sg.Weather Rain [seconds]` | Turn the weather (default over 5 s) and hold it; `sg.Weather auto` resumes the schedule |
+| `sg.WeatherSeed N` | Restart the schedule with a seed |
+
+Headless runs (`-nullrhi`, `-server`) keep the clock and the weather (they are game state) but
+draw nothing.
+
 ## Difficulty
 
 | | Easy | Normal | Hard |
@@ -110,6 +149,10 @@ available in the editor under Tools > Session Frontend > Automation):
   purchase rules, the XP curve, the main quest chain to the ending, the Sailor's promotion to
   Captain (and kills counting for quests opened later), the runtime slice build (Galeport's
   people and encounters too) and its fallback routes through Millhaven and Galeport.
+- `ShadowGods.World.*` also covers the time of day and the weather: the clock's maths and day
+  rollover, the phase boundaries, the sun and moon paths (the sun up at noon and down at
+  midnight), the weather schedule's determinism by seed and its odds, the blends reaching their
+  targets, the console commands and the HUD's clock string.
 
 ## Multiplayer smoke test (dedicated server + autoplay client)
 
@@ -160,6 +203,15 @@ UnrealEditor.exe <path>\ShadowGods.uproject -game -windowed -ResX=1280 -ResY=720
 summit city, its piers, landmarks, the cliffs from the Vale, the ferry mast, and the Sailor,
 Captain and Galeport enemies on its square), `town`, `castle`, `horizon`, `death`...
 
+The tour runs on a clear afternoon (16:00) with the clock stopped, so every reviewer sees the same
+light. `sky_` shots set their own time and weather: `sky_<vista>_<mood>`, with vistas `square`
+(the town square towards the citadel), `vale` (the Vale towards the Greyspire and Galeport) and
+`high` (above the Vale), and moods `dawn`, `morning`, `noon`, `dusk`, `night`, `overcast`, `rain`,
+`storm` (caught mid-strike) and `fog`. `sky_moon_night` looks south at the moon and the stars at midnight; `hud_clock` shows the HUD from
+the player's camera at dusk. Join several filters with `+` (`-SGArtReview=sky_+hud+town_square`).
+Each capture logs its frame, game-thread, render-thread and GPU times, and the tour logs its
+averages at the end; `-SGArtReviewStats` also logs each shot's averaged stat tree (`stat dumpave`).
+
 ## Sound
 
 With the ShadowGodsArt plugin built with its sounds (`art-pipeline.md`, "Audio"), the game has
@@ -178,4 +230,5 @@ variables: `sg.Audio.MusicVolume` (default 0.75), `sg.Audio.AmbienceVolume` (0.8
 ## Debug console commands (development builds)
 
 `SGCompleteQuest <QuestID>`, `SGGiveXP <n>`, `SGTeleport <POI_*>`, `SGDifficulty easy|normal|hard`,
-`SGGod` (invulnerable), `SGAutoPlay <profile>`.
+`SGGod` (invulnerable), `SGAutoPlay <profile>`, and the time and weather commands above
+(`sg.SetTime`, `sg.TimeScale`, `sg.DayMinutes`, `sg.Weather`, `sg.WeatherSeed`).
