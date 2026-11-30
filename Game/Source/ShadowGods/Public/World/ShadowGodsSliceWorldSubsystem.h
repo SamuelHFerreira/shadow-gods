@@ -38,6 +38,9 @@ public:
 	/** True when the runtime blockout is (or will be) used in this world. */
 	bool IsSliceActive() const { return bSliceActive; }
 
+	/** How many blocks and hill chunks Valcrest's blockout placed (the golden checks, ShadowGods.World.ValcrestBuildUnchanged). */
+	int32 GetBlockoutActorCount() const { return BlockoutActors.Num(); }
+
 	/** Named points of interest (quest waypoints, respawn points, NPC spots). */
 	bool GetPointOfInterest(FName PointID, FVector& OutLocation) const;
 	const TMap<FName, FVector>& GetPointsOfInterest() const { return PointsOfInterest; }
