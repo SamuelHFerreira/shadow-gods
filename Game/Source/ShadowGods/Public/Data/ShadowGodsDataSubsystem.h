@@ -39,10 +39,10 @@ public:
 	static const TCHAR* GetPartName(const TCHAR* TableName);
 
 	/** DT_Continents.DataFolder of every row that has one, in row order. */
-	static TArray<FName> GetDataFolders(TArray<FString>* OutProblems = nullptr);
+	static TArray<FName> GetDataFolders(TArray<FString>* OutProblems = nullptr, bool bLiveOnly = false);
 
 	/** Content/Data/Continents/<DataFolder>/<PartName>.csv for every data folder, in DT_Continents row order (existing or not). */
-	static TArray<FString> GetPartFiles(const TCHAR* PartName, TArray<FString>* OutProblems = nullptr);
+	static TArray<FString> GetPartFiles(const TCHAR* PartName, TArray<FString>* OutProblems = nullptr, bool bLiveOnly = true);
 
 	/**
 	 * Adds the rows of one part - CSV text with Table's columns, read from SourceName - to Table,

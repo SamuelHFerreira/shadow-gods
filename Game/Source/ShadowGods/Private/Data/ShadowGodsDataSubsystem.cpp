@@ -1,4 +1,5 @@
 #include "Data/ShadowGodsDataSubsystem.h"
+#include "World/ShadowGodsContinentSite.h"
 #include "Data/ShadowGodsCoreTypes.h"
 #include "Items/ShadowGodsItemTypes.h"
 #include "World/ShadowGodsContinentTypes.h"
@@ -96,7 +97,7 @@ const TCHAR* UShadowGodsDataSubsystem::GetPartName(const TCHAR* TableName)
 	return nullptr;
 }
 
-TArray<FName> UShadowGodsDataSubsystem::GetDataFolders(TArray<FString>* OutProblems)
+TArray<FName> UShadowGodsDataSubsystem::GetDataFolders(TArray<FString>* OutProblems, bool bLiveOnly)
 {
 	TArray<FName> Folders;
 	const UDataTable* ContinentTable = LoadTable(GetTransientPackage(), TEXT("DT_Continents"), FST_ContinentDefinition::StaticStruct(), OutProblems);
@@ -107,7 +108,10 @@ TArray<FName> UShadowGodsDataSubsystem::GetDataFolders(TArray<FString>* OutProbl
 	for (const TPair<FName, uint8*>& Row : ContinentTable->GetRowMap())
 	{
 		const FST_ContinentDefinition& Continent = *reinterpret_cast<const FST_ContinentDefinition*>(Row.Value);
-		if (!Continent.DataFolder.IsNone())
+		// A continent's content goes live with its site: until a site builder is registered for it
+		// (FShadowGodsSiteRegistrar), its parts reference spots, points of interest, looks and enemy
+		// classes nothing builds yet. Game/Tools/validate_data.py still checks every folder.
+		if (!Continent.DataFolder.IsNone() && (!bLiveOnly || FShadowGodsSiteRegistrar::FindPrototype(Continent.ContinentID)))
 		{
 			Folders.Add(Continent.DataFolder);
 		}
@@ -115,10 +119,10 @@ TArray<FName> UShadowGodsDataSubsystem::GetDataFolders(TArray<FString>* OutProbl
 	return Folders;
 }
 
-TArray<FString> UShadowGodsDataSubsystem::GetPartFiles(const TCHAR* PartName, TArray<FString>* OutProblems)
+TArray<FString> UShadowGodsDataSubsystem::GetPartFiles(const TCHAR* PartName, TArray<FString>* OutProblems, bool bLiveOnly)
 {
 	TArray<FString> Files;
-	for (const FName& Folder : GetDataFolders(OutProblems))
+	for (const FName& Folder : GetDataFolders(OutProblems, bLiveOnly))
 	{
 		Files.Add(FPaths::Combine(ShadowGodsData::GetDataDir(), TEXT("Continents"), Folder.ToString(), FString(PartName) + TEXT(".csv")));
 	}

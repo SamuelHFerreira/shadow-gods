@@ -379,7 +379,16 @@ bool FShadowGodsQuestPartsMergeInContinentOrderTest::RunTest(const FString& Para
 	TestEqual(TEXT("Data folders in DT_Continents order"), UShadowGodsDataSubsystem::GetDataFolders(), Expected);
 	TestEqual(TEXT("DT_Quests merges Quests.csv parts"), FString(UShadowGodsDataSubsystem::GetPartName(TEXT("DT_Quests"))), FString(TEXT("Quests")));
 	TestNull(TEXT("DT_Continents has no parts"), UShadowGodsDataSubsystem::GetPartName(TEXT("DT_Continents")));
-	const TArray<FString> Files = UShadowGodsDataSubsystem::GetPartFiles(TEXT("Quests"));
+	// Only continents with a registered site load their parts; every folder is listed on request.
+	TArray<FName> Live;
+	for (const FName& Folder : UShadowGodsDataSubsystem::GetDataFolders(nullptr, /*bLiveOnly*/ true))
+	{
+		Live.Add(Folder);
+	}
+	TestTrue(TEXT("Valcrest's world thread is live"), Live.Contains(FName(TEXT("WorldThread"))));
+	TestTrue(TEXT("The Proving is live"), Live.Contains(FName(TEXT("Proving"))));
+	TestEqual(TEXT("Live part files follow the live folders"), UShadowGodsDataSubsystem::GetPartFiles(TEXT("Quests")).Num(), Live.Num());
+	const TArray<FString> Files = UShadowGodsDataSubsystem::GetPartFiles(TEXT("Quests"), nullptr, /*bLiveOnly*/ false);
 	if (TestEqual(TEXT("One Quests.csv per data folder"), Files.Num(), Expected.Num()))
 	{
 		for (int32 Index = 0; Index < Files.Num(); ++Index)
