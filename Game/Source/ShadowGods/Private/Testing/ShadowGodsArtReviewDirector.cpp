@@ -26,6 +26,7 @@
 #include "World/ShadowGodsSliceLayout.h"
 #include "World/ShadowGodsGaleportLayout.h"
 #include "World/ShadowGodsSkyDirector.h"
+#include "World/ShadowGodsSliceWorldSubsystem.h"
 #include "Core/ShadowGodsGameState.h"
 #include "EngineUtils.h"
 #include "UObject/UObjectIterator.h"
@@ -292,6 +293,21 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 		}
 	}
 
+	// Every site's own shots, after Valcrest's.
+	if (const UShadowGodsSliceWorldSubsystem* Sites = UShadowGodsSliceWorldSubsystem::Get(this))
+	{
+		for (const IShadowGodsContinentSite* Site : Sites->GetSites())
+		{
+			TArray<FShadowGodsReviewShot> SiteShots;
+			Site->GetReviewShots(SiteShots);
+			for (const FShadowGodsReviewShot& SiteShot : SiteShots)
+			{
+				FShot& Shot = Shots.Add_GetRef({ SiteShot.Name, SiteShot.Camera, SiteShot.Target, SiteShot.FieldOfView, SiteShot.Hour, SiteShot.Weather });
+				Shot.Site = Site->GetContinentID();
+			}
+		}
+	}
+
 	// -SGArtReview=<text> keeps the shots whose name contains it; several, joined by '+', keep any
 	// of them (e.g. -SGArtReview=horizon+overview+town_square).
 	FString Filter;
@@ -427,6 +443,22 @@ void AShadowGodsArtReviewDirector::FrameShot(const FShot& Shot)
 	if (!Camera || !Controller)
 	{
 		return;
+	}
+
+	// Each shot sees its own site only, as a client on that site would: the other sites' lights and
+	// art go (Valcrest's horizon would wall the camera in), and the shot's site is built on this
+	// machine first (logged with its build time). A tour of Valcrest's shots changes nothing.
+	if (UShadowGodsSliceWorldSubsystem* Sites = UShadowGodsSliceWorldSubsystem::Get(this))
+	{
+		const FName ShotSite = Shot.Site.IsNone() ? ShadowGodsSites::Valcrest : Shot.Site;
+		for (const IShadowGodsContinentSite* Site : Sites->GetSites())
+		{
+			if (Site->GetContinentID() != ShotSite)
+			{
+				Sites->ReleaseSiteArt(Site->GetContinentID());
+			}
+		}
+		Sites->EnsureSiteBuilt(ShotSite, EShadowGodsSiteLayer::Art);
 	}
 
 	// Sky shots set their time and weather; every other shot keeps (or returns to) the tour's.

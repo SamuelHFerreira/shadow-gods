@@ -26,6 +26,9 @@ class ACameraActor;
  * own bow quarter: moored at the piers, circling (the camera keeps pace), on the slipway, or put in
  * the Grand Pier's berth for the shot; ships_harbour_golden and ships_harbour_night take in the
  * whole harbour at golden hour and at night, and ships_night_* show two ships' lights close by.
+ *
+ * Every site adds its own shots (IShadowGodsContinentSite::GetReviewShots; the Proving's are
+ * proving_*), and the director builds a shot's site on this machine before framing it.
  */
 UCLASS()
 class SHADOWGODS_API AShadowGodsArtReviewDirector : public AActor
@@ -57,6 +60,8 @@ private:
 		FName Ship;
 		/** Fill the players' berths with these vessels first (berth order). */
 		TArray<FName> Berths;
+		/** A site's own shot (IShadowGodsContinentSite::GetReviewShots): the site is built here first. */
+		FName Site;
 	};
 
 	void SpawnLineup();

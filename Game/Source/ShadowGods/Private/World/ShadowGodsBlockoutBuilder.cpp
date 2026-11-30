@@ -78,6 +78,13 @@ AStaticMeshActor* FShadowGodsBlockoutBuilder::SpawnBlock(UStaticMesh* Mesh, cons
 	}
 
 	UStaticMeshComponent* Component = Actor->GetStaticMeshComponent();
+	// Once the world has begun play, a registered static component refuses a new mesh: a site built
+	// late (the Proving, a continent on arrival) sets its blocks up unregistered.
+	const bool bReregister = World.HasBegunPlay() && Component->IsRegistered();
+	if (bReregister)
+	{
+		Component->UnregisterComponent();
+	}
 	Component->SetMobility(EComponentMobility::Static);
 	Component->SetStaticMesh(Mesh);
 	if (UMaterialInstanceDynamic* Material = GetColorMaterial(Color))
@@ -89,8 +96,17 @@ AStaticMeshActor* FShadowGodsBlockoutBuilder::SpawnBlock(UStaticMesh* Mesh, cons
 		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Component->SetCanEverAffectNavigation(false);
 	}
+	if (bReregister)
+	{
+		Component->RegisterComponent();
+	}
 	Actor->SetFlags(RF_Transient);
 	Actor->FinishSpawning(Transform);
+	if (bReregister && !bCollision)
+	{
+		// ...and a late cosmetic block keeps no collision once spawned.
+		Actor->SetActorEnableCollision(false);
+	}
 	Actors.Add(Actor);
 	return Actor;
 }

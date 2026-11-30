@@ -13,8 +13,10 @@
 #include "Engine/PlayerStartPIE.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/ScopeExit.h"
 #include "World/ShadowGodsNavigationSystem.h"
 #include "World/ShadowGodsSkyDirector.h"
+#include "Testing/ShadowGodsSiteSpike.h"
 #include "Misc/App.h"
 #include "NavigationSystem.h"
 #include "AI/NavigationSystemConfig.h"
@@ -101,6 +103,11 @@ void UShadowGodsSliceWorldSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
 	InWorld.GetTimerManager().SetTimer(SiteTimer, FTimerDelegate::CreateUObject(this, &UShadowGodsSliceWorldSubsystem::HandleSiteTimer), 1.f, true);
+	if (bSliceActive)
+	{
+		// -SGSiteSpike: navigation, movement and physics on the Proving, 300 km out (development builds).
+		AShadowGodsSiteSpike::SpawnIfRequested(InWorld);
+	}
 }
 
 void UShadowGodsSliceWorldSubsystem::Deinitialize()
@@ -334,6 +341,20 @@ bool UShadowGodsSliceWorldSubsystem::EnsureSiteBuilt(FName ContinentID, EShadowG
 	{
 		return false;
 	}
+	// How long a site takes to build on this machine (the client's share is what the voyage's fade hides).
+	const double StartSeconds = FPlatformTime::Seconds();
+	const bool bHadCollision = State->bCollision;
+	const bool bHadGameplay = State->bGameplay;
+	const bool bHadArt = State->bArt;
+	ON_SCOPE_EXIT
+	{
+		if (ContinentID != ShadowGodsSites::Valcrest && (State->bCollision != bHadCollision || State->bGameplay != bHadGameplay || State->bArt != bHadArt))
+		{
+			UE_LOG(LogShadowGods, Display, TEXT("Site %s: built%s%s%s on this machine in %.3f s."), *ContinentID.ToString(),
+				State->bCollision != bHadCollision ? TEXT(" collision") : TEXT(""), State->bGameplay != bHadGameplay ? TEXT(" gameplay") : TEXT(""),
+				State->bArt != bHadArt ? TEXT(" lights and art") : TEXT(""), FPlatformTime::Seconds() - StartSeconds);
+		}
+	};
 	if (!State->bCollision)
 	{
 		BuildSiteCollision(*State);
@@ -548,15 +569,18 @@ void UShadowGodsSliceWorldSubsystem::HandleSiteTimer()
 			continue;
 		}
 		Players.Add(Pawn->GetActorLocation());
-		// A pawn on a site this machine has not built (a debug teleport, a voyage without the
-		// handshake): build what this machine needs of it now.
+		// A pawn on a site this machine has not built at all (a debug teleport, a voyage without the
+		// handshake): build what this machine needs of it now. A site whose art was released on
+		// purpose (ReleaseSiteArt) is left to whoever released it.
+		const FName ContinentID = Site->GetContinentID();
+		const bool bArrivedUnprepared = !IsSiteBuilt(ContinentID, EShadowGodsSiteLayer::Collision);
 		if (World->GetNetMode() != NM_Client)
 		{
-			EnsureSiteBuilt(Site->GetContinentID(), EShadowGodsSiteLayer::Gameplay);
+			EnsureSiteBuilt(ContinentID, EShadowGodsSiteLayer::Gameplay);
 		}
-		if (Controller->IsLocalController())
+		if (Controller->IsLocalController() && bArrivedUnprepared)
 		{
-			EnsureSiteBuilt(Site->GetContinentID(), EShadowGodsSiteLayer::Art);
+			EnsureSiteBuilt(ContinentID, EShadowGodsSiteLayer::Art);
 		}
 	}
 	if (World->GetNetMode() != NM_Client)
