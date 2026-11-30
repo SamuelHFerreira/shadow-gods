@@ -6,6 +6,8 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Engine/Texture.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -110,6 +112,35 @@ UMaterialInterface* UShadowGodsArtSubsystem::GetTerrain()
 {
 	UMaterialInterface* Material = Cast<UMaterialInterface>(LoadCached(FString::Printf(TEXT("%s/Materials/MI_Terrain_Vale.MI_Terrain_Vale"), MountRoot), UMaterialInterface::StaticClass()));
 	return Material ? Material : GetSurface(TEXT("Ground_AutumnGrass"));
+}
+
+UMaterialInterface* UShadowGodsArtSubsystem::GetMaterial(FName Name)
+{
+	if (!bAvailable)
+	{
+		return nullptr;
+	}
+	const FString Leaf = Name.ToString();
+	return Cast<UMaterialInterface>(LoadCached(FString::Printf(TEXT("%s/Materials/%s.%s"), MountRoot, *Leaf, *Leaf), UMaterialInterface::StaticClass()));
+}
+
+UMaterialParameterCollection* UShadowGodsArtSubsystem::GetWorldParameters()
+{
+	if (!bAvailable)
+	{
+		return nullptr;
+	}
+	return Cast<UMaterialParameterCollection>(LoadCached(FString::Printf(TEXT("%s/Materials/MPC_SG_World.MPC_SG_World"), MountRoot), UMaterialParameterCollection::StaticClass()));
+}
+
+UTexture* UShadowGodsArtSubsystem::GetTexture(FName Name)
+{
+	if (!bAvailable)
+	{
+		return nullptr;
+	}
+	const FString Leaf = Name.ToString();
+	return Cast<UTexture>(LoadCached(FString::Printf(TEXT("%s/Textures/%s.%s"), MountRoot, *Leaf, *Leaf), UTexture::StaticClass()));
 }
 
 FLinearColor UShadowGodsArtSubsystem::NamedTint(const FString& Name)

@@ -40,6 +40,18 @@ public:
 	/** The Vale's vertex-blended ground material. */
 	UMaterialInterface* GetTerrain();
 
+	/** Any material or instance under Materials/ by asset name (e.g. "M_SG_SkyDome"); null when missing. */
+	UMaterialInterface* GetMaterial(FName Name);
+
+	/**
+	 * MPC_SG_World: the time and weather values the plugin's materials read (NightFactor, Wetness,
+	 * Puddles, RainIntensity, Lightning, WindStrength...), set by AShadowGodsSkyDirector.
+	 */
+	class UMaterialParameterCollection* GetWorldParameters();
+
+	/** A texture under Textures/ by asset name (e.g. "T_SG_Starfield"); null when missing. */
+	class UTexture* GetTexture(FName Name);
+
 	/**
 	 * Mesh-builder surface names: "Glow_<Name>", "Terrain", a world surface name, or any of those
 	 * followed by ":<Tint>" (Crimson, Violet, Umber, Dark, Void, Water, Gold, Moss, Pale, Bone, Ash)

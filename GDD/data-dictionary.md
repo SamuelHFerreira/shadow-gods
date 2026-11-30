@@ -173,6 +173,27 @@ Every QuestID is also a registered gameplay tag (`Config/DefaultGameplayTags.ini
 
 Kill objectives also count kills made before the quest opened (`AShadowGodsPlayerState::KillCredits`): enemies never respawn, so the Sailor's hunt for Vex completes at once if she already fell to the side storyline.
 
+## Time of day and weather (`EShadowGodsDayPhase`, `EShadowGodsWeather`)
+Runtime world state, not DataTable rows: the server's `AShadowGodsGameState` owns the clock and the weather (`Game/Docs/playing-and-testing.md`, "Time of day and weather"). The names below are what the HUD shows and what `-SGWeather=` and `sg.Weather` accept.
+
+| Day phase | Hours |
+|---|---|
+| `Dawn` | 05:30-07:30 (sunrise 06:30) |
+| `Morning` | 07:30-11:30 |
+| `Noon` | 11:30-13:30 (the sun culminates at 12:30) |
+| `Afternoon` | 13:30-17:30 |
+| `Dusk` | 17:30-19:30 (sunset 18:30) |
+| `Night` | 19:30-05:30 |
+
+| Weather | Look |
+|---|---|
+| `Clear` | Scattered fair-weather clouds |
+| `Cloudy` | Broken cumulus |
+| `Overcast` | Low grey cover, the sun hidden |
+| `Fog` | Ground fog, likeliest around dawn |
+| `Rain` | Overcast, rain, wet surfaces |
+| `Storm` | Dark towering cloud, heavy wind-driven rain, lightning |
+
 ## LLM-driven NPCs (Control Plane, `npcs.origin='authored'`)
 | NPC id | Name | Role |
 |---|---|---|

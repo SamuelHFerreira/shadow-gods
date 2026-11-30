@@ -167,7 +167,8 @@ materials sample ORM with a Linear Color sampler, which a BC7 texture requires.
     hills between, the Vale's wooded sides rising to the boundary, and beyond it foothills and
     ridged mountains about two and a half kilometres out (coarser rings, steep flanks bare rock).
     Corvane Keep stands on a butte on the northern skyline. The far landscape, its pine stands
-    and outcrops use lighting channel 1, lit by the sun alone, so the fill lights don't flatten it;
+    and outcrops use lighting channel 1 (the sun and moon light both channels; see "Lighting, sky
+    and weather");
   - scrub, copses, fields with hedgerows and scarecrows, farmsteads (thatched farmhouses, barns,
     haystacks, paddocks, carts), the windmill on its hill, a gallows and a wayside shrine;
   - Millhaven's citadel on a crag at the town's heart: dark rock under dressed masonry, a paved
@@ -193,7 +194,7 @@ materials sample ORM with a Linear Color sampler, which a BC7 texture requires.
   - Duskwatch's buttressed platform, ruined tower, rune circle, braziers and violet standards;
   - the barrow's ruined masonry, flagstones, sarcophagus, skull piles and banners bearing Antiga
     Alexandria's crescent-and-star;
-  - the eclipse and its corona.
+  - the eclipse and its corona (drawn by the sky dome; see "Lighting, sky and weather").
 - **Characters** (`UShadowGodsCharacterArtComponent`): the mannequin, with these looks.
 
   | Character | Look |
@@ -222,6 +223,122 @@ materials sample ORM with a Linear Color sampler, which a BC7 texture requires.
     halfway through and finishes the fall with the clip's momentum; a revived character gets its
     mesh back on the capsule;
   - a hit flashes the body, and a stagger glows yellow.
+
+## Lighting, sky and weather
+
+### Renderer
+
+`Config/DefaultEngine.ini` runs DirectX 12 at Shader Model 6 with hardware ray tracing:
+- **Lumen** does global illumination and reflections on hardware ray tracing (inline ray
+  tracing; procedural meshes are in the ray-tracing scene through
+  `r.RayTracing.Geometry.ProceduralMeshes`, on by default). Ray hits are lit from Lumen's surface
+  cache (`r.Lumen.HardwareRayTracing.LightingMode=0`). The level's `UProceduralMeshComponent`s
+  have no surface-cache cards, so a ray that leaves the screen and lands on one brings back sky
+  occlusion but no bounce; on-screen bounce comes from Lumen's screen traces. **Hit lighting**
+  (`LightingMode=1`), which lights every hit from its material and would give procedural meshes
+  full bounce, removes the GPU device on NVIDIA driver 566.36 (`DXGI_ERROR_DRIVER_INTERNAL_ERROR`
+  while creating the material hit-shader pipeline, which UE 5.8 compiles with NVAPI
+  shader-execution-reordering and cluster-ops extensions). Try it again after a 2025 driver
+  update: `r.Lumen.HardwareRayTracing.LightingMode 1` in the console, then in `DefaultEngine.ini`.
+  Static (Nanite) meshes with distance fields and cards get full surface-cache bounce either way.
+- **Virtual shadow maps** for the sun and the moon.
+- **Mesh distance fields** stay on for the static (Nanite) meshes still to come.
+- **Skin cache** shaders, which put skinned characters into the ray-tracing scene.
+- No static lighting (`r.AllowStaticLighting=False`): everything is lit at runtime.
+
+The log confirms it: `Using Highest Feature Level of D3D12: SM6` and `Ray tracing is enabled`.
+The first rendered launch after this change compiles many shaders (allow 30 minutes or more).
+`-nullrhi` runs (tests, headless autoplay) and dedicated servers render nothing and are unaffected.
+
+### The sky director
+
+`AShadowGodsSkyDirector` (`World/ShadowGodsSkyDirector.cpp`) replaces the old fixed sun, its two
+shadowless fill lights and the brown-mauve grade. It is client-side (never on a dedicated server
+or in `-nullrhi` runs) and reads the replicated clock and weather from `AShadowGodsGameState`
+(see `playing-and-testing.md`, "Time of day and weather"). Every frame it drives:
+
+- **The sun:** atmosphere light 0, in physical units (100,000 lux above the atmosphere). Its colour
+  is set near white (#FFF5EC); the sky atmosphere dims and reddens it near the horizon, so dawn
+  and dusk are warm on their own. It turns in 0.1° steps, because every turn invalidates its
+  virtual shadow map pages. Overcast hides its disc (85% dimmer, shadows softened up to an 8°
+  source); it stops casting below the horizon.
+- **The moon:** atmosphere light 1, cool (#CFDBFF), 0.35 lux, with a slightly enlarged disc. It is
+  the key light and casts shadows only once the sun is 6° below the horizon.
+- **Lumen GI and the real-time sky light** fill the shade: no fill lights. The sky light's lower
+  hemisphere is the Vale's average ground (#4E4A3E); it lifts a little at night and under
+  overcast. Cloud ambient occlusion is off, because the real-time capture already sees the
+  clouds.
+- **The sky atmosphere** (default Rayleigh; Mie haze rises with fog, overcast and low sun), the
+  **volumetric clouds** (the engine's `m_SimpleVolumetricCloud`: `Cloud_GlobalCoverage`,
+  `Cloud_GlobalDensity` and `StormClouds` follow the weather; the layer sits 0.9-1.5 km up and
+  towers to 9 km in storms; the sun and moon cast cloud shadows) and the **height fog** (a thin
+  haze, thicker at dawn and dusk and in rain; a second layer of ground mist on clear nights and
+  mornings that becomes the fog of foggy weather; volumetric fog for light shafts; its colour comes
+  from the sky atmosphere, plus a faint glow of the sun). Under a full cloud deck the sky and the
+  aerial perspective are pulled from blue towards grey.
+- **Exposure:** histogram auto exposure around a target per mood (table below): the meter may
+  brighten a dark view by up to 1.5 EV (shade, the barrow) or darken it by 0.75 EV, so night stays
+  dark and noon bright; a jump in time or weather snaps it. Local exposure (shadow contrast 0.65,
+  highlight contrast 0.75) keeps shaded facades and lit windows readable without fill lights.
+- **The grade:** neutral by day (materials are judged at noon), warm keys against cool shadows at
+  dawn and dusk, cool desaturated shadows at night (lamps keep their colour), muted and softer in
+  overcast, rain and fog, contrasty in storms. No global tint.
+- **Storm lightning:** a strike flashes a cold light from the sky (a few times the scene's light)
+  with a return stroke and an afterglow, floods the sky light and the rain, and sets
+  `Lightning` in `MPC_SG_World`. Strikes come from the weather's seed and the server time, so every
+  player sees the same ones.
+
+| Mood | Sun | Exposure target (EV100) |
+|---|---|---|
+| Night | below -12° (the moon is the key) | -0.5 to 0 |
+| Twilight | -8° to -2° | 2-7 |
+| Dawn and dusk | -2° to +4° | 7-9.7 |
+| Morning and afternoon | 15-22° | 12.4-13.3 |
+| Noon | 38° | about 14.3 |
+| Fog | | 1.2 lower by day |
+| Overcast | | 3.5 lower by day |
+| Rain / storm | | 4.3 / 4.8 lower by day |
+
+### What the plugin adds
+
+`SHADOWGODS_ART_STEPS=sky` builds the sky's own assets (new assets only, so it is safe while an
+editor has the plugin open):
+- `MPC_SG_World`: the time and weather the materials read. Scalars `NightFactor` (0 by day, 1 at
+  deep night), `Wetness`, `Puddles`, `RainIntensity`, `Lightning`, `WindStrength`, `Snow`,
+  `SnowLineZ`, `Dust`; vector `WindDir`. Missing parameters are appended; existing ones (and the
+  ids materials reference them by) are kept.
+- `M_SG_SkyDome` with `T_SG_Starfield` (a 4096x2048 equirectangular star map, 9000 stars drawn
+  round on the sky) and `T_SG_SkyBand` (the galaxy's faint band), both generated by the import
+  script into `<art root>\Source\Sky`. The dome is an `IsSky` sphere 200 km out: with it in the
+  scene the sky atmosphere no longer draws sky pixels itself, so the material draws the atmosphere
+  (`SkyAtmosphereViewLuminance`), the sun's and moon's discs, the stars and the band turning about
+  the celestial pole at night, and **the eclipse**: a dark disc in the northern sky (the direction
+  and size of `ShadowGodsSliceLayout::EclipseCenter`) behind the clouds, with a corona of
+  streamers that keeps its apparent brightness by day and by night. The level's old eclipse mesh
+  (1.5 km away, below the clouds) is only built when the dome is missing.
+- `M_SG_Rain`: translucent streaks for a camera-following rain mesh of 2600 quads. The vertex
+  shader wraps them in a 30 x 30 x 18 m box around the camera, anchored to the world so they fall
+  past it, and opens each one towards the camera; the wind slants them in storms.
+
+`SHADOWGODS_ART_STEPS=world` wires `MPC_SG_World` into the existing `M_SG_Surface` and
+`M_SG_Terrain` without rebuilding them (a graph that already reads the collection is left alone;
+the `textures` step runs it again after rebuilding the masters):
+- **Wet surfaces:** `Wetness` darkens the base colour (to 55-100% by a per-material `Porosity`,
+  default 0.5) and drops roughness towards 0.1, less on walls than on level ground.
+- **Night glow:** the emissive is scaled from `EmissiveDay` to `EmissiveNight` by `NightFactor`
+  (both 1 on the master, so characters' and effects' glows are untouched). Each `MI_Glow_*`
+  instance gets an `EmissiveNight` that brings its brightest channel to about 0.9 cd/m² (2-3 EV
+  above the night exposure's mid-grey: windows glow without clipping) and an `EmissiveDay` of 35%
+  of that.
+- **Wet roughness:** `WetRoughness` is 0.1 on `M_SG_Surface` and 0.3 on `M_SG_Terrain` (glossy wet
+  ground reads as snow from afar).
+
+This step changes existing assets, so no editor or game may have the plugin's materials loaded
+(Windows refuses to replace an open package: `Error saving ... M_SG_Surface.uasset`).
+
+Without the plugin the sky atmosphere draws a plainer sky (no stars, no rain, no wet surfaces),
+with the same sun, moon, clouds, fog and grade; the blockout's eclipse spheres sit in the same
+direction beyond the clouds.
 
 ## Audio
 

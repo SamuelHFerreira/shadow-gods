@@ -1,6 +1,7 @@
 #include "Core/ShadowGodsPlayerController.h"
 #include "Audio/ShadowGodsMusicDirector.h"
 #include "Core/ShadowGodsGameMode.h"
+#include "Core/ShadowGodsGameState.h"
 #include "Core/ShadowGodsPlayerState.h"
 #include "Characters/ShadowGodsCharacterBase.h"
 #include "Items/ShadowGodsVendorComponent.h"
@@ -462,6 +463,13 @@ void AShadowGodsPlayerController::ServerDebugCommand_Implementation(const FStrin
 		{
 			GameMode->SetDifficulty(ShadowGodsDifficulty::FromString(Argument, GameMode->GetDifficulty()));
 		}
+	}
+	else if (Command.StartsWith(TEXT("World.")))
+	{
+		// sg.SetTime, sg.Weather... typed on a client (see AShadowGodsGameState::ExecuteWorldCommand).
+		FString Message;
+		AShadowGodsGameState::ExecuteWorldCommand(World, Command.RightChop(6), Argument, Message);
+		UE_LOG(LogShadowGods, Display, TEXT("sg.%s %s (from %s): %s"), *Command.RightChop(6), *Argument, *GetName(), *Message);
 	}
 	else if (Command == TEXT("God") && DebugCharacter && DebugCharacter->GetAbilitySystemComponent())
 	{

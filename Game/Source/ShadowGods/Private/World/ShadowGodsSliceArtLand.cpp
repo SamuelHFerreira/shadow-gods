@@ -1,4 +1,5 @@
 #include "World/ShadowGodsSliceArt.h"
+#include "Art/ShadowGodsArtSubsystem.h"
 #include "Art/ShadowGodsMeshBuilder.h"
 #include "World/ShadowGodsSliceWorldSubsystem.h"
 
@@ -344,25 +345,29 @@ void FShadowGodsSliceArt::AddCorvaneKeep(FShadowGodsMeshBuilder& Builder, const 
 
 void FShadowGodsSliceArt::BuildSky()
 {
-	// The eclipse: a black disc and its burning corona.
-	FShadowGodsMeshBuilder Eclipse(6000);
-	Eclipse.AddBlob(Unlit, EclipseCenter, FVector(EclipseRadius), 3, 0.f, 1.f);
-	const FVector ToViewer = (-EclipseCenter).GetSafeNormal();
-	const FVector Right = FVector::CrossProduct(ToViewer, FVector::UpVector).GetSafeNormal();
-	const FVector Up = FVector::CrossProduct(Right, ToViewer);
-	for (const TPair<float, float>& Ring : { TPair<float, float>(EclipseRadius * 1.04f, 400.f), TPair<float, float>(EclipseRadius * 1.16f, 150.f) })
+	// The eclipse: a black disc and its burning corona. The sky dome draws it at infinity, behind the
+	// clouds (AShadowGodsSkyDirector); this mesh is the fallback for a plugin without M_SG_SkyDome.
+	if (!Art.GetMaterial(TEXT("M_SG_SkyDome")))
 	{
-		TArray<FVector> Points;
-		TArray<float> Radii;
-		for (int32 Step = 0; Step <= 64; ++Step)
+		FShadowGodsMeshBuilder Eclipse(6000);
+		Eclipse.AddBlob(Unlit, EclipseCenter, FVector(EclipseRadius), 3, 0.f, 1.f);
+		const FVector ToViewer = (-EclipseCenter).GetSafeNormal();
+		const FVector Right = FVector::CrossProduct(ToViewer, FVector::UpVector).GetSafeNormal();
+		const FVector Up = FVector::CrossProduct(Right, ToViewer);
+		for (const TPair<float, float>& Ring : { TPair<float, float>(EclipseRadius * 1.04f, 400.f), TPair<float, float>(EclipseRadius * 1.16f, 150.f) })
 		{
-			const float Angle = 2.f * PI * Step / 64;
-			Points.Add(EclipseCenter + ToViewer * 2200.f + (Right * FMath::Cos(Angle) + Up * FMath::Sin(Angle)) * Ring.Key);
-			Radii.Add(Ring.Value * (1.f + 0.35f * FMath::Sin(Angle * 5.f + 1.3f)));
+			TArray<FVector> Points;
+			TArray<float> Radii;
+			for (int32 Step = 0; Step <= 64; ++Step)
+			{
+				const float Angle = 2.f * PI * Step / 64;
+				Points.Add(EclipseCenter + ToViewer * 2200.f + (Right * FMath::Cos(Angle) + Up * FMath::Sin(Angle)) * Ring.Key);
+				Radii.Add(Ring.Value * (1.f + 0.35f * FMath::Sin(Angle * 5.f + 1.3f)));
+			}
+			Eclipse.AddTube(TEXT("Glow_Corona"), Points, Radii, 6, false);
 		}
-		Eclipse.AddTube(TEXT("Glow_Corona"), Points, Radii, 6, false);
+		Spawn(Eclipse, TEXT("Eclipse"), false, false);
 	}
-	Spawn(Eclipse, TEXT("Eclipse"), false, false);
 
 	// Corvane Keep on the northern mountains (GDD/continents/continent-01-valcrest.md).
 	FShadowGodsMeshBuilder Keep(6200);
