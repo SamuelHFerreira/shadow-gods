@@ -28,6 +28,15 @@ namespace ShadowGodsGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Heal_Base, "Data.Heal.Base", "Set-by-Caller: heal amount passed from GA_TargetedHeal to its heal GameplayEffect.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage_Multiplier, "Data.Damage.Multiplier", "Set-by-Caller: final damage multiplier (difficulty scaling), defaults to 1.");
 
+	// Set-by-Caller stat bonuses of the generic item effects (DT_Items EquipStats, Buff UseStats).
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Stat_MaxHealth, "Data.Stat.MaxHealth", "Set-by-Caller: MaxHealth bonus of UGE_Item_Stats / UGE_Consumable_Buff.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Stat_MaxStamina, "Data.Stat.MaxStamina", "Set-by-Caller: MaxStamina bonus of UGE_Item_Stats / UGE_Consumable_Buff.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Stat_MaxPoise, "Data.Stat.MaxPoise", "Set-by-Caller: MaxPoise bonus of UGE_Item_Stats / UGE_Consumable_Buff.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Stat_MaxMana, "Data.Stat.MaxMana", "Set-by-Caller: MaxMana bonus of UGE_Item_Stats / UGE_Consumable_Buff.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Stat_AttackPower, "Data.Stat.AttackPower", "Set-by-Caller: AttackPower bonus of UGE_Item_Stats / UGE_Consumable_Buff.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Stat_Defense, "Data.Stat.Defense", "Set-by-Caller: Defense bonus of UGE_Item_Stats / UGE_Consumable_Buff.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Stat_MoveSpeedMultiplier, "Data.Stat.MoveSpeedMultiplier", "Set-by-Caller: MoveSpeedMultiplier bonus of UGE_Item_Stats / UGE_Consumable_Buff.");
+
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(World_Eric_Cursed, "World.Eric.Cursed", "Set once the player learns King Eric carries a hidden curse from the last war against the gods.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(World_Eclipse_Approaching, "World.Eclipse.Approaching", "Set once the main-story eclipse countdown has been triggered.");
 }

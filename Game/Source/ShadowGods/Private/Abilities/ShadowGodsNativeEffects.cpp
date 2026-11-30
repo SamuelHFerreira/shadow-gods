@@ -1,6 +1,7 @@
 #include "Abilities/ShadowGodsNativeEffects.h"
 #include "Abilities/ShadowGodsCoreAttributeSet.h"
 #include "Abilities/ExecCalc_Damage.h"
+#include "Items/ShadowGodsItemEffects.h"
 #include "ShadowGodsGameplayTags.h"
 
 using UAttrs = UShadowGodsCoreAttributeSet;
@@ -240,6 +241,34 @@ UGE_Item_AetherCharm::UGE_Item_AetherCharm()
 	MakeInfinite();
 	AddModifier(UAttrs::GetMaxStaminaAttribute(), EGameplayModOp::Additive, 15.f);
 	AddModifier(UAttrs::GetMaxPoiseAttribute(), EGameplayModOp::Additive, 5.f);
+}
+
+// --- Generic item effects (ShadowGodsItemEffects) ---------------------------------------------
+
+UGE_StatModifiersBase::UGE_StatModifiersBase()
+{
+	for (const ShadowGodsItemEffects::FStat& Stat : ShadowGodsItemEffects::GetStats())
+	{
+		AddSetByCallerModifier(Stat.Attribute, EGameplayModOp::Additive, Stat.DataTag);
+	}
+}
+
+UGE_Item_Stats::UGE_Item_Stats()
+{
+	MakeInfinite();
+}
+
+UGE_Consumable_Buff::UGE_Consumable_Buff()
+{
+	MakeDuration(1.f);
+}
+
+UGE_HealOverTime::UGE_HealOverTime()
+{
+	MakeDuration(1.f);
+	Period = FScalableFloat(1.f);
+	bExecutePeriodicEffectOnApplication = false;
+	AddSetByCallerModifier(UAttrs::GetHealthAttribute(), EGameplayModOp::Additive, ShadowGodsGameplayTags::Data_Heal_Base);
 }
 
 UGE_Rogue_Poison::UGE_Rogue_Poison()

@@ -42,13 +42,23 @@ public:
 
 	/**
 	 * Server-only. Equips the most valuable usable item per slot (DT_Items EquipSlot, class/race/
-	 * level restrictions) and applies its EquipEffect, removing the effect of whatever it replaces.
-	 * Runs automatically whenever the inventory changes, so buying an upgrade equips it.
+	 * level restrictions) and applies its EquipEffect and EquipStats (UGE_Item_Stats), removing the
+	 * effects of whatever it replaces. Runs automatically whenever the inventory changes, so buying
+	 * an upgrade equips it; it also keeps the consumable slot on a held consumable.
 	 */
 	void RefreshEquipment();
 
 	/** What is equipped, for the HUD (replicated). */
 	const TArray<FName>& GetEquippedItemIDs() const { return EquippedItemIDs; }
+
+	/** The consumable the consumable slot uses (the UseConsumable key); None while none is held. Replicated to the owner. */
+	FName GetSelectedConsumableID() const { return SelectedConsumableID; }
+
+	/** The held consumables the slot can select (a UseEffect: not the potion or the tonic), in DT_Items order. */
+	TArray<FName> GetSlotConsumables() const;
+
+	/** Selects the next held consumable for the slot (the CycleConsumable key). Locally controlled; the server checks it. */
+	void CycleConsumable();
 
 	void PressAbilityInput(EShadowGodsAbilityInputID InputID);
 	void ReleaseAbilityInput(EShadowGodsAbilityInputID InputID);
@@ -121,6 +131,7 @@ protected:
 	void OnAbility4Pressed(); void OnAbility4Released();
 	void OnUseItemPressed();
 	void OnUseTonicPressed();
+	void OnUseConsumablePressed();
 	void OnTalentTreePressed();
 
 	void AttemptInteract();
@@ -135,6 +146,9 @@ protected:
 
 	UFUNCTION(Server, Reliable)
 	void ServerSetLockOnTarget(AActor* NewTarget);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSelectConsumable(FName ItemID);
 
 	/** Placeholder hooks for the ShadowGodsUI module to bind widgets to. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "ShadowGods|UI")
@@ -157,10 +171,18 @@ private:
 	UPROPERTY(Replicated)
 	TArray<FName> EquippedItemIDs;
 
+	UPROPERTY(Replicated)
+	FName SelectedConsumableID;
+
+	/** Server: keeps the consumable slot on a held consumable (the first one, once the selected one runs out). */
+	void RefreshConsumableSelection();
+
 	struct FEquippedItem
 	{
 		FName ItemID;
 		FActiveGameplayEffectHandle Effect;
+		/** UGE_Item_Stats for the item's EquipStats. */
+		FActiveGameplayEffectHandle StatsEffect;
 	};
 	TMap<EShadowGodsEquipSlot, FEquippedItem> Equipment;
 	FDelegateHandle InventoryChangedHandle;

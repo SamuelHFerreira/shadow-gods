@@ -15,6 +15,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Data/ShadowGodsDataSubsystem.h"
 #include "Items/ShadowGodsInventoryComponent.h"
+#include "Items/ShadowGodsItemEffects.h"
 #include "Engine/DataTable.h"
 
 AShadowGodsPlayerCharacter::AShadowGodsPlayerCharacter()
@@ -48,6 +49,7 @@ void AShadowGodsPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProp
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AShadowGodsPlayerCharacter, LockOnTarget);
 	DOREPLIFETIME(AShadowGodsPlayerCharacter, EquippedItemIDs);
+	DOREPLIFETIME_CONDITION(AShadowGodsPlayerCharacter, SelectedConsumableID, COND_OwnerOnly);
 }
 
 void AShadowGodsPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -79,6 +81,8 @@ void AShadowGodsPlayerCharacter::SetupPlayerInputComponent(UInputComponent* Play
 	PlayerInputComponent->BindAction("Ability4", IE_Released, this, &AShadowGodsPlayerCharacter::OnAbility4Released);
 	PlayerInputComponent->BindAction("UseItem", IE_Pressed, this, &AShadowGodsPlayerCharacter::OnUseItemPressed);
 	PlayerInputComponent->BindAction("UseTonic", IE_Pressed, this, &AShadowGodsPlayerCharacter::OnUseTonicPressed);
+	PlayerInputComponent->BindAction("UseConsumable", IE_Pressed, this, &AShadowGodsPlayerCharacter::OnUseConsumablePressed);
+	PlayerInputComponent->BindAction("CycleConsumable", IE_Pressed, this, &AShadowGodsPlayerCharacter::CycleConsumable);
 
 	PlayerInputComponent->BindAction("Interact", IE_Pressed, this, &AShadowGodsPlayerCharacter::AttemptInteract);
 	PlayerInputComponent->BindAction("LockOn", IE_Pressed, this, &AShadowGodsPlayerCharacter::ToggleLockOn);
@@ -332,6 +336,65 @@ void AShadowGodsPlayerCharacter::OnAbility4Pressed() { PressAbilityInput(EShadow
 void AShadowGodsPlayerCharacter::OnAbility4Released() { ReleaseAbilityInput(EShadowGodsAbilityInputID::Ability4); }
 void AShadowGodsPlayerCharacter::OnUseItemPressed() { PressAbilityInput(EShadowGodsAbilityInputID::UseItem); }
 void AShadowGodsPlayerCharacter::OnUseTonicPressed() { PressAbilityInput(EShadowGodsAbilityInputID::UseTonic); }
+void AShadowGodsPlayerCharacter::OnUseConsumablePressed() { PressAbilityInput(EShadowGodsAbilityInputID::UseConsumable); }
+
+TArray<FName> AShadowGodsPlayerCharacter::GetSlotConsumables() const
+{
+	TArray<FName> Held;
+	const AShadowGodsPlayerState* ShadowGodsPlayerState = GetPlayerState<AShadowGodsPlayerState>();
+	const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(this);
+	const UDataTable* ItemTable = Data ? Data->GetItems() : nullptr;
+	if (!ShadowGodsPlayerState || !ShadowGodsPlayerState->InventoryComponent || !ItemTable)
+	{
+		return Held;
+	}
+	for (const TPair<FName, uint8*>& Row : ItemTable->GetRowMap())
+	{
+		const FST_ItemDefinition* Item = reinterpret_cast<const FST_ItemDefinition*>(Row.Value);
+		if (Item->UseEffect != EShadowGodsUseEffect::None && ShadowGodsPlayerState->InventoryComponent->HasItem(Row.Key))
+		{
+			Held.Add(Row.Key);
+		}
+	}
+	return Held;
+}
+
+void AShadowGodsPlayerCharacter::CycleConsumable()
+{
+	const TArray<FName> Held = GetSlotConsumables();
+	if (Held.Num() == 0)
+	{
+		return;
+	}
+	// The one after the selected one (the first when nothing usable is selected).
+	const FName Next = Held[(Held.IndexOfByKey(SelectedConsumableID) + 1) % Held.Num()];
+	if (Next == SelectedConsumableID)
+	{
+		return;
+	}
+	SelectedConsumableID = Next; // shown at once; the server's choice replicates back
+	if (!HasAuthority())
+	{
+		ServerSelectConsumable(Next);
+	}
+}
+
+void AShadowGodsPlayerCharacter::ServerSelectConsumable_Implementation(FName ItemID)
+{
+	if (GetSlotConsumables().Contains(ItemID))
+	{
+		SelectedConsumableID = ItemID;
+	}
+}
+
+void AShadowGodsPlayerCharacter::RefreshConsumableSelection()
+{
+	const TArray<FName> Held = GetSlotConsumables();
+	if (!Held.Contains(SelectedConsumableID))
+	{
+		SelectedConsumableID = Held.Num() > 0 ? Held[0] : NAME_None;
+	}
+}
 
 void AShadowGodsPlayerCharacter::OnTalentTreePressed()
 {
@@ -561,6 +624,10 @@ void AShadowGodsPlayerCharacter::RefreshEquipment()
 		{
 			AbilitySystemComponent->RemoveActiveGameplayEffect(Equipped->Effect);
 		}
+		if (Equipped && Equipped->StatsEffect.IsValid())
+		{
+			AbilitySystemComponent->RemoveActiveGameplayEffect(Equipped->StatsEffect);
+		}
 		Equipment.Remove(Slot);
 
 		if (Wanted && *Wanted)
@@ -572,6 +639,8 @@ void AShadowGodsPlayerCharacter::RefreshEquipment()
 				const FGameplayEffectContextHandle Context = AbilitySystemComponent->MakeEffectContext();
 				NewItem.Effect = AbilitySystemComponent->BP_ApplyGameplayEffectToSelf((*Wanted)->EquipEffect, 1, Context);
 			}
+			// Data-driven gear: the item's EquipStats through the one generic effect.
+			NewItem.StatsEffect = ShadowGodsItemEffects::ApplyEquipStats(*AbilitySystemComponent, **Wanted);
 			Equipment.Add(Slot, NewItem);
 		}
 	}
@@ -581,6 +650,8 @@ void AShadowGodsPlayerCharacter::RefreshEquipment()
 	{
 		EquippedItemIDs.Add(Pair.Value.ItemID);
 	}
+
+	RefreshConsumableSelection();
 }
 
 void AShadowGodsPlayerCharacter::HandleDeath(AActor* Killer)

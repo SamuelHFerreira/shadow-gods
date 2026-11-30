@@ -256,6 +256,21 @@ void AShadowGodsHUD::DrawVitals(const AShadowGodsPlayerCharacter& Character, con
 	}
 	DrawTextLine(Line, X, Y, ShadowGodsHUDStyle::Gold, 0.85f);
 	Y += 24.f * S;
+
+	// The consumable slot, while a consumable is held: "Vent Salts x2 [C]   1/3 [V]".
+	const TArray<FName> SlotConsumables = Character.GetSlotConsumables();
+	const FName Selected = Character.GetSelectedConsumableID();
+	if (SlotConsumables.Num() > 0 && !Selected.IsNone() && PlayerState.InventoryComponent)
+	{
+		FString Slot = FString::Printf(TEXT("%s x%d [C]"), *ShadowGodsItems::GetDisplayName(this, Selected), PlayerState.InventoryComponent->GetItemQuantity(Selected));
+		if (SlotConsumables.Num() > 1)
+		{
+			Slot += FString::Printf(TEXT("   %d/%d [V]"), SlotConsumables.IndexOfByKey(Selected) + 1, SlotConsumables.Num());
+		}
+		DrawTextLine(Slot, X, Y, ShadowGodsHUDStyle::Reward, 0.85f);
+		Y += 24.f * S;
+	}
+
 	if (const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(this); Data && Data->GetItems() && Character.GetEquippedItemIDs().Num() > 0)
 	{
 		TArray<FString> Names;
@@ -558,7 +573,9 @@ void AShadowGodsHUD::DrawControls()
 		return;
 	}
 	const float S = GetUIScale();
-	DrawTextLine(TEXT("WASD move  Mouse look  LMB attack  RMB block  Shift dodge  F potion  E interact  Q/R/1/2 abilities  MMB lock-on  T talents"),
+	DrawTextLine(TEXT("WASD move  Mouse look  LMB attack  RMB block  Shift dodge (hold: sprint)  Q/R/1/2 abilities  MMB lock-on"),
+		Canvas->ClipX * 0.5f, Canvas->ClipY - 58.f * S, ShadowGodsHUDStyle::Muted, 0.7f, true);
+	DrawTextLine(TEXT("F potion  G tonic  C use item  V next item  E interact  T talents"),
 		Canvas->ClipX * 0.5f, Canvas->ClipY - 36.f * S, ShadowGodsHUDStyle::Muted, 0.7f, true);
 }
 

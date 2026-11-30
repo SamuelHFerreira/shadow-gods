@@ -4,6 +4,8 @@
 
 #include "Misc/AutomationTest.h"
 #include "Tests/ShadowGodsTestWorld.h"
+#include "Abilities/ShadowGodsCoreAttributeSet.h"
+#include "Abilities/ShadowGodsNativeAbilities.h"
 #include "Abilities/ShadowGodsNativeEffects.h"
 #include "AI/ShadowGodsAIControllerBase.h"
 #include "AI/Enemies/ShadowGodsEnemyCharacterBase.h"
@@ -16,6 +18,8 @@
 #include "Data/ShadowGodsCoreTypes.h"
 #include "Data/ShadowGodsDataSubsystem.h"
 #include "Items/ShadowGodsInventoryComponent.h"
+#include "Items/ShadowGodsItemEffects.h"
+#include "Items/ShadowGodsItemTypes.h"
 #include "Progression/ShadowGodsProgressionSubsystem.h"
 #include "AbilitySystemComponent.h"
 #include "Engine/DataTable.h"
@@ -65,6 +69,61 @@ namespace ShadowGodsCombatItemTests
 
 		float Get(const FGameplayAttribute& Attribute) const { return Pawn->GetAbilitySystemComponent()->GetNumericAttribute(Attribute); }
 	};
+
+	/**
+	 * Moves the world's clock and timers forward (effect durations and periods, ability delays)
+	 * without ticking actors. GAS checks an effect's expiry against the world time, so both move.
+	 */
+	void Advance(UWorld* World, float Seconds)
+	{
+		constexpr float Step = 0.25f;
+		for (float Elapsed = 0.f; Elapsed < Seconds - KINDA_SMALL_NUMBER; Elapsed += Step)
+		{
+			++GFrameCounter; // the timer manager ticks once per frame
+			World->TimeSeconds += Step;
+			World->GetTimerManager().Tick(Step);
+		}
+	}
+
+	/**
+	 * Adds a test-only row to this test world's own items table (built from the CSV for its game
+	 * instance) and removes it when the test ends.
+	 */
+	struct FScopedItemRow
+	{
+		UDataTable* Table = nullptr;
+		FName RowName;
+
+		FScopedItemRow(FShadowGodsTestWorld& TestWorld, const FST_ItemDefinition& Item)
+			: RowName(Item.ItemID)
+		{
+			const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(TestWorld.World);
+			Table = Data ? Data->GetItems() : nullptr;
+			if (Table)
+			{
+				Table->AddRow(RowName, Item);
+			}
+		}
+
+		~FScopedItemRow()
+		{
+			if (Table)
+			{
+				Table->RemoveRow(RowName);
+			}
+		}
+	};
+
+	FST_ItemDefinition MakeItem(const TCHAR* ItemID, EShadowGodsItemType Type, EShadowGodsEquipSlot Slot, int32 BaseValue)
+	{
+		FST_ItemDefinition Item;
+		Item.ItemID = ItemID;
+		Item.DisplayName = FText::FromString(ItemID);
+		Item.ItemType = Type;
+		Item.EquipSlot = Slot;
+		Item.BaseValue = BaseValue;
+		return Item;
+	}
 
 	/** Every look dressed before the registry existed: the classes, Valcrest's enemies and its NPCs' ArtLooks. */
 	const TCHAR* const ExistingArchetypes[] = {
@@ -227,6 +286,161 @@ bool FShadowGodsYieldTest::RunTest(const FString& Parameters)
 	// An enemy without a yield fraction still dies.
 	Hit(Player, Wight, 5000.f);
 	TestTrue(TEXT("No yield fraction: a lethal blow kills"), Wight->IsDead() && !Wight->IsYielded());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsEquipStatsTest, "ShadowGods.Items.GenericEquipStatsApply", ShadowGodsCombatItemTests::Flags)
+bool FShadowGodsEquipStatsTest::RunTest(const FString& Parameters)
+{
+	using namespace ShadowGodsCombatItemTests;
+	using UAttrs = UShadowGodsCoreAttributeSet;
+
+	// The parser takes the attribute set's spelling and nothing else.
+	TMap<FName, float> Stats;
+	FString Error;
+	TestTrue(TEXT("Parses stats, spaces allowed"), ShadowGodsItemEffects::ParseStats(TEXT(" AttackPower=6; Defense = -1 ;"), ShadowGodsItemEffects::GetStatNames(), Stats, &Error)
+		&& Stats.Num() == 2 && Stats.FindRef(TEXT("AttackPower")) == 6.f && Stats.FindRef(TEXT("Defense")) == -1.f);
+	TestTrue(TEXT("Empty text is no stats"), ShadowGodsItemEffects::ParseStats(FString(), ShadowGodsItemEffects::GetStatNames(), Stats, &Error) && Stats.Num() == 0);
+	TestFalse(TEXT("A misspelt stat is rejected"), ShadowGodsItemEffects::ParseStats(TEXT("AttackPowr=6"), ShadowGodsItemEffects::GetStatNames(), Stats, &Error));
+	TestTrue(TEXT("...with nothing half-applied"), Stats.Num() == 0 && Error.Contains(TEXT("AttackPowr")));
+	TestFalse(TEXT("Stats are case-sensitive"), ShadowGodsItemEffects::ParseStats(TEXT("attackpower=6"), ShadowGodsItemEffects::GetStatNames(), Stats));
+	TestFalse(TEXT("A stat given twice is rejected"), ShadowGodsItemEffects::ParseStats(TEXT("Defense=1;Defense=2"), ShadowGodsItemEffects::GetStatNames(), Stats));
+	TestFalse(TEXT("A value must be a number"), ShadowGodsItemEffects::ParseStats(TEXT("Defense=high"), ShadowGodsItemEffects::GetStatNames(), Stats));
+	TestFalse(TEXT("A pair needs its '='"), ShadowGodsItemEffects::ParseStats(TEXT("Defense"), ShadowGodsItemEffects::GetStatNames(), Stats));
+
+	FShadowGodsTestWorld TestWorld;
+	FHero Hero(TestWorld);
+	if (!Hero.IsValid())
+	{
+		AddError(TEXT("Test world setup failed"));
+		return false;
+	}
+	UShadowGodsInventoryComponent* Inventory = Hero.PlayerState->InventoryComponent;
+
+	// A data-only accessory: no native effect class, only EquipStats.
+	FST_ItemDefinition Charm = MakeItem(TEXT("Item_TestStatCharm"), EShadowGodsItemType::Armor, EShadowGodsEquipSlot::Accessory, 999);
+	Charm.EquipStats = TEXT("AttackPower=6;Defense=1;MaxPoise=10");
+	// A body armour with both: a native EquipEffect (leather, +2 Defense) and EquipStats.
+	FST_ItemDefinition Coat = MakeItem(TEXT("Item_TestStatCoat"), EShadowGodsItemType::Armor, EShadowGodsEquipSlot::Body, 999);
+	Coat.EquipEffect = UGE_Item_LeatherArmor::StaticClass();
+	Coat.EquipStats = TEXT("MaxHealth=15");
+	FScopedItemRow CharmRow(TestWorld, Charm);
+	FScopedItemRow CoatRow(TestWorld, Coat);
+	TestTrue(TEXT("The test items are valid rows"), ShadowGodsItemEffects::ValidateItem(Charm, Error) && ShadowGodsItemEffects::ValidateItem(Coat, Error));
+
+	const float AttackPower = Hero.Get(UAttrs::GetAttackPowerAttribute());
+	const float Defense = Hero.Get(UAttrs::GetDefenseAttribute());
+	const float MaxPoise = Hero.Get(UAttrs::GetMaxPoiseAttribute());
+	const float MaxHealth = Hero.Get(UAttrs::GetMaxHealthAttribute());
+
+	Inventory->AddItem(Charm.ItemID, 1);
+	TestTrue(TEXT("Bought: the charm is worn"), Hero.Pawn->GetEquippedItemIDs().Contains(Charm.ItemID));
+	TestEqual(TEXT("EquipStats: +6 Attack Power"), Hero.Get(UAttrs::GetAttackPowerAttribute()), AttackPower + 6.f, 0.01f);
+	TestEqual(TEXT("EquipStats: +1 Defense"), Hero.Get(UAttrs::GetDefenseAttribute()), Defense + 1.f, 0.01f);
+	TestEqual(TEXT("EquipStats: +10 Max Poise"), Hero.Get(UAttrs::GetMaxPoiseAttribute()), MaxPoise + 10.f, 0.01f);
+
+	// The coat replaces the Warrior's chainmail (+3 Defense): its native effect and its stats both apply.
+	Inventory->AddItem(Coat.ItemID, 1);
+	TestTrue(TEXT("The coat replaces the chainmail"), Hero.Pawn->GetEquippedItemIDs().Contains(Coat.ItemID) && !Hero.Pawn->GetEquippedItemIDs().Contains(FName(TEXT("Item_ChainmailArmor"))));
+	TestEqual(TEXT("Native EquipEffect and EquipStats together"), Hero.Get(UAttrs::GetDefenseAttribute()), Defense + 1.f - 3.f + 2.f, 0.01f);
+	TestEqual(TEXT("...the coat's +15 Max Health"), Hero.Get(UAttrs::GetMaxHealthAttribute()), MaxHealth + 15.f, 0.01f);
+
+	// Taking them off takes their stats with them.
+	Inventory->RemoveItem(Coat.ItemID, 1);
+	Inventory->RemoveItem(Charm.ItemID, 1);
+	TestEqual(TEXT("Unequipped: Attack Power back"), Hero.Get(UAttrs::GetAttackPowerAttribute()), AttackPower, 0.01f);
+	TestEqual(TEXT("Unequipped: Defense back (chainmail again)"), Hero.Get(UAttrs::GetDefenseAttribute()), Defense, 0.01f);
+	TestEqual(TEXT("Unequipped: Max Poise back"), Hero.Get(UAttrs::GetMaxPoiseAttribute()), MaxPoise, 0.01f);
+	TestEqual(TEXT("Unequipped: Max Health back"), Hero.Get(UAttrs::GetMaxHealthAttribute()), MaxHealth, 0.01f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShadowGodsTimedConsumableTest, "ShadowGods.Items.TimedConsumableExpires", ShadowGodsCombatItemTests::Flags)
+bool FShadowGodsTimedConsumableTest::RunTest(const FString& Parameters)
+{
+	using namespace ShadowGodsCombatItemTests;
+	using UAttrs = UShadowGodsCoreAttributeSet;
+
+	FShadowGodsTestWorld TestWorld;
+	FHero Hero(TestWorld);
+	if (!Hero.IsValid())
+	{
+		AddError(TEXT("Test world setup failed"));
+		return false;
+	}
+	AShadowGodsPlayerCharacter* Player = Hero.Pawn;
+	UAbilitySystemComponent* ASC = Player->GetAbilitySystemComponent();
+	UShadowGodsInventoryComponent* Inventory = Hero.PlayerState->InventoryComponent;
+	TestTrue(TEXT("Every player has the consumable slot"), Player->HasAbilityForInput(EShadowGodsAbilityInputID::UseConsumable));
+	TestTrue(TEXT("The slot is empty without consumables"), Player->GetSelectedConsumableID().IsNone() && Player->GetSlotConsumables().Num() == 0);
+
+	// Like Item_ReckoningGin: +20 Max Poise and -2 Defense for 60 s.
+	FST_ItemDefinition Gin = MakeItem(TEXT("Item_TestGin"), EShadowGodsItemType::Consumable, EShadowGodsEquipSlot::None, 22);
+	Gin.UseEffect = EShadowGodsUseEffect::Buff;
+	Gin.UseStats = TEXT("MaxPoise=20;Defense=-2");
+	Gin.UseDurationSeconds = 60.f;
+	// Like Item_Slagcake: 15% of max health over 10 s.
+	FST_ItemDefinition Cake = MakeItem(TEXT("Item_TestCake"), EShadowGodsItemType::Consumable, EShadowGodsEquipSlot::None, 12);
+	Cake.UseEffect = EShadowGodsUseEffect::HealOverTime;
+	Cake.UseStats = TEXT("Health=0.15");
+	Cake.UseDurationSeconds = 10.f;
+	FScopedItemRow GinRow(TestWorld, Gin);
+	FScopedItemRow CakeRow(TestWorld, Cake);
+	FString Error;
+	TestTrue(TEXT("The test consumables are valid rows"), ShadowGodsItemEffects::ValidateItem(Gin, Error) && ShadowGodsItemEffects::ValidateItem(Cake, Error));
+
+	// Buying them fills the slot; the cycle key walks them in table order.
+	Inventory->AddItem(Gin.ItemID, 2);
+	TestEqual(TEXT("The slot takes the first consumable"), Player->GetSelectedConsumableID(), Gin.ItemID);
+	Inventory->AddItem(Cake.ItemID, 1);
+	TestEqual(TEXT("Both are in the slot's list"), Player->GetSlotConsumables().Num(), 2);
+	TestEqual(TEXT("...and the selection stays"), Player->GetSelectedConsumableID(), Gin.ItemID);
+	Player->CycleConsumable();
+	TestEqual(TEXT("Cycle: the next one"), Player->GetSelectedConsumableID(), Cake.ItemID);
+	Player->CycleConsumable();
+	TestEqual(TEXT("Cycle: back round to the first"), Player->GetSelectedConsumableID(), Gin.ItemID);
+
+	// Drink the gin: nothing until the swig is over, then the buff, which runs out after 60 s.
+	const float MaxPoise = Hero.Get(UAttrs::GetMaxPoiseAttribute());
+	const float Defense = Hero.Get(UAttrs::GetDefenseAttribute());
+	TestTrue(TEXT("Using the slot starts"), ASC->TryActivateAbilityByClass(UGA_UseConsumable::StaticClass()));
+	TestEqual(TEXT("Not yet drunk"), Inventory->GetItemQuantity(Gin.ItemID), 2);
+	Advance(TestWorld.World, 1.f);
+	TestEqual(TEXT("Drunk: one used"), Inventory->GetItemQuantity(Gin.ItemID), 1);
+	TestEqual(TEXT("Buff: +20 Max Poise"), Hero.Get(UAttrs::GetMaxPoiseAttribute()), MaxPoise + 20.f, 0.01f);
+	TestEqual(TEXT("Buff: -2 Defense"), Hero.Get(UAttrs::GetDefenseAttribute()), Defense - 2.f, 0.01f);
+	Advance(TestWorld.World, 55.f);
+	TestEqual(TEXT("Still on after 56 s"), Hero.Get(UAttrs::GetMaxPoiseAttribute()), MaxPoise + 20.f, 0.01f);
+	Advance(TestWorld.World, 6.f);
+	TestEqual(TEXT("Expired: Max Poise back"), Hero.Get(UAttrs::GetMaxPoiseAttribute()), MaxPoise, 0.01f);
+	TestEqual(TEXT("Expired: Defense back"), Hero.Get(UAttrs::GetDefenseAttribute()), Defense, 0.01f);
+
+	// Eat the cake: health comes back a tick at a second, 15% of the maximum in all, then stops.
+	Player->CycleConsumable();
+	TestEqual(TEXT("Cycle to the cake"), Player->GetSelectedConsumableID(), Cake.ItemID);
+	const float MaxHealth = Player->GetMaxHealth();
+	ASC->SetNumericAttributeBase(UAttrs::GetHealthAttribute(), MaxHealth * 0.5f);
+	TestTrue(TEXT("Eating starts"), ASC->TryActivateAbilityByClass(UGA_UseConsumable::StaticClass()));
+	Advance(TestWorld.World, 1.f);
+	TestEqual(TEXT("The last cake is gone"), Inventory->GetItemQuantity(Cake.ItemID), 0);
+	TestEqual(TEXT("...and the slot moved back to the gin"), Player->GetSelectedConsumableID(), Gin.ItemID);
+	Advance(TestWorld.World, 5.f);
+	const float Midway = Player->GetHealth();
+	TestTrue(TEXT("Healing over time: partly healed midway"), Midway > MaxHealth * 0.5f + 1.f && Midway < MaxHealth * 0.65f - 1.f);
+	Advance(TestWorld.World, 6.f);
+	TestEqual(TEXT("Healed 15% in all"), Player->GetHealth(), MaxHealth * 0.65f, MaxHealth * 0.001f);
+	Advance(TestWorld.World, 5.f);
+	TestEqual(TEXT("...and no more after it ends"), Player->GetHealth(), MaxHealth * 0.65f, MaxHealth * 0.001f);
+
+	// Rows the slot rejects: a timed use without a duration, a stat a restore can't name.
+	FST_ItemDefinition Broken = Gin;
+	Broken.UseDurationSeconds = 0.f;
+	TestFalse(TEXT("A Buff needs a duration"), ShadowGodsItemEffects::ValidateItem(Broken, Error));
+	Broken = Cake;
+	Broken.UseEffect = EShadowGodsUseEffect::Restore;
+	Broken.UseStats = TEXT("AttackPower=0.5");
+	Broken.UseDurationSeconds = 0.f;
+	TestFalse(TEXT("Restore names vitals only"), ShadowGodsItemEffects::ValidateItem(Broken, Error));
 	return true;
 }
 

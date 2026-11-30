@@ -6,6 +6,7 @@
 #include "Core/ShadowGodsDifficulty.h"
 #include "Data/ShadowGodsCoreTypes.h"
 #include "Data/ShadowGodsDataSubsystem.h"
+#include "Items/ShadowGodsItemEffects.h"
 #include "Items/ShadowGodsItemTypes.h"
 #include "Items/ShadowGodsVessels.h"
 #include "Progression/ShadowGodsProgressionSubsystem.h"
@@ -75,6 +76,29 @@ namespace ShadowGodsDataTests
 	bool IsRegisteredTag(FName TagName)
 	{
 		return FGameplayTag::RequestGameplayTag(TagName, false).IsValid();
+	}
+
+	/**
+	 * The generic item-effect and shop world-event columns (kingdoms plan, P0-C): every item's
+	 * EquipStats and use columns parse and fit the item, and every shop row's RequiredWorldEvent is
+	 * a registered tag. Part of ShadowGods.Data.CrossReferencesExist.
+	 */
+	void CheckItemEffectsAndShopEvents(FAutomationTestBase& Test, const UDataTable& Items, const UDataTable& Shops)
+	{
+		for (const TPair<FName, uint8*>& Row : Items.GetRowMap())
+		{
+			FString Error;
+			const bool bValid = ShadowGodsItemEffects::ValidateItem(*reinterpret_cast<const FST_ItemDefinition*>(Row.Value), Error);
+			Test.TestTrue(FString::Printf(TEXT("Item %s: EquipStats and use columns are valid%s"), *Row.Key.ToString(), bValid ? TEXT("") : *FString::Printf(TEXT(" (%s)"), *Error)), bValid);
+		}
+		for (const TPair<FName, uint8*>& Row : Shops.GetRowMap())
+		{
+			const FST_ShopEntry& Entry = *reinterpret_cast<const FST_ShopEntry*>(Row.Value);
+			if (!Entry.RequiredWorldEvent.IsNone())
+			{
+				Test.TestTrue(FString::Printf(TEXT("Shop row %s: RequiredWorldEvent %s is a registered tag"), *Row.Key.ToString(), *Entry.RequiredWorldEvent.ToString()), IsRegisteredTag(Entry.RequiredWorldEvent));
+			}
+		}
 	}
 }
 
@@ -157,7 +181,7 @@ bool FShadowGodsClassReferencesTest::RunTest(const FString& Parameters)
 	CheckColumn(TEXT("DT_Races"), FST_RaceDefinition::StaticStruct(), TEXT("StatModifierEffect"), [](const uint8* Row) { return reinterpret_cast<const FST_RaceDefinition*>(Row)->StatModifierEffect.Get(); });
 	CheckColumn(TEXT("DT_Items"), FST_ItemDefinition::StaticStruct(), TEXT("EquipEffect"), [](const uint8* Row) { return reinterpret_cast<const FST_ItemDefinition*>(Row)->EquipEffect.Get(); });
 
-	// Every wearable item does something when worn.
+	// Every wearable item does something when worn: a native EquipEffect or generic EquipStats.
 	if (const UDataTable* Items = ShadowGodsDataTests::Load(TEXT("DT_Items"), FST_ItemDefinition::StaticStruct()))
 	{
 		for (const TPair<FName, uint8*>& Row : Items->GetRowMap())
@@ -165,7 +189,7 @@ bool FShadowGodsClassReferencesTest::RunTest(const FString& Parameters)
 			const FST_ItemDefinition& Item = *reinterpret_cast<const FST_ItemDefinition*>(Row.Value);
 			if (Item.EquipSlot != EShadowGodsEquipSlot::None)
 			{
-				TestNotNull(FString::Printf(TEXT("Wearable %s has an EquipEffect"), *Row.Key.ToString()), Item.EquipEffect.Get());
+				TestTrue(FString::Printf(TEXT("Wearable %s has an EquipEffect or EquipStats"), *Row.Key.ToString()), Item.EquipEffect.Get() != nullptr || !Item.EquipStats.IsEmpty());
 			}
 		}
 	}
@@ -260,6 +284,7 @@ bool FShadowGodsCrossReferencesTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("Shop row %s item %s exists"), *Row.Key.ToString(), *Entry.ItemID.ToString()), Has(Items, Entry.ItemID));
 		TestTrue(FString::Printf(TEXT("Shop row %s has a positive price"), *Row.Key.ToString()), Entry.Price > 0);
 	}
+	CheckItemEffectsAndShopEvents(*this, *Items, *Shops);
 
 	int32 SliceEndings = 0;
 	for (const TPair<FName, uint8*>& Row : Quests->GetRowMap())

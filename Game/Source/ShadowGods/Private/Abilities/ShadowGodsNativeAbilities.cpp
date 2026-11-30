@@ -4,6 +4,11 @@
 #include "Core/ShadowGodsGameState.h"
 #include "Core/ShadowGodsPlayerState.h"
 #include "Items/ShadowGodsInventoryComponent.h"
+#include "Items/ShadowGodsItemEffects.h"
+#include "Items/ShadowGodsItemTypes.h"
+#include "Characters/ShadowGodsPlayerCharacter.h"
+#include "Data/ShadowGodsDataSubsystem.h"
+#include "Engine/DataTable.h"
 #include "ShadowGodsGameplayTags.h"
 #include "AbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_WaitDelay.h"
@@ -529,4 +534,76 @@ UGA_DrinkTonic::UGA_DrinkTonic()
 	HealthFraction = 0.f;
 	StaminaFraction = 1.f;
 	PotionDrinkSeconds = 0.4f;
+}
+
+namespace ShadowGodsConsumables
+{
+	/** The DT_Items row of a consumable the slot can use (it has a UseEffect), or null. */
+	static const FST_ItemDefinition* FindUsable(const UObject* WorldContext, FName ItemID)
+	{
+		const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(WorldContext);
+		const UDataTable* Items = Data ? Data->GetItems() : nullptr;
+		const FST_ItemDefinition* Item = (Items && !ItemID.IsNone()) ? Items->FindRow<FST_ItemDefinition>(ItemID, TEXT("UseConsumable"), false) : nullptr;
+		return Item && Item->UseEffect != EShadowGodsUseEffect::None ? Item : nullptr;
+	}
+
+	static FName GetSelected(const FGameplayAbilityActorInfo* ActorInfo)
+	{
+		const AShadowGodsPlayerCharacter* Character = ActorInfo ? Cast<AShadowGodsPlayerCharacter>(ActorInfo->AvatarActor.Get()) : nullptr;
+		return Character ? Character->GetSelectedConsumableID() : NAME_None;
+	}
+}
+
+UGA_UseConsumable::UGA_UseConsumable()
+{
+	InputID = EShadowGodsAbilityInputID::UseConsumable;
+	SetAssetTags(FGameplayTagContainer(ShadowGodsGameplayTags::Ability_Interruptible));
+	ActivationOwnedTags.AddTag(ShadowGodsGameplayTags::State_Casting);
+	ActivationBlockedTags.AddTag(ShadowGodsGameplayTags::State_Attacking);
+	ActivationBlockedTags.AddTag(ShadowGodsGameplayTags::State_Casting);
+	ActivationBlockedTags.AddTag(ShadowGodsGameplayTags::State_Dodging);
+}
+
+bool UGA_UseConsumable::CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags) const
+{
+	const FName ItemID = ShadowGodsConsumables::GetSelected(ActorInfo);
+	const UShadowGodsInventoryComponent* Inventory = GetAvatarInventory(ActorInfo);
+	const AActor* Avatar = ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr;
+	return Inventory && Inventory->HasItem(ItemID) && ShadowGodsConsumables::FindUsable(Avatar, ItemID) && Super::CheckCost(Handle, ActorInfo, OptionalRelevantTags);
+}
+
+void UGA_UseConsumable::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
+{
+	UsingItemID = ShadowGodsConsumables::GetSelected(ActorInfo);
+	if (!CommitAbility(Handle, ActorInfo, ActivationInfo))
+	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	if (UAbilityTask_WaitDelay* Use = UAbilityTask_WaitDelay::WaitDelay(this, UseSeconds))
+	{
+		Use->OnFinish.AddDynamic(this, &UGA_UseConsumable::OnUseFinished);
+		Use->ReadyForActivation();
+	}
+	else
+	{
+		OnUseFinished();
+	}
+}
+
+void UGA_UseConsumable::OnUseFinished()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+	UShadowGodsInventoryComponent* Inventory = GetAvatarInventory(CurrentActorInfo);
+	const FST_ItemDefinition* Item = ShadowGodsConsumables::FindUsable(GetAvatarActorFromActorInfo(), UsingItemID);
+	if (ASC && Inventory && Item && ASC->IsOwnerActorAuthoritative() && Inventory->RemoveItem(UsingItemID, 1))
+	{
+		const UWorld* World = GetWorld();
+		const AShadowGodsGameState* GameState = World ? World->GetGameState<AShadowGodsGameState>() : nullptr;
+		const float PotionHealFraction = GameState ? GameState->GetDifficultySettings().PotionHealFraction : 0.4f;
+		ShadowGodsItemEffects::ApplyUseEffect(*ASC, *Item, PotionHealFraction);
+	}
+
+	EndAbilityFromServer();
 }

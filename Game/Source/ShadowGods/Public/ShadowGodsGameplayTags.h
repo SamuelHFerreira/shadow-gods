@@ -36,6 +36,14 @@ namespace ShadowGodsGameplayTags
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Heal_Base);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage_Multiplier);
 
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_MaxHealth);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_MaxStamina);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_MaxPoise);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_MaxMana);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_AttackPower);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_Defense);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_MoveSpeedMultiplier);
+
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(World_Eric_Cursed);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(World_Eclipse_Approaching);
 }
