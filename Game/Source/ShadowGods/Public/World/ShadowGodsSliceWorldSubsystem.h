@@ -2,23 +2,21 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
-#include "World/ShadowGodsSliceLayout.h"
 #include "Templates/SharedPointer.h"
+#include "World/ShadowGodsContinentSite.h"
+#include "World/ShadowGodsSliceLayout.h"
 #include "ShadowGodsSliceWorldSubsystem.generated.h"
 
-class AStaticMeshActor;
 class FShadowGodsBlockoutBuilder;
-class UStaticMesh;
-class UMaterialInterface;
-class UMaterialInstanceDynamic;
 struct FActorsInitializedParams;
 
 /**
- * Builds the Emberfall Vale vertical-slice blockout (Game/Docs/vertical-slice-level-blockout.md)
- * at runtime from engine basic shapes: Millhaven (Eric's Herald, the trader, the shrine), the
- * Sunken Field, Thornhollow Wood (Beastkin Alpha), Duskwatch Tower and Ashgrave Barrow (Barrow
- * Warden). It runs on any game world whose map has no PlayerStart - i.e. the empty
- * Continent_01_P map - so the slice is playable and testable with no hand-built level. An
+ * Hosts the world's sites (IShadowGodsContinentSite; Game/Docs/kingdoms-implementation-plan.md):
+ * the continents, far apart in one world, each built lazily per machine and per layer. It keeps
+ * every site's points of interest in one map, builds the home site - Valcrest, the Emberfall Vale
+ * vertical slice (Game/Docs/vertical-slice-level-blockout.md) - at startup, and builds the others
+ * when asked (EnsureSiteBuilt). It runs on any game world whose map has no PlayerStart - i.e. the
+ * empty Continent_01_P map - so the game is playable and testable with no hand-built level. An
  * authored map (anything with a PlayerStart) takes over automatically once one exists.
  *
  * Static geometry and lights are built on every machine (they don't replicate); characters,
@@ -30,11 +28,13 @@ class SHADOWGODS_API UShadowGodsSliceWorldSubsystem : public UWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	static UShadowGodsSliceWorldSubsystem* Get(const UObject* WorldContextObject);
+
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
-	/** Builds the slice if this world should have it. Safe to call repeatedly. */
+	/** Builds the home site if this world should have it. Safe to call repeatedly. */
 	void EnsureBuilt();
 
 	/** True when the runtime blockout is (or will be) used in this world. */
@@ -43,7 +43,23 @@ public:
 	/** How many blocks and hill chunks Valcrest's blockout placed (the golden checks, ShadowGods.World.ValcrestBuildUnchanged). */
 	int32 GetBlockoutActorCount() const;
 
-	/** Named points of interest (quest waypoints, respawn points, NPC spots). */
+	// --- Sites ------------------------------------------------------------------------------------
+
+	/** Builds a site's layer on this machine (and the collision under it): Gameplay only on a server, Art only where something draws. False if the site is unknown or the world builds no sites. */
+	bool EnsureSiteBuilt(FName ContinentID, EShadowGodsSiteLayer Layer);
+	bool IsSiteBuilt(FName ContinentID, EShadowGodsSiteLayer Layer) const;
+	/** Removes a site's lights and art from this machine (a client leaving it); its collision stays. */
+	void ReleaseSiteArt(FName ContinentID);
+
+	IShadowGodsContinentSite* GetSite(FName ContinentID) const;
+	/** The site Location lies on: the one whose bounds hold it, or else the nearest. */
+	IShadowGodsContinentSite* GetSiteAt(const FVector& Location) const;
+	/** The site that owns a point of interest. */
+	IShadowGodsContinentSite* GetSiteOfPoint(FName PointID) const;
+	/** Every site, the home site first. */
+	TArray<IShadowGodsContinentSite*> GetSites() const;
+
+	/** Named points of interest (quest waypoints, respawn points, NPC spots), of every site. */
 	bool GetPointOfInterest(FName PointID, FVector& OutLocation) const;
 	const TMap<FName, FVector>& GetPointsOfInterest() const { return PointsOfInterest; }
 
@@ -76,55 +92,37 @@ public:
 	static const FName POI_AshgraveMast;
 
 private:
+	/** One site and what this machine has built of it. */
+	struct FSiteState
+	{
+		TSharedPtr<IShadowGodsContinentSite> Site;
+		TSharedPtr<FShadowGodsBlockoutBuilder> Blockout;
+		bool bCollision = false;
+		bool bGameplay = false;
+		bool bArt = false;
+		/** Lights and art actors (ReleaseSiteArt removes them). */
+		TArray<TWeakObjectPtr<AActor>> ArtActors;
+	};
+
 	void HandleActorsInitialized(const FActorsInitializedParams& Params);
 	bool ShouldBuildForWorld(const UWorld& World) const;
-
-	void BuildGeometry();
-	/** Collision (and, with the blockout look, a visible ground) for the hills - see ShadowGodsSliceLayout::GetGroundHeight. */
-	void BuildTerrainCollision();
-	/** The citadel's crag, terrace, stair, walls and towers. */
-	void BuildCitadel();
-	/** The town wall, the houses along the streets (ShadowGodsSliceTown), the square. */
-	void BuildTown();
-	/** The mill on its hill, the farmsteads and their fields, the gallows. */
-	void BuildOutskirts();
-	/** Galeport on Greyspire's summit (ShadowGodsGaleportLayout): its rim, decks, buildings, yards, the crag stair; the Vale's mooring masts. */
-	void BuildGaleport();
-	/** Galeport's people, the ferry masters and dockhands at the moorings, and Galeport's enemies. */
-	void SpawnGaleportActors();
-	/** Open country clear of the level ground, fields and buildings (for copses). */
-	bool IsOpenCountry(const FVector2D& Spot, float Margin) const;
-	void BuildLighting();
-	/** Dresses the blockout with the ShadowGodsArt plugin's look, when available (clients only). */
-	void BuildArt();
-	void SpawnGameplayActors();
-
-	AStaticMeshActor* SpawnBlock(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color, bool bCollision = true);
-	/** A block with no collision that only matters for the blockout look (skipped when the art layer dresses the slice). */
-	AStaticMeshActor* SpawnCosmetic(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color);
-	AStaticMeshActor* SpawnBox(const FVector& Center, const FVector& Size, const FLinearColor& Color, float Yaw = 0.f);
-	/** A solid wedge whose top face rises Rise from Foot to Head (raised by Lift: balustrades), from a floor at BaseZ. */
-	void SpawnRamp(const FVector2D& Foot, const FVector2D& Head, float HalfWidth, float Rise, float Lift, const FLinearColor& Color, float BaseZ = 0.f);
-	void SpawnWallSegment(const FVector& From, const FVector& To, float Height, float Thickness, const FLinearColor& Color, uint8 Kind);
-	UMaterialInstanceDynamic* GetColorMaterial(const FLinearColor& Color);
+	FSiteState* FindSiteState(FName ContinentID);
+	const FSiteState* FindSiteState(FName ContinentID) const;
+	void BuildSiteCollision(FSiteState& State);
+	void BuildSiteGameplay(FSiteState& State);
+	void BuildSiteArt(FSiteState& State);
+	/** The sun, moon, sky, clouds, fog and grade (AShadowGodsSkyDirector): one for the world. */
+	void BuildSky();
 
 	FDelegateHandle ActorsInitializedHandle;
 	bool bBuilt = false;
 	bool bSliceActive = false;
-	/** Nothing dresses the blockout here (no art layer, not a dedicated server): spawn its cosmetic blocks. */
-	bool bBlockoutLook = false;
+	bool bSkyBuilt = false;
+	/** Whether this machine has the art plugin's look (not on a dedicated server, not headless). */
+	bool bArtAvailable = false;
 
+	TArray<FSiteState> Sites;
 	TMap<FName, FVector> PointsOfInterest;
-
-	/** What the blockout placed, for the art layer. */
-	FShadowGodsSliceArtLayout ArtLayout;
-
-	/** Places the blockout and records every block and hill chunk (hidden, collision kept, once the art layer replaces their look). */
-	TSharedPtr<FShadowGodsBlockoutBuilder> Blockout;
-
-	/** The builder's engine basic shapes (it keeps them referenced). */
-	UStaticMesh* CubeMesh = nullptr;
-	UStaticMesh* CylinderMesh = nullptr;
-	UStaticMesh* SphereMesh = nullptr;
-	UStaticMesh* ConeMesh = nullptr;
+	/** Which site each point of interest belongs to. */
+	TMap<FName, FName> PointSites;
 };
