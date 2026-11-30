@@ -156,8 +156,29 @@ A player charts a mooring by talking to its keeper, arriving there or walking up
 | `Enemy_SkyPirate`, `Enemy_PirateGunner`, `Enemy_Smuggler`, `Enemy_AetherWraith`, `Enemy_Duelist`, `Enemy_PirateLord` | See `bestiary.md`, "Galeport's foes" | Valcrest (Galeport) | Captain Vex's raiders, their smugglers, the spoiled aether, the tavern's champion |
 
 ## Quests (`QuestID`, `Content/Data/DT_Quests.csv`)
-Every QuestID is also a registered gameplay tag (`Config/DefaultGameplayTags.ini`), so
-`QuestComplete` unlock conditions can test it.
+Every QuestID is also a registered gameplay tag (`Config/DefaultGameplayTags.ini` for Valcrest,
+`Config/Tags/<DataFolder>.ini` for a continent's part), so `QuestComplete` unlock conditions can
+test it. Valcrest's quests are in `DT_Quests.csv`; every other continent's are in its part,
+`Content/Data/Continents/<DataFolder>/Quests.csv`, merged after them in `DT_Continents` order.
+
+Columns beyond one objective per row (`FST_QuestDefinition`):
+
+| Column | Meaning |
+|---|---|
+| `PrerequisiteQuestIDs` | All of these must be complete |
+| `AnyPrerequisiteQuestIDs` | AnyOf: when not empty, at least one of these must be complete too (`Quest_WM_FourCrowns`: sworn or bitten) |
+| `ExclusiveWithQuestIDs` | Choice: completing this quest closes these, and completing any of them closes this one. Written on every member of the group (symmetric) |
+| `ClosesQuestIDs` | One-way: completing this quest closes these, but completing them closes nothing (`Quest_AV_Weighing` closes the Voice rows the player never took) |
+| `ObjectiveTimeLimitSeconds` | Timer: seconds to finish once active, 0 for none. Reserved: not enforced until P1-F (`needs: Timer`) |
+
+A closed quest (`EShadowGodsQuestState::Closed`) never activates and is never tracked; it counts
+as done for "every required quest is complete", but not as a prerequisite, so a locked quest that
+needs it (or whose any-of list is all closed) closes too: the branch behind the choice not taken.
+Choices are per player; the world events they set are global, so in co-op the first player's
+choice decides a world variant. Two exclusive quests handed in to the same NPC cannot be chosen
+between (talking completes the first in table order): give each option its own NPC or fixture.
+`ObjectiveType` `EscortNpc` exists in code but is reserved for P1-F (`needs: Escort`); no row may
+use it yet.
 
 | QuestID | Objective | Requires | Notes |
 |---|---|---|---|

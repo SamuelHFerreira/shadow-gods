@@ -53,6 +53,10 @@ void UShadowGodsQuestSubsystem::Deinitialize()
 
 UDataTable* UShadowGodsQuestSubsystem::GetQuestTable() const
 {
+	if (QuestTableOverride)
+	{
+		return QuestTableOverride;
+	}
 	const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(this);
 	return Data ? Data->GetQuests() : nullptr;
 }
@@ -72,6 +76,39 @@ TArray<FName> UShadowGodsQuestSubsystem::GetQuestOrder() const
 bool UShadowGodsQuestSubsystem::IsAvailableTo(const FST_QuestDefinition& Quest, const AShadowGodsPlayerState* PlayerState) const
 {
 	return PlayerState && (Quest.RestrictedToClassIDs.Num() == 0 || Quest.RestrictedToClassIDs.Contains(PlayerState->ClassID));
+}
+
+bool UShadowGodsQuestSubsystem::ArePrerequisitesMet(const FST_QuestDefinition& Quest, const AShadowGodsPlayerState* PlayerState) const
+{
+	// A closed quest was never done: it satisfies no prerequisite.
+	auto IsCompleted = [PlayerState](FName QuestID)
+	{
+		const FShadowGodsQuestProgress* Entry = PlayerState->FindQuestProgress(QuestID);
+		return Entry && Entry->State == EShadowGodsQuestState::Completed;
+	};
+	for (const FName& PrereqID : Quest.PrerequisiteQuestIDs)
+	{
+		if (!IsCompleted(PrereqID))
+		{
+			return false;
+		}
+	}
+	return Quest.AnyPrerequisiteQuestIDs.Num() == 0 || Quest.AnyPrerequisiteQuestIDs.ContainsByPredicate(IsCompleted);
+}
+
+bool UShadowGodsQuestSubsystem::DoesCompletingClose(FName QuestA, const FST_QuestDefinition& A, FName QuestB) const
+{
+	if (QuestA == QuestB)
+	{
+		return false;
+	}
+	if (A.ExclusiveWithQuestIDs.Contains(QuestB) || A.ClosesQuestIDs.Contains(QuestB))
+	{
+		return true;
+	}
+	// An exclusion works both ways even where only one side of the data names it.
+	const FST_QuestDefinition* B = FindQuest(QuestB);
+	return B && B->ExclusiveWithQuestIDs.Contains(QuestA);
 }
 
 void UShadowGodsQuestSubsystem::InitializeForPlayer(AShadowGodsPlayerState* PlayerState)
@@ -109,18 +146,8 @@ void UShadowGodsQuestSubsystem::RefreshActivation(AShadowGodsPlayerState* Player
 			continue;
 		}
 
-		bool bPrerequisitesMet = true;
-		for (const FName& PrereqID : Quest->PrerequisiteQuestIDs)
-		{
-			const FShadowGodsQuestProgress* Prereq = PlayerState->FindQuestProgress(PrereqID);
-			if (!Prereq || Prereq->State != EShadowGodsQuestState::Completed)
-			{
-				bPrerequisitesMet = false;
-				break;
-			}
-		}
-
-		if (bPrerequisitesMet)
+		// Only Locked quests get this far: a closed quest never activates.
+		if (ArePrerequisitesMet(*Quest, PlayerState))
 		{
 			Entry.State = EShadowGodsQuestState::Active;
 			Entry.Progress = 0;
@@ -175,7 +202,7 @@ void UShadowGodsQuestSubsystem::CompleteQuest(AShadowGodsPlayerState* PlayerStat
 	FShadowGodsQuestProgress* Entry = PlayerState ? PlayerState->FindQuestProgressMutable(QuestID) : nullptr;
 	const FST_QuestDefinition* Quest = FindQuest(QuestID);
 	UWorld* World = GetWorld();
-	if (!Entry || !Quest || !World || Entry->State == EShadowGodsQuestState::Completed)
+	if (!Entry || !Quest || !World || Entry->State == EShadowGodsQuestState::Completed || Entry->State == EShadowGodsQuestState::Closed)
 	{
 		return;
 	}
@@ -183,6 +210,9 @@ void UShadowGodsQuestSubsystem::CompleteQuest(AShadowGodsPlayerState* PlayerStat
 	Entry->State = EShadowGodsQuestState::Completed;
 	Entry->Progress = Quest->ObjectiveCount;
 	Entry->CompletedAtSeconds = World->GetTimeSeconds();
+
+	// A choice: what this quest rules out closes before anything else can complete it.
+	CloseQuestsAfter(PlayerState, QuestID, *Quest);
 
 	// Quest IDs double as gameplay tags so DT_UnlockConditions' QuestComplete conditions see them.
 	const FGameplayTag QuestTag = FGameplayTag::RequestGameplayTag(QuestID, false);
@@ -254,6 +284,49 @@ void UShadowGodsQuestSubsystem::CompleteQuest(AShadowGodsPlayerState* PlayerStat
 	RefreshActivation(PlayerState);
 }
 
+void UShadowGodsQuestSubsystem::CloseQuestsAfter(AShadowGodsPlayerState* PlayerState, FName QuestID, const FST_QuestDefinition& Quest)
+{
+	for (FShadowGodsQuestProgress& Entry : PlayerState->QuestLog)
+	{
+		if (Entry.State == EShadowGodsQuestState::Completed || Entry.State == EShadowGodsQuestState::Closed
+			|| !DoesCompletingClose(QuestID, Quest, Entry.QuestID))
+		{
+			continue;
+		}
+
+		const bool bWasActive = Entry.State == EShadowGodsQuestState::Active;
+		Entry.State = EShadowGodsQuestState::Closed;
+		const FST_QuestDefinition* ClosedQuest = FindQuest(Entry.QuestID);
+		if (bWasActive && ClosedQuest)
+		{
+			ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::Quest, TEXT("Quest closed"), ClosedQuest->DisplayName.ToString());
+		}
+	}
+
+	// The branch behind a choice not taken closes with it: a locked quest that needs a closed
+	// quest, or whose any-of list is all closed, can never open (Quest_SW_KingsBite once
+	// Quest_SW_Refusal is closed). Repeat until nothing more closes.
+	auto IsClosed = [PlayerState](FName PrereqID)
+	{
+		const FShadowGodsQuestProgress* Prereq = PlayerState->FindQuestProgress(PrereqID);
+		return Prereq && Prereq->State == EShadowGodsQuestState::Closed;
+	};
+	for (bool bClosedAny = true; bClosedAny;)
+	{
+		bClosedAny = false;
+		for (FShadowGodsQuestProgress& Entry : PlayerState->QuestLog)
+		{
+			const FST_QuestDefinition* LockedQuest = Entry.State == EShadowGodsQuestState::Locked ? FindQuest(Entry.QuestID) : nullptr;
+			if (LockedQuest && (LockedQuest->PrerequisiteQuestIDs.ContainsByPredicate(IsClosed)
+				|| (LockedQuest->AnyPrerequisiteQuestIDs.Num() > 0 && LockedQuest->AnyPrerequisiteQuestIDs.FilterByPredicate(IsClosed).Num() == LockedQuest->AnyPrerequisiteQuestIDs.Num())))
+			{
+				Entry.State = EShadowGodsQuestState::Closed;
+				bClosedAny = true;
+			}
+		}
+	}
+}
+
 void UShadowGodsQuestSubsystem::NotifyEnemyKilled(AShadowGodsEnemyCharacterBase* Enemy, AActor* Killer)
 {
 	UWorld* World = GetWorld();
@@ -322,11 +395,15 @@ void UShadowGodsQuestSubsystem::NotifyTalkedTo(AShadowGodsPlayerState* PlayerSta
 	}
 
 	bool bCompletedAny = false;
+	// The quests that were active when the conversation started, in log order. Each is re-read
+	// before it completes: completing one can close another (two choices handed in to the same
+	// NPC: the first in table order wins), and the quests it opens wait for the next conversation.
 	const TArray<FShadowGodsQuestProgress> Snapshot = PlayerState->QuestLog;
 	for (const FShadowGodsQuestProgress& Entry : Snapshot)
 	{
 		const FST_QuestDefinition* Quest = FindQuest(Entry.QuestID);
-		if (Entry.State == EShadowGodsQuestState::Active && Quest
+		const FShadowGodsQuestProgress* Live = PlayerState->FindQuestProgress(Entry.QuestID);
+		if (Entry.State == EShadowGodsQuestState::Active && Live && Live->State == EShadowGodsQuestState::Active && Quest
 			&& Quest->ObjectiveType == EShadowGodsQuestObjectiveType::TalkToNpc && Quest->ObjectiveTargetID == NpcID)
 		{
 			if (!Quest->CompletionText.IsEmpty())
@@ -383,6 +460,66 @@ const FShadowGodsQuestProgress* UShadowGodsQuestSubsystem::GetTrackedQuest(const
 	return bIncludeOptional ? FirstOptional : nullptr;
 }
 
+const FShadowGodsQuestProgress* UShadowGodsQuestSubsystem::GetTrackedQuest(const AShadowGodsPlayerState* PlayerState, bool bIncludeOptional, const TArray<FName>& ChosenQuestIDs) const
+{
+	if (!PlayerState || ChosenQuestIDs.Num() == 0)
+	{
+		return GetTrackedQuest(PlayerState, bIncludeOptional);
+	}
+
+	const TArray<FName> Order = GetQuestOrder();
+	// A chosen quest, once open, comes before anything that could close it.
+	for (const FName& QuestID : Order)
+	{
+		const FShadowGodsQuestProgress* Entry = PlayerState->FindQuestProgress(QuestID);
+		if (Entry && Entry->State == EShadowGodsQuestState::Active && ChosenQuestIDs.Contains(QuestID))
+		{
+			return Entry;
+		}
+	}
+
+	const FShadowGodsQuestProgress* FirstOptional = nullptr;
+	for (const FName& QuestID : Order)
+	{
+		const FShadowGodsQuestProgress* Entry = PlayerState->FindQuestProgress(QuestID);
+		const FST_QuestDefinition* Quest = FindQuest(QuestID);
+		if (!Entry || !Quest || Entry->State != EShadowGodsQuestState::Active || IsPassedOverByChoice(PlayerState, QuestID, ChosenQuestIDs))
+		{
+			continue;
+		}
+		if (!Quest->bOptional)
+		{
+			return Entry;
+		}
+		if (!FirstOptional)
+		{
+			FirstOptional = Entry;
+		}
+	}
+	return bIncludeOptional ? FirstOptional : nullptr;
+}
+
+bool UShadowGodsQuestSubsystem::IsPassedOverByChoice(const AShadowGodsPlayerState* PlayerState, FName QuestID, const TArray<FName>& ChosenQuestIDs) const
+{
+	const FST_QuestDefinition* Quest = FindQuest(QuestID);
+	if (!PlayerState || !Quest || ChosenQuestIDs.Contains(QuestID))
+	{
+		return false;
+	}
+	for (const FName& ChosenID : ChosenQuestIDs)
+	{
+		const FST_QuestDefinition* Chosen = FindQuest(ChosenID);
+		const FShadowGodsQuestProgress* ChosenEntry = PlayerState->FindQuestProgress(ChosenID);
+		const bool bStillOpen = ChosenEntry && ChosenEntry->State != EShadowGodsQuestState::Closed;
+		const bool bExclusive = Quest->ExclusiveWithQuestIDs.Contains(ChosenID) || (Chosen && Chosen->ExclusiveWithQuestIDs.Contains(QuestID));
+		if (bStillOpen && bExclusive)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 bool UShadowGodsQuestSubsystem::HasCompletedRequiredQuests(const AShadowGodsPlayerState* PlayerState) const
 {
 	if (!PlayerState)
@@ -397,8 +534,9 @@ bool UShadowGodsQuestSubsystem::HasCompletedRequiredQuests(const AShadowGodsPlay
 		{
 			continue;
 		}
+		// A required quest a choice closed is done with (the Sunwound's bargain: sworn or refused).
 		const FShadowGodsQuestProgress* Entry = PlayerState->FindQuestProgress(QuestID);
-		if (!Entry || Entry->State != EShadowGodsQuestState::Completed)
+		if (!Entry || (Entry->State != EShadowGodsQuestState::Completed && Entry->State != EShadowGodsQuestState::Closed))
 		{
 			return false;
 		}
@@ -437,9 +575,11 @@ void UShadowGodsQuestSubsystem::TickLocationObjectives()
 		const TArray<FShadowGodsQuestProgress> Snapshot = PlayerState->QuestLog;
 		for (const FShadowGodsQuestProgress& Entry : Snapshot)
 		{
+			// Re-read: completing one quest can close another in the same pass.
+			const FShadowGodsQuestProgress* Live = PlayerState->FindQuestProgress(Entry.QuestID);
 			const FST_QuestDefinition* Quest = FindQuest(Entry.QuestID);
 			FVector Location;
-			if (Entry.State == EShadowGodsQuestState::Active && Quest
+			if (Live && Live->State == EShadowGodsQuestState::Active && Quest
 				&& Quest->ObjectiveType == EShadowGodsQuestObjectiveType::ReachLocation
 				&& Slice->GetPointOfInterest(Quest->ObjectiveTargetID, Location)
 				&& FVector::Dist2D(Location, Pawn->GetActorLocation()) <= ShadowGodsQuests::ReachLocationRadius)

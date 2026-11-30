@@ -150,6 +150,9 @@ bool FShadowGodsClassReferencesTest::RunTest(const FString& Parameters)
 	CheckArrayColumn(TEXT("DT_Items"), FST_ItemDefinition::StaticStruct(), TEXT("RestrictedToClassIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_ItemDefinition*>(Row)->RestrictedToClassIDs.Num(); });
 	CheckArrayColumn(TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct(), TEXT("PrerequisiteQuestIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_QuestDefinition*>(Row)->PrerequisiteQuestIDs.Num(); });
 	CheckArrayColumn(TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct(), TEXT("RestrictedToClassIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_QuestDefinition*>(Row)->RestrictedToClassIDs.Num(); });
+	CheckArrayColumn(TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct(), TEXT("AnyPrerequisiteQuestIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_QuestDefinition*>(Row)->AnyPrerequisiteQuestIDs.Num(); });
+	CheckArrayColumn(TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct(), TEXT("ExclusiveWithQuestIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_QuestDefinition*>(Row)->ExclusiveWithQuestIDs.Num(); });
+	CheckArrayColumn(TEXT("DT_Quests"), FST_QuestDefinition::StaticStruct(), TEXT("ClosesQuestIDs"), [](const uint8* Row) { return reinterpret_cast<const FST_QuestDefinition*>(Row)->ClosesQuestIDs.Num(); });
 
 	CheckColumn(TEXT("DT_Talents"), FST_TalentDefinition::StaticStruct(), TEXT("GrantedAbilityClass"), [](const uint8* Row) { return reinterpret_cast<const FST_TalentDefinition*>(Row)->GrantedAbilityClass.Get(); });
 	CheckColumn(TEXT("DT_Talents"), FST_TalentDefinition::StaticStruct(), TEXT("GrantedPassiveEffect"), [](const uint8* Row) { return reinterpret_cast<const FST_TalentDefinition*>(Row)->GrantedPassiveEffect.Get(); });
@@ -271,6 +274,18 @@ bool FShadowGodsCrossReferencesTest::RunTest(const FString& Parameters)
 		for (const FName& Prereq : Quest.PrerequisiteQuestIDs)
 		{
 			TestTrue(FString::Printf(TEXT("Quest %s prerequisite %s exists"), *Row.Key.ToString(), *Prereq.ToString()), Has(Quests, Prereq));
+		}
+		for (const FName& Prereq : Quest.AnyPrerequisiteQuestIDs)
+		{
+			TestTrue(FString::Printf(TEXT("Quest %s any-of prerequisite %s exists"), *Row.Key.ToString(), *Prereq.ToString()), Has(Quests, Prereq));
+		}
+		for (const FName& Other : Quest.ExclusiveWithQuestIDs)
+		{
+			TestTrue(FString::Printf(TEXT("Quest %s is exclusive with %s, which exists"), *Row.Key.ToString(), *Other.ToString()), Has(Quests, Other) && Other != Row.Key);
+		}
+		for (const FName& Other : Quest.ClosesQuestIDs)
+		{
+			TestTrue(FString::Printf(TEXT("Quest %s closes %s, which exists"), *Row.Key.ToString(), *Other.ToString()), Has(Quests, Other) && Other != Row.Key);
 		}
 		if (!Quest.CompletionWorldEventID.IsNone())
 		{

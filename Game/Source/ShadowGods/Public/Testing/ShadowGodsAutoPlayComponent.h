@@ -251,4 +251,11 @@ private:
 	TArray<FHeardLine> HeardDialogue;
 	TArray<FString> TalentsBought;
 	TSet<FName> BoughtItems;
+
+	/**
+	 * Quests to take where a choice is offered (-AutoPlayChoose=Quest_A,Quest_B): taken first once
+	 * open, and the quests exclusive with them are passed over. Empty: the first quest of a choice
+	 * in table order.
+	 */
+	TArray<FName> ChosenQuestIDs;
 };
