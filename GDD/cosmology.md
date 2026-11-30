@@ -193,3 +193,50 @@ time, a symbolic eclipse approaching on a fixed clock, and an empty throne — t
 Shadow God's — that a new mortal candidate could still claim. The mechanical hook
 for this is `Talent_Shared_ShadowMantle`, unlocked after `Quest_EricAudience`, where
 the player is formally recognized as Eric's candidate to succeed the Shadow God.
+
+## 11. The Wider World at the Eclipse (proposal)
+
+*(New connective tissue written for the four kingdoms beyond Valcrest: `world-map.md` and
+`continents/continent-03`, `-04`, `-06` and `-07`. It extends sections 3 to 10 without changing
+them; details live in those pages.)*
+
+- **The Chained.** The gods Eric's alliance imprisoned. Two are named: **Ordrumm, the Foreman**,
+  once patron of Ashveil's dwarves, a god of toil who worked them as slaves; and **Hesketh, the
+  Tallyman**, one of the death-aspected gods who circled the leaderless pantheon (section 8), the
+  god Tidemarch paid in silver, salt and lives for its protection from about year 640. The others,
+  the remaining death-aspected gods among them, stay unnamed.
+- **The Umbra and the Fetters.** The Chained are held in the darkness banished beyond the Mirror
+  Plane (section 5), bound by **Fetters**: chains Ashveil's guilds forged for Eric, run through the
+  Shadow throne's power and **quenched in Eric's own blood**. That is why the seals are keyed to his
+  life. Each Fetter is pinned to Tera by an iron **Nail**; the Foreman's stands in the shaft of
+  Ballast. A Fetter can be re-quenched in a new anchor's blood, by the guild that forged it, with
+  its patterns, at the eclipse hour: the seals can outlive Eric if his successor is there to bleed
+  for them.
+- **Dating the war.** Tidemarch's tithe ran about five hundred years, from around 640 until Eric's
+  alliance chained the Tallyman, and its Ledger has recorded about **three centuries** of unpaid
+  arrears since. So the Last War ended about three hundred years before the present day, which is
+  how long Eric's curse has kept him alive. The other kingdoms agree: Thistlewind's 38th Voice
+  refused Eric and two monarchs have reigned since, and Ashveil's once-King Mirrun held the
+  quenching bowl as a young smith.
+- **The dreams of the Chained.** Prisoners dream, and their dreams seep into Mozaira's Plane of
+  Dreams (section 3). The mana-vein under the Thistlewind Isles is Mozaira's own blood, so the Dream
+  touches Tera there; as the eclipse nears, the nightmares leak.
+- **The Ledger's pull.** A recorded, unpaid debt is a bond, and a bond is a chain: Tidemarch's
+  centuries of recorded arrears pull at the Tallyman's Fetter. His seal will fail first. The Tithe
+  Compact names "the Seat That Is Empty" (the Shadow throne) as arbiter of every debt under it.
+- **The Ninth Voice.** The elven Chorus carries the memories of Thistlewind's forty monarchs. The
+  Ninth, who reigned at Year 0, cut out her own memory of the year the thrones were carved. Its
+  recovered fragment shows a figure walking into the fens of Duskmere with a crown that casts no
+  shadow and no light, and the words "Keep the seat empty until a mortal asks for it." Who the
+  figure was is not known.
+- **Arkhmuth, the Jaw That Remains.** When the Titans nullified Tera's pull (around 1,720 adm), what
+  was left of the devourer's appetite condensed at the bottom of the deepest wound the Accord of a
+  Thousand Worlds had cut, the **Sunwound**, and crawled out as the first dragon. At Year 0 Belor
+  leashed him as **the Teeth of the Compact**, the enforcer who would devour any god the judge
+  condemned. When Belor walked away (around 350) the teeth lay idle; when Belor was deposed (1025)
+  the leash broke and tore his throat (the Collar-Scar), and he claimed the land round the wound,
+  sheltering human refugees from the massacres that followed as his **Kept**. He is a god outside
+  the pantheon's thrones, by scale, appetite and worship. He eats no god without a judgment, holds
+  that Eric's imprisonment of the Chained was one, and wants the Shadow candidate to open the
+  Fetters into his jaws at the eclipse so that he may take Belor's empty seat. He does not know
+  whether he could stop.

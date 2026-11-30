@@ -1,7 +1,8 @@
 # `Continent_Kharsad` — Kharsad Dunes
 
 **Status: Stub.** Not part of the vertical slice. Documented here only for
-continuity and future planning.
+continuity and future planning. It lies south-east of Valcrest across the Brazen Sea; Galeport's
+Guild no longer flies the Dry Lane there (`../world-map.md`).
 
 ## Summary
 

@@ -212,7 +212,228 @@ met King Eric and learned of his curse (see `cosmology.md`, "The Present Day").
 Its passive effect is intentionally modest (light darkness-damage resistance) —
 this is a *candidacy*, not the throne itself, and future content is expected to
 build additional Shadow Path talents on top of this one as the succession
-storyline develops beyond the vertical slice.
+storyline develops beyond the vertical slice. The four kingdoms propose the first
+of them (below, "The four kingdoms: promotions and shared paths").
+
+---
+
+## The four kingdoms: promotions and shared paths (proposals)
+
+Designed, not built. Each kingdom beyond Valcrest (`world-map.md`) offers what Galeport's
+Sailors' Guild offers the Sailor: a promotion earned through a chain of quests, with a capstone
+gated by that kingdom's main thread. The Sunwound offers a shared tree instead, to any class, and
+every kingdom's main thread grants one new Shadow Path talent.
+
+| Promotion | From | Kingdom | Trainer | Chain | Capstone gated by |
+|---|---|---|---|---|---|
+| `Class_Runesmith` (`Tree_Runesmith`) | `Class_Warrior` | Ashveil | Runemistress Gessa Runecut | `Quest_Run_Apprentice` → `Quest_Run_Masterpiece` | `UC_AV_FettersRekeyable` |
+| `Class_Veinwarden` (`Tree_Veinwarden`) | `Class_Cleric` | Thistlewind | Warden-Captain Vessa | `Quest_Vwd_Oath` → `Quest_Vwd_Sworn` | `UC_TW_NinthVoiceHeard` |
+| `Class_Bailiff` (`Tree_Bailiff`) | `Class_Rogue` | Tidemarch | Chief Bailiff Mortimer Hask | `Quest_Bai_Writ` → `Quest_Bai_Sworn` | `UC_TM_ClauseRead` |
+| `Tree_Dragonsworn` (shared, not a class) | any class | The Sunwound | Lady Imra of the Twelfth Drop | `Quest_SW_Sworn`, `Quest_Drs_FirstDrop` → `Quest_Drs_ThirdDrop` | `UC_SW_BargainSworn`, `UC_Drs_ThirdDrop` |
+
+The Sorcerer has no kingdom promotion here: its forbidden-magic arc points to Kharsad
+(`continents/continent-05-kharsad.md`), and the Sailor already has the Captain.
+
+Rules shared by the three promotions, all following the Captain's precedent:
+- **`RewardClassID`** on the chain's last quest promotes when the player's class is the
+  promotion's `PromotedFromClassID`. The promoted class keeps its base tree and opens its own; a
+  `GE_Promotion_<Class>` adds its stats; the figure is redressed on the spot.
+- **The base kit must accept the promoted class**, as `Item_Cutlass` accepts the Captain:
+  `Class_Runesmith` on `Item_Longsword`, `Item_KiteShield`, `Item_ChainmailArmor`;
+  `Class_Veinwarden` on `Item_ClericMace`, `Item_Buckler`, `Item_HolySymbol`,
+  `Item_ChainmailArmor`; `Class_Bailiff` on `Item_RogueDaggers`, `Item_ClothArmor`.
+- **Each capstone is gated by its kingdom's main thread**, so the strongest gift is earned through
+  the story, as `Talent_War_BeastformShift` is.
+
+### The Shadow Path grows
+
+`Tree_ShadowPath` gains one talent per kingdom, each the `RewardTalentID` of that kingdom's last
+main quest. Like `Talent_Shared_ShadowMantle`, they are modest: a candidacy gathering allies, not
+a throne.
+
+| TalentID | Tier | Prerequisite | Gated by | Effect | Granted by |
+|---|---|---|---|---|---|
+| `Talent_Shared_FetterKey` | Special | `Talent_Shared_ShadowMantle` | `UC_AV_FettersRekeyable` | Umbral Fetter: a chain of shadow roots the target for 1.5 s (bosses are slowed instead); 20 s cooldown | `Quest_AV_Weighing` |
+| `Talent_Shared_UmbralSight` | Special | `Talent_Shared_ShadowMantle` | `UC_TW_NinthVoiceHeard` | Passive: enemy attack telegraphs show 0.2 s earlier, as a dark shimmer | `Quest_TW_NinthVoice` |
+| `Talent_Shared_ArbitersDue` | Special | `Talent_Shared_ShadowMantle` | `UC_TM_ClauseRead` | Passive: a perfect block returns 30% of the blocked hit's damage to the attacker (`needs: NewEffect`) | `Quest_TM_TheClause` |
+| `Talent_Shared_Unbowed` | Special | — | `UC_SW_BargainRefused` | Passive: +15 Max Poise; roars and fear staggers don't affect you | `Quest_SW_KingsBite` (refusal only) |
+
+### The Runesmith (proposal)
+
+**Who.** A Warrior who learns to cut runes into metal with veinglass, so that the metal keeps a
+promise: a hit that adds weight, a ground that holds firm. The dwarven runesmith path of Ashveil's
+Runecut guild, open to any race that can lift the hammer; few non-dwarves have tried. A promotion,
+never a starting class: `Class_Runesmith`, `PromotedFromClassID` `Class_Warrior`.
+
+**Trainer.** Runemistress Gessa Runecut (`npc_ashveil_runemistress`), in the Pattern Vault at the
+bottom of Ballast's shaft (`continents/continent-03-ashveil.md`).
+
+**The chain** (`Class_Warrior` only; opens after `Quest_AV_Weighed`):
+
+| QuestID | Objective | Notes |
+|---|---|---|
+| `Quest_Run_Apprentice` | Talk to `npc_ashveil_runemistress` (`POI_BallastPatternVault`) | Gessa looks at your hands and takes you on |
+| `Quest_Run_Veinglass` | Reach `POI_AshveilDeepVein` | Cut your own veinglass: a rune holds only to glass its smith cut |
+| `Quest_Run_FirstRune` | Kill the 2 Bellows golems of `Encounter_AV_RuneTrial` (`POI_BallastProvingYard`) | Test the first rune on something that will not stop |
+| `Quest_Run_Masterpiece` | Talk to `npc_ashveil_runemistress` | `RewardClassID` `Class_Runesmith`; 1 talent point |
+
+**The class row** (`DT_Classes.csv`, proposal): `StartingAttributesEffect`
+`GE_Promotion_Runesmith`; `StartingTalentIDs` (`Talent_Run_RuneOfWeight`); `AvailableTalentTreeIDs`
+(`Tree_Warrior`, `Tree_Runesmith`); `StartingItemIDs` (`Item_RunedWarhammer`, the masterpiece hammer);
+`PromotedFromClassID` `Class_Warrior`.
+
+**The promotion effect** (`GE_Promotion_Runesmith`): +20 Max Health, +20 Max Poise, +2 Attack Power,
++2 Defense. It keeps everything the Warrior earned, like the Captain's. Against the Captain's
+(+25 health, +10 stamina, +15 poise, +2 attack, +1 defense) it trades stamina for poise and armour:
+the Runesmith stands and takes it.
+
+`Tree_Runesmith`:
+
+| TalentID | Tier | Prerequisite | Gated by | Effect |
+|---|---|---|---|---|
+| `Talent_Run_RuneOfWeight` | 3 | — | (granted on promotion) | Each melee hit cuts a rune into the target (up to 3, for 6 s); the third detonates for heavy poise damage and a short stagger |
+| `Talent_Run_BulwarkRune` | 4 | RuneOfWeight | — | Strike a rune into the ground (4 m radius, 8 s): you and allies inside gain +2 Defense and +20 Max Poise |
+| `Talent_Run_Quench` | 5 | BulwarkRune | `UC_AV_FettersRekeyable` | Quench the weapon in your own blood: lose 10% of max health, then for 12 s +4 Attack Power and runes detonate on the second hit instead of the third |
+
+Design notes: Rune of Weight is the Warrior's Heavy Slash taken to its conclusion, a poise-breaker
+that rewards finishing a three-hit sequence rather than mashing. Bulwark Rune is the dwarven
+"immovable object" made into a place. Quench is gated by Ashveil's main thread because it is the
+Fetters' secret in miniature: a promise kept in blood. None of the three talents needs an
+`UnlockConditionID` beyond Quench's.
+
+**The Shadow Path talent Ashveil grants** (any class; `Tree_ShadowPath`):
+
+| TalentID | Tier | Prerequisite | Gated by | Effect |
+|---|---|---|---|---|
+| `Talent_Shared_FetterKey` | Special | `Talent_Shared_ShadowMantle` | `UC_AV_FettersRekeyable` | Umbral Fetter: a chain of shadow lashes the target and roots it for 1.5 s (bosses are slowed by half for 3 s instead); 20 s cooldown |
+
+It is `Quest_AV_Weighing`'s `RewardTalentID`: the guild has agreed to re-key the Fetters to the
+candidate, and the candidate begins to feel the chains as their own. `UC_AV_FettersRekeyable` is a
+`QuestComplete` condition on `Quest_AV_Weighing` (the quest also sets `Event_AV_FettersRekeyable`).
+
+### The Veinwarden (proposal)
+
+**Who.** A Cleric who sets down a god's favour and takes up the vein's: the elven warden path of
+the Thistlewind Isles (`continents/continent-04-thistlewind.md`). The Veinwardens part the Wheel
+four times a day from the Gate-spire and hold the Eyegate. Promotion only:
+`Class_Veinwarden` (`PromotedFromClassID` = `Class_Cleric`), never picked at creation.
+
+**Trainer.** Warden-Captain Vessa (`npc_thistlewind_wardencaptain`) at the Wardens' Ring.
+
+**The chain** (all `RestrictedToClassIDs` = `Class_Cleric`, opening after `Quest_TW_ListeningSeat`):
+
+| QuestID | Objective | Notes |
+|---|---|---|
+| `Quest_Vwd_Oath` | Talk to `npc_thistlewind_wardencaptain` | "Has your god ever held a storm still?" |
+| `Quest_Vwd_Wheel` | Reach `POI_HushGateSpire` | Stand on the spire's crown through a parting |
+| `Quest_Vwd_Veinreef` | Reach `POI_HushVeinreef` | Lay the holy symbol on the reef; the god goes quiet and the vein answers |
+| `Quest_Vwd_HoldTheGate` | Kill `Encounter_TW_GateHold` (4) | Two storm skates and two Dreamwalkers through a mistimed parting |
+| `Quest_Vwd_Sworn` | Talk to `npc_thistlewind_wardencaptain` | `RewardClassID` `Class_Veinwarden`, 1 TP (2 with `Event_TW_ChorusReleased`, `needs: WorldVariant`) |
+
+**The promotion.** `GE_Promotion_Veinwarden`: +20 health, +30 mana, +10 poise, +1 attack, +1
+defense. Like the Captain, the Veinwarden keeps everything the Cleric earned: `Tree_Cleric` stays,
+`Tree_Veinwarden` opens, and `Talent_Vwd_StillTheStorm` is granted. Starting item:
+`Item_WardensMantle` (the figure is redressed on the spot).
+
+| TalentID | Tier | Prerequisite | Gated by | Effect |
+|---|---|---|---|---|
+| `Talent_Vwd_StillTheStorm` | 3 | — | (granted on promotion) | A 6 m aura: enemies inside attack 20% slower (`needs: NewEffect`) |
+| `Talent_Vwd_DreamShore` | 4 | StillTheStorm | — | Allies inside the aura who would fall are held at 1 health for 2 s, once a minute each |
+| `Talent_Vwd_CallTheWheel` | 5 | DreamShore | `UC_TW_NinthVoiceHeard` | Channel 1.5 s: six lightning strikes fall round the warden over 3 s (8 m), each staggering |
+
+**The Shadow Path talent from the Isles.**
+
+| TalentID | Tier | Prerequisite | Gated by | Effect |
+|---|---|---|---|---|
+| `Talent_Shared_UmbralSight` | Special | `Talent_Shared_ShadowMantle` | `UC_TW_NinthVoiceHeard` | Passive: enemy attack telegraphs show 0.2 s earlier, as a dark shimmer. Granted by `Quest_TW_NinthVoice`; any class |
+
+**Design notes.**
+- The Veinwarden is the support Cleric pushed further: Still the Storm slows the fight around the
+  warden (a Souls-like support's best gift is time), Dream-Shore is the safety net, and Call the
+  Wheel is the one burst of damage, gated by hearing the Ninth Voice so the isles' story is what
+  unlocks the warden's strongest gift.
+- In fiction the god's gifts are kept but no longer asked for, which is why the Cleric tree stays.
+  The chain's third step (laying the holy symbol on the reef) is the turn.
+- `UC_TW_NinthVoiceHeard` (`WorldEventComplete`, `Event_TW_NinthVoiceHeard`) gates both
+  `Talent_Vwd_CallTheWheel` and `Talent_Shared_UmbralSight`.
+
+### The Bailiff (proposal)
+
+**Who.** A Rogue promoted by Tidemarch's Bailiffs' Court: an officer of the Ledger who serves writs and collects debts, from anyone the writ names. The Bailiff keeps the Rogue's quickness and adds a mark-and-detonate rhythm: serve a writ on a target, let the damage you deal it be "recorded", then collect. It gives the Rogue (whose tree has no gated talent) a quest-gated capstone tied to Tidemarch's main thread.
+
+**Trainer.** Chief Bailiff Mortimer Hask (`npc_tidemarch_chiefbailiff`), the Bailiffs' Court in the Tallyhouse's south annex (`POI_MoonhytheBailiffsCourt`).
+
+| QuestID | Objective | Notes |
+|---|---|---|
+| `Quest_Bai_Writ` | Talk to `npc_tidemarch_chiefbailiff` | `Class_Rogue` only; requires `Quest_TM_EnteredInTheLedger` |
+| `Quest_Bai_Serve` | Reach `POI_TidemarchDebtrunnerMill` | Find the debtrunners' drowned pump-mill on the Polders |
+| `Quest_Bai_Collect` | Kill the 4 debtrunners of `Encounter_TM_Debtrunners` | `Enemy_Debtrunner` |
+| `Quest_Bai_Sworn` | Talk to `npc_tidemarch_chiefbailiff` | `RewardClassID` = `Class_Bailiff`; 1 talent point |
+
+`Tree_Bailiff`:
+
+| TalentID | Tier | Prerequisite | Gated by | Effect |
+|---|---|---|---|---|
+| `Talent_Bai_ServeWrit` | 3 | — | (granted on promotion) | Mark one target with a writ for 12 s; damage you deal it while marked is recorded (one writ at a time) |
+| `Talent_Bai_Collect` | 4 | ServeWrit | — | Detonate the writ: the target takes 40% of the recorded damage again at once and is staggered |
+| `Talent_Bai_Lien` | 5 | Collect | `UC_TM_ClauseRead` | Seize: strip the writ-marked target's poise to zero and take one of its active buffs for 10 s |
+
+**The promotion** (`GE_Promotion_Bailiff`): +15 health, +20 stamina, +10 poise, +2 attack, +1 defense, on top of everything the Rogue earned. `Class_Bailiff`: `PromotedFromClassID` = `Class_Rogue`, `StartingTalentIDs` = (`Talent_Bai_ServeWrit`), `AvailableTalentTreeIDs` = (`Tree_Rogue`, `Tree_Bailiff`), `StartingItemIDs` = (`Item_PocketLedger`). The figure is redressed on the spot: an ink-black coat with white bands, the pocket-ledger chained at the belt, a pewter-capped tipstaff at the hip.
+
+**Shadow Path talent from Tidemarch.** `Talent_Shared_ArbitersDue` (`Tree_ShadowPath`, tier Special, any class), gated by `UC_TM_ClauseRead` and granted by `Quest_TM_TheClause`: a perfect block returns 30% of the blocked hit's damage to the attacker (`needs: NewEffect`). Lore: the Tithe Compact makes the filled Shadow seat the arbiter of every debt beneath it; the candidate begins to collect what is owed to them.
+
+**Design notes.**
+- Like the Captain, the Bailiff needs the Rogue's restricted items to accept it: add `Class_Bailiff` to `Item_RogueDaggers` and `Item_ClothArmor` (and the new `Item_TallyKnives`, `Item_NotarysCoat`, `Item_WheellockPistol` already list it), or a promoted Rogue would lose their kit.
+- `Talent_Bai_ServeWrit` is the first Rogue ability that rewards patience over burst, which suits the Souls-like pillar: mark, fight carefully, then cash in.
+- The chain's targets are debtors who ran. The Torn Page calls them heroes; the Bailiff's first writ makes the player feel the Ledger's weight from the other side.
+
+### The Dragon-sworn and the Unbowed (proposal)
+
+The Sunwound's answer is a choice, not a class promotion: any class may swear to Arkhmuth or refuse
+him at the Crown of Teeth (`continents/continent-07-sunwound.md`, `needs: Choice`). Swearing opens a
+shared talent tree, `Tree_Dragonsworn`, alongside the player's class trees, like `Tree_ShadowPath`.
+Refusing earns one shared talent, `Talent_Shared_Unbowed`, after the King's Bite.
+
+- **Who:** any class, after `Quest_SW_Audience`.
+- **Trainer:** Lady Imra of the Twelfth Drop (`npc_sunwound_dropmistress`) at the Font of Drops; the
+  third drop comes from the King himself.
+- **What it means:** the Dragon-sworn are Kindled. At the eclipse they are bound to open the Fetters
+  into Arkhmuth's jaws (future content).
+
+| QuestID | Objective | Notes |
+|---|---|---|
+| `Quest_SW_Sworn` | Swear to Arkhmuth at the Crown of Teeth | `needs: Choice` (excludes `Quest_SW_Refusal`); sets `Event_SW_BargainSworn` → `UC_SW_BargainSworn` |
+| `Quest_Drs_FirstDrop` | Take the first drop from Lady Imra | Grants `Talent_Drs_FirstDrop` |
+| `Quest_Drs_SecondDrop` | Collect the Due from a Kindled house that withheld its tribute (`Encounter_SW_WithheldTribute`) | Grants `Talent_Drs_EmberBreath` |
+| `Quest_Drs_ThirdDrop` | Take the third drop from the King's own blood | Sets `Event_Drs_ThirdDrop` → `UC_Drs_ThirdDrop` |
+| `Quest_SW_Refusal` | Refuse formally before the Steward | `needs: Choice` (excludes `Quest_SW_Sworn`) |
+| `Quest_SW_KingsBite` | Draw Arkhmuth's blood until he yields (`needs: Yield`) | Grants `Talent_Shared_Unbowed`; sets `Event_SW_BargainRefused` → `UC_SW_BargainRefused` |
+
+| TalentID | Tier | Prerequisite | Gated by | Effect |
+|---|---|---|---|---|
+| `Talent_Drs_FirstDrop` | 3 | — | `UC_SW_BargainSworn` | Passive: +20 Max Health and resistance to fire (`needs: NewEffect`). Cost: the Hoard's due, 10% of gold earned goes to the Hoard (`needs: NewEffect`) |
+| `Talent_Drs_EmberBreath` | 4 | FirstDrop | `UC_SW_BargainSworn` | A short cone of ember breath (4 m), heavy poise damage; a long cooldown |
+| `Talent_Drs_ScaledHide` | 4 | FirstDrop | `UC_SW_BargainSworn` | Passive: 15% less damage taken while above half health |
+| `Talent_Drs_JawOfTheKing` | 5 | EmberBreath | `UC_Drs_ThirdDrop` | A biting lunge that heals for a share of the damage dealt |
+| `Talent_Shared_Unbowed` | Special | — | `UC_SW_BargainRefused` | Passive: +15 Max Poise; roars and fear staggers don't affect you |
+
+**The cost of the Keeping.** The Dragon-sworn are kept: 10% of every gold reward goes to the Hoard
+(they see it go: "the Hoard's due" on the reward line), and in exchange Gildmaw's shops charge them kept
+prices (10% less). Under `Event_SW_BargainSworn`, Kept NPCs greet them as one of their own, the
+Unkept do not trust them, and at the eclipse they owe the Fetters (future content). Mechanically it is a
+trade of income for power; narratively it is the player becoming treasure.
+
+**Design notes.**
+- `Tree_Dragonsworn` is a second shared tree, not a class: a Cleric or a Captain can be Dragon-sworn.
+  It sits beside `Tree_ShadowPath`; the two do not conflict (the Shadow candidate may be sworn to the
+  dragon; that is the point of the bargain).
+- `Talent_Drs_FirstDrop` and `Talent_Drs_EmberBreath` are granted by their quests; `ScaledHide` and
+  `JawOfTheKing` are bought with talent points. `JawOfTheKing` is bought after `Quest_Drs_ThirdDrop`
+  rather than granted by it, so `Event_Drs_ThirdDrop` is set before its condition is tested.
+- `Talent_Shared_Unbowed` is deliberately modest and defensive, like `Talent_Shared_ShadowMantle`: the
+  refusal's reward is integrity, not power. A refusing player keeps all their gold.
+- Ember breath reuses the Kindled guard's ability (`Enemy_KindledGuard`), so one implementation serves
+  both.
 
 ---
 

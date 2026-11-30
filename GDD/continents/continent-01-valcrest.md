@@ -1,7 +1,8 @@
 # `Continent_Valcrest` — Valcrest Reach
 
-**Status: Playable (vertical slice).** Valcrest Reach is the last human kingdom on
-Tera, ruled by King Eric from **Corvane Keep**. This phase's playable content is a
+**Status: Playable (vertical slice).** Valcrest Reach is the last free human kingdom
+on Tera (Tidemarch's crown is held in fee from a god; see `../world-map.md`), ruled by King
+Eric from **Corvane Keep**. This phase's playable content is a
 single rural borderland region south of the capital, **Emberfall Vale** — small
 enough to fully hand-place, large enough to carry the vertical slice's three
 enemies, a dungeon, a vendor hub, and the game's opening narrative hook.

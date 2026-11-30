@@ -26,6 +26,15 @@ against the other gods instead of ruling beside them. Every playable class can w
 this path via the shared `Talent_Shared_ShadowMantle` talent, unlocked only after
 `Quest_EricAudience`, where the player learns of Eric's curse firsthand.
 
+After the audience, Eric sends the player across the oceans with four letters, aboard Galeport's
+airships (`world-map.md`). Three go to kingdoms that owe him nothing: the dwarves of **Ashveil**,
+who forged the chains that hold the imprisoned gods and must decide whether to re-key them to a
+new anchor; the elves of the **Thistlewind Isles**, whose queen carries the memories of forty
+monarchs and once refused him; and **Tidemarch**, the human kingdom that paid the gods instead of
+fighting them and still owes one of them three centuries of arrears. The fourth goes to
+**Arkhmuth**, the god-dragon of **the Sunwound**, who was once the gods' own enforcer and wants
+the candidate to feed him the imprisoned gods at the eclipse.
+
 ## Pillars
 
 1. **Souls-like combat.** Deliberate, punishing melee: poise, stamina, blocking,
@@ -46,12 +55,12 @@ this path via the shared `Talent_Shared_ShadowMantle` talent, unlocked only afte
 
 | | This phase (built) | Future |
 |---|---|---|
-| **World** | 1 of 5 continents playable as a vertical slice: `Continent_Valcrest` (Emberfall Vale, near Corvane Keep) | `Continent_Duskmere`, `Continent_Ashveil`, `Continent_Thistlewind`, `Continent_Kharsad` — documented as stubs only |
-| **Classes** | `Class_Warrior` and `Class_Cleric` fully playable | `Class_Sorcerer` and `Class_Rogue` have full talent data but only one working ability each; Ferreiro/Blacksmith and other advanced classes from the source lore are design-documented only |
+| **World** | 1 of 7 continents playable as a vertical slice: `Continent_Valcrest` (Emberfall Vale, near Corvane Keep) | Four kingdoms designed in full, not built: `Continent_Ashveil` (dwarves), `Continent_Thistlewind` (elves), `Continent_Tidemarch` (humans) and `Continent_Sunwound` (Arkhmuth's dragons), reached by airship from Galeport (`world-map.md`). `Continent_Duskmere` and `Continent_Kharsad` remain stubs |
+| **Classes** | `Class_Warrior` and `Class_Cleric` fully playable | `Class_Sorcerer` and `Class_Rogue` have full talent data but only one working ability each; Ferreiro/Blacksmith and other advanced classes from the source lore are design-documented only; the four kingdoms propose promotions (Runesmith, Veinwarden, Bailiff), the Dragon-sworn path and new Shadow Path talents (`classes-and-talents.md`) |
 | **Races** | 4 playable races: `Race_Human`, `Race_Dwarf`, `Race_Halfling`, `Race_Elf` | Additional races implied by the lore (e.g. Beastkin as a playable race) are not scoped |
-| **Bestiary** | 3 vertical-slice enemies: `Enemy_Undead_Wight`, `Enemy_Beastkin_Alpha`, `Enemy_Cultist_Warlock`, plus the Ashgrave Barrow boss `Enemy_Barrow_Warden` | A wider bestiary (dragons, devas, gnolls, sea monsters, constructs) is noted for direction only, per `bestiary.md` |
+| **Bestiary** | 3 vertical-slice enemies: `Enemy_Undead_Wight`, `Enemy_Beastkin_Alpha`, `Enemy_Cultist_Warlock`, plus the Ashgrave Barrow boss `Enemy_Barrow_Warden` | Each designed kingdom has its foes and bosses in `bestiary.md`, Arkhmuth among them; devas, gnolls and the rest remain direction only |
 | **Art/audio** | No 3D art, animation, or voice acting is being produced this phase; reference images inform direction notes only | Full asset production |
-| **Narrative** | Eric/eclipse throughline is implemented end-to-end for the vertical slice via `npc_eric_herald` and the `Quest_EricAudience` → `Talent_Shared_ShadowMantle` chain | Full main-quest campaign across all continents |
+| **Narrative** | Eric/eclipse throughline is implemented end-to-end for the vertical slice via `npc_eric_herald` and the `Quest_EricAudience` → `Talent_Shared_ShadowMantle` chain | The campaign after the slice is designed: Eric's four letters (`Quest_WM_*`, `world-map.md`), a main thread and ten or more side storylines in each kingdom. Duskmere (the Shadow throne's past) and the eclipse finale come after |
 
 This document set is meant to stay a legible source of truth alongside the UE5
 DataTables and admin backend — every ID referenced here matches
