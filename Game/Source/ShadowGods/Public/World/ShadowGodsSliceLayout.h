@@ -173,6 +173,36 @@ namespace ShadowGodsSliceLayout
 	/** The ferry's mooring mast in the Vale, north-west of Millhaven's north gate. */
 	inline const FVector2D FerryMastCenter(9300.f, -2900.f);
 
+	// --- Mooring masts in the Vale ----------------------------------------------------------------
+	// An iron lattice tower; its front - the stair, the booth, the keeper and the landing - faces the
+	// way travellers come. Besides the ferry's, two for ships of one's own (no ferry): west of
+	// Duskwatch's platform, on the level ground round the tower, and past the Sunken Field toward
+	// Ashgrave Barrow. Each stands off the walking routes; the fallback routes go round them.
+	inline const FVector2D DuskwatchMastCenter(18000.f, -3000.f);
+	inline const FVector2D AshgraveMastCenter(-15600.f, -3000.f);
+	/** The mast's collision (a cylinder up to its head). */
+	inline constexpr float MooringMastRadius = 250.f;
+	inline constexpr float MooringMastHeight = 3000.f;
+
+	struct FMooringMast
+	{
+		FVector2D Center = FVector2D::ZeroVector;
+		/** Unit vector the front faces. */
+		FVector2D Front = FVector2D(1.f, 0.f);
+
+		/** Where the keeper (ferry master or dockhand) stands, facing Front. */
+		FVector2D KeeperSpot() const { return Center + Front * 650.f; }
+		/** Where travellers step off, beside the keeper. */
+		FVector2D LandingSpot() const { return Center + Front * 850.f + FVector2D(-Front.Y, Front.X) * 260.f; }
+		float FrontYaw() const { return FMath::RadiansToDegrees(FMath::Atan2(static_cast<float>(Front.Y), static_cast<float>(Front.X))); }
+	};
+
+	/** The ferry's mast faces Millhaven; Duskwatch's the foot of the tower's ramp; Ashgrave's the barrow's door. */
+	inline FMooringMast GetFerryMast() { return { FerryMastCenter, (-FerryMastCenter).GetSafeNormal() }; }
+	inline FMooringMast GetDuskwatchMast() { return { DuskwatchMastCenter, (FVector2D(RampStartX - 200.f, 0.f) - DuskwatchMastCenter).GetSafeNormal() }; }
+	inline FMooringMast GetAshgraveMast() { return { AshgraveMastCenter, (FVector2D(BarrowNorthX + 300.f, 0.f) - AshgraveMastCenter).GetSafeNormal() }; }
+	inline TArray<FMooringMast> GetMooringMasts() { return { GetFerryMast(), GetDuskwatchMast(), GetAshgraveMast() }; }
+
 	/** World XY to Galeport's frame: X toward the Vale (south-east), Y to its right. */
 	inline FVector2D GaleportLocal(const FVector2D& World)
 	{

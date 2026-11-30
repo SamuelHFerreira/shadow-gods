@@ -36,6 +36,7 @@
 #include "Misc/Parse.h"
 #include "ProceduralMeshComponent.h"
 #include "World/ShadowGodsNavigationSystem.h"
+#include "World/ShadowGodsVoyageSubsystem.h"
 #include "NavigationSystem.h"
 #include "AI/NavigationSystemConfig.h"
 #include "GameFramework/WorldSettings.h"
@@ -55,24 +56,8 @@ const FName UShadowGodsSliceWorldSubsystem::POI_AshgraveEntrance(TEXT("POI_Ashgr
 const FName UShadowGodsSliceWorldSubsystem::POI_AshgraveHall(TEXT("POI_AshgraveHall"));
 const FName UShadowGodsSliceWorldSubsystem::POI_FerryVale(TEXT("POI_FerryVale"));
 const FName UShadowGodsSliceWorldSubsystem::POI_GaleportFerry(TEXT("POI_GaleportFerry"));
-
-namespace ShadowGodsFerry
-{
-	/** From the mooring mast toward Millhaven: the ferry master's stand and the landing lie this way. */
-	FVector2D TowardTown()
-	{
-		return (-ShadowGodsSliceLayout::FerryMastCenter).GetSafeNormal();
-	}
-	FVector2D MasterSpot()
-	{
-		return ShadowGodsSliceLayout::FerryMastCenter + TowardTown() * 650.f;
-	}
-	FVector2D LandingSpot()
-	{
-		const FVector2D Toward = TowardTown();
-		return ShadowGodsSliceLayout::FerryMastCenter + Toward * 850.f + FVector2D(-Toward.Y, Toward.X) * 260.f;
-	}
-}
+const FName UShadowGodsSliceWorldSubsystem::POI_DuskwatchMast(TEXT("POI_DuskwatchMast"));
+const FName UShadowGodsSliceWorldSubsystem::POI_AshgraveMast(TEXT("POI_AshgraveMast"));
 
 namespace ShadowGodsSliceRoutes
 {
@@ -320,6 +305,46 @@ namespace ShadowGodsSliceRoutes
 			AppendTownRoute(Inner, To, OutRoute);
 		}
 	}
+
+	/** How far a leg keeps from a mooring mast's centre: its collision, a body and a little room. */
+	constexpr float MastClearance = MooringMastRadius + 70.f;
+
+	/** The mast the leg From -> To would walk into (neither end being beside it), if any. */
+	const FMooringMast* FindMastInWay(const TArray<FMooringMast>& Masts, const FVector& From, const FVector& To)
+	{
+		for (const FMooringMast& Mast : Masts)
+		{
+			if (DistanceToSegment(Mast.Center, FVector2D(From), FVector2D(To)) < MastClearance
+				&& FVector2D::Distance(FVector2D(From), Mast.Center) > MastClearance && FVector2D::Distance(FVector2D(To), Mast.Center) > MastClearance)
+			{
+				return &Mast;
+			}
+		}
+		return nullptr;
+	}
+
+	/** Waypoints between From and To (exclusive) round a mast in the way: two, on the side the leg passes. */
+	void AppendRouteAroundMasts(const TArray<FMooringMast>& Masts, const FVector& From, const FVector& To, TArray<FVector>& OutRoute)
+	{
+		const FMooringMast* Mast = FindMastInWay(Masts, From, To);
+		if (!Mast)
+		{
+			return;
+		}
+		const FVector2D A(From), B(To);
+		const FVector2D Along = (B - A).GetSafeNormal();
+		const double T = FMath::Clamp(FVector2D::DotProduct(Mast->Center - A, B - A) / FMath::Max((B - A).SizeSquared(), 1.0), 0.0, 1.0);
+		FVector2D Out = (A + (B - A) * T - Mast->Center).GetSafeNormal();
+		if (Out.IsNearlyZero())
+		{
+			Out = FVector2D(-Along.Y, Along.X);
+		}
+		const float Reach = (MastClearance + 140.f) * 0.75f;
+		for (const FVector2D& Corner : { Mast->Center + (Out - Along) * Reach, Mast->Center + (Out + Along) * Reach })
+		{
+			OutRoute.Add(FVector(Corner, GetGroundHeight(Corner) + 100.f));
+		}
+	}
 }
 
 bool UShadowGodsSliceWorldSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -346,9 +371,13 @@ void UShadowGodsSliceWorldSubsystem::Initialize(FSubsystemCollectionBase& Collec
 	PointsOfInterest.Add(POI_DuskwatchTop, TowerPlatformCenter + FVector(0.f, 0.f, TowerPlatformHeight + 100.f));
 	PointsOfInterest.Add(POI_AshgraveEntrance, FVector(BarrowNorthX + 400.f, 0.f, 100.f));
 	PointsOfInterest.Add(POI_AshgraveHall, FVector(BarrowNorthX - 2000.f, 0.f, 100.f));
-	// The ferry's landing in the Vale; Galeport's points of interest come from its plan.
-	const FVector2D Landing = ShadowGodsFerry::LandingSpot();
-	PointsOfInterest.Add(POI_FerryVale, FVector(Landing, GetGroundHeight(Landing) + 100.f));
+	// The landings at the Vale's mooring masts; Galeport's points of interest come from its plan.
+	for (const TPair<FName, FMooringMast>& Mast : { TPair<FName, FMooringMast>(POI_FerryVale, GetFerryMast()),
+		TPair<FName, FMooringMast>(POI_DuskwatchMast, GetDuskwatchMast()), TPair<FName, FMooringMast>(POI_AshgraveMast, GetAshgraveMast()) })
+	{
+		const FVector2D Landing = Mast.Value.LandingSpot();
+		PointsOfInterest.Add(Mast.Key, FVector(Landing, GetGroundHeight(Landing) + 100.f));
+	}
 	for (const TPair<FName, FVector>& Place : ShadowGodsGaleport::GetPlan().Places)
 	{
 		PointsOfInterest.Add(Place.Key, Place.Value);
@@ -604,6 +633,18 @@ void UShadowGodsSliceWorldSubsystem::GetRouteToLocation(const FVector& From, con
 		Previous = Point;
 	}
 
+	// Out in the Vale, legs that would walk into a mooring mast go round it.
+	const TArray<FMooringMast> Masts = GetMooringMasts();
+	Legs = MoveTemp(OutRoute);
+	OutRoute.Reset();
+	Previous = From;
+	for (const FVector& Point : Legs)
+	{
+		ShadowGodsSliceRoutes::AppendRouteAroundMasts(Masts, Previous, Point, OutRoute);
+		OutRoute.Add(Point);
+		Previous = Point;
+	}
+
 	// An agent replanning on the way may already be past the first waypoints (a street's end, a
 	// gate): drop those it has passed when the way on is clear, so it never turns back for them.
 	// The tower's ramp is only climbed from its foot: beside it, the ramp's side is a wall.
@@ -612,7 +653,8 @@ void UShadowGodsSliceWorldSubsystem::GetRouteToLocation(const FVector& From, con
 		return FVector::Dist2D(Next, RampTop) < 1.f && FMath::Abs(Location.Y) > RampHalfWidth - 40.f;
 	};
 	while (OutRoute.Num() > 1 && FVector::Dist2D(From, OutRoute[1]) < FVector::Dist2D(OutRoute[0], OutRoute[1])
-		&& !ShadowGodsSliceRoutes::HitsCrag(From, OutRoute[1]) && !Blocked(From, OutRoute[1]) && !BesideRamp(From, OutRoute[1]))
+		&& !ShadowGodsSliceRoutes::HitsCrag(From, OutRoute[1]) && !Blocked(From, OutRoute[1]) && !BesideRamp(From, OutRoute[1])
+		&& !ShadowGodsSliceRoutes::FindMastInWay(Masts, From, OutRoute[1]))
 	{
 		OutRoute.RemoveAt(0);
 	}
@@ -999,10 +1041,17 @@ bool UShadowGodsSliceWorldSubsystem::IsOpenCountry(const FVector2D& Spot, float 
 	{
 		return false;
 	}
-	// Not on Greyspire's slopes (its own dressing covers them), nor round the ferry's mast.
-	if (GetGreyspireHeight(Spot) > GetValeGroundHeight(Spot) + 120.f || FVector2D::Distance(Spot, FerryMastCenter) < 1500.f + Margin)
+	// Not on Greyspire's slopes (its own dressing covers them), nor round a mooring mast.
+	if (GetGreyspireHeight(Spot) > GetValeGroundHeight(Spot) + 120.f)
 	{
 		return false;
+	}
+	for (const FMooringMast& Mast : GetMooringMasts())
+	{
+		if (FVector2D::Distance(Spot, Mast.Center) < 1500.f + Margin)
+		{
+			return false;
+		}
 	}
 	for (const FShadowGodsSliceArtLayout::FPlacement& Field : ArtLayout.Fields)
 	{
@@ -1330,9 +1379,13 @@ void UShadowGodsSliceWorldSubsystem::BuildGaleport()
 	const float StairYaw = ToWorldYaw(AngleOf(Plan.StairHead - Plan.StairFoot));
 	SpawnBox(ToWorld(Plan.LedgeCenter, (LedgeHeight - 400.f) * 0.5f), FVector(Plan.LedgeHalfSize * 2.f, Plan.LedgeHalfSize * 2.f, LedgeHeight + 400.f), StoneColor, StairYaw);
 
-	// --- The ferry's mooring mast in the Vale ------------------------------------------------------
-	const float MastGround = GetGroundHeight(FerryMastCenter);
-	SpawnBlock(CylinderMesh, FVector(FerryMastCenter, MastGround + 1450.f), FRotator::ZeroRotator, FVector(5.f, 5.f, 30.f), DarkStoneColor);
+	// --- The mooring masts in the Vale: the ferry's, and two for ships of one's own ------------------
+	for (const FMooringMast& Mast : GetMooringMasts())
+	{
+		const float MastGround = GetGroundHeight(Mast.Center);
+		SpawnBlock(CylinderMesh, FVector(Mast.Center, MastGround + MooringMastHeight * 0.5f - 50.f), FRotator::ZeroRotator,
+			FVector(MooringMastRadius / 50.f, MooringMastRadius / 50.f, MooringMastHeight / 100.f), DarkStoneColor);
+	}
 
 	UE_LOG(LogShadowGods, Log, TEXT("Slice builder: Galeport built (%d buildings, %d decks)."), Plan.Buildings.Num(), Plan.Decks.Num());
 }
@@ -1665,28 +1718,52 @@ void UShadowGodsSliceWorldSubsystem::SpawnGaleportActors()
 	};
 	auto NoExtra = [](AShadowGodsNPCActor&) {};
 
-	// --- The ferry: Hob at the mooring mast in the Vale, Wren at the end of the Grand Pier -------------
+	// --- The moorings: the ferry (Hob at the mast in the Vale, Wren at the end of the Grand Pier) and ---
+	// the dockhands at the Vale's other two masts. Each keeps a mooring (UShadowGodsVoyageSubsystem).
+	auto ArrivalYaw = [](FName LandingID)
 	{
-		const FVector2D Master = ShadowGodsFerry::MasterSpot();
-		const float TownYaw = FMath::RadiansToDegrees(FMath::Atan2(ShadowGodsFerry::TowardTown().Y, ShadowGodsFerry::TowardTown().X));
-		const FTransform Stand(FRotator(0.f, TownYaw, 0.f), FVector(Master, GetGroundHeight(Master) + 100.f));
-		Spawn(Stand, { TEXT("npc_ferry_vale"), TEXT("Ferrymaster Hob"), EShadowGodsNpcRole::Ferry, TEXT("Npc_Ferryman"), nullptr, {
+		const FShadowGodsMooring* Mooring = UShadowGodsVoyageSubsystem::FindMooring(LandingID);
+		return Mooring ? Mooring->ArrivalYaw : 0.f;
+	};
+	auto AtMast = [](const FMooringMast& Mast)
+	{
+		const FVector2D Keeper = Mast.KeeperSpot();
+		return FTransform(FRotator(0.f, Mast.FrontYaw(), 0.f), FVector(Keeper, GetGroundHeight(Keeper) + 100.f));
+	};
+	{
+		Spawn(AtMast(GetFerryMast()), { TEXT("npc_ferry_vale"), TEXT("Ferrymaster Hob"), EShadowGodsNpcRole::Ferry, TEXT("Npc_Ferryman"), nullptr, {
 			TEXT("Galeport? Up the Greyspire, on the next updraft. Mind the gap between hull and mast."),
 			TEXT("Forty years I've flown this ferry. The mountain hasn't moved, but the pirates have."),
-		} }, [](AShadowGodsNPCActor& Npc)
+		} }, [&ArrivalYaw](AShadowGodsNPCActor& Npc)
 		{
+			Npc.MooringID = POI_FerryVale;
 			Npc.FerryDestinationID = POI_GaleportFerry;
-			Npc.FerryArrivalYaw = ToWorldYaw(180.f);
+			Npc.FerryArrivalYaw = ArrivalYaw(POI_GaleportFerry);
 			Npc.FerryVoyageLine = TEXT("The ferry rides the Greyspire's updraft, the Vale shrinking below, and docks at Galeport's Grand Pier.");
 		});
 		Spawn(Plan.NpcSpots.FindChecked(TEXT("npc_ferry_galeport")), { TEXT("npc_ferry_galeport"), TEXT("Ferrymistress Wren"), EShadowGodsNpcRole::Ferry, TEXT("Npc_Ferrywoman"), nullptr, {
 			TEXT("Down to the Vale? Hold the rail - the drop off the pier end is the fast way, and the last."),
 			TEXT("My brother Hob keeps the mast below. Tell him his cells are leaking again."),
-		} }, [TownYaw](AShadowGodsNPCActor& Npc)
+		} }, [&ArrivalYaw](AShadowGodsNPCActor& Npc)
 		{
+			Npc.MooringID = POI_GaleportFerry;
 			Npc.FerryDestinationID = POI_FerryVale;
-			Npc.FerryArrivalYaw = TownYaw;
+			Npc.FerryArrivalYaw = ArrivalYaw(POI_FerryVale);
 			Npc.FerryVoyageLine = TEXT("The ferry drops away from the pier, spirals down past the cliffs and moors at the mast below Millhaven.");
+		});
+		Spawn(AtMast(GetDuskwatchMast()), { TEXT("npc_dockhand_duskwatch"), TEXT("Dockhand Tamsin Rook"), EShadowGodsNpcRole::Dockhand, TEXT("Npc_Dockhand"), nullptr, {
+			TEXT("Lights on the tower again last night. Purple ones. I keep my lamp turned toward the road."),
+			TEXT("The Guild put a mast out here for the captains who won't queue for Hob. Two a month, if that."),
+		} }, [](AShadowGodsNPCActor& Npc)
+		{
+			Npc.MooringID = POI_DuskwatchMast;
+		});
+		Spawn(AtMast(GetAshgraveMast()), { TEXT("npc_dockhand_ashgrave"), TEXT("Dockhand Ezra Fell"), EShadowGodsNpcRole::Dockhand, TEXT("Npc_Dockhand"), nullptr, {
+			TEXT("Quiet berth, this. The neighbours keep to the barrow, mostly."),
+			TEXT("Grave-diggers built the footings. You can tell - they're very deep and nobody asked why."),
+		} }, [](AShadowGodsNPCActor& Npc)
+		{
+			Npc.MooringID = POI_AshgraveMast;
 		});
 	}
 

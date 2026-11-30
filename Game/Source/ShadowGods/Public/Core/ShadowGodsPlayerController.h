@@ -18,7 +18,9 @@ enum class EShadowGodsMenu : uint8
 	Talents,
 	Shop,
 	/** Esc during play: resume or quit. */
-	Pause
+	Pause,
+	/** A mooring's keeper, for a ship owner: the ferry, or one's own ship to a charted mooring. */
+	Voyage
 };
 
 /**
@@ -62,6 +64,14 @@ public:
 	UFUNCTION(Client, Reliable)
 	void ClientOpenShop(AShadowGodsNPCActor* VendorNpc);
 
+	/** Take one line of Keeper's voyage menu; the server re-checks the ship, the chart and the reach. */
+	UFUNCTION(Server, Reliable, Category = "ShadowGods|Voyage")
+	void ServerRequestVoyage(AShadowGodsNPCActor* Keeper, FName DestinationID, bool bFerry);
+
+	/** Opens the voyage menu for Keeper (see UShadowGodsVoyageSubsystem::GetOptions). */
+	UFUNCTION(Client, Reliable)
+	void ClientOpenVoyage(AShadowGodsNPCActor* Keeper);
+
 	/** Appends to the local message feed (client-side). */
 	void AddLocalMessage(EShadowGodsMessageKind Kind, const FString& Speaker, const FString& Text);
 	const TArray<FShadowGodsMessage>& GetMessages() const { return Messages; }
@@ -70,6 +80,7 @@ public:
 	int32 GetStartMenuStep() const { return StartMenuStep; }
 	bool CanChooseDifficulty() const { return bStartMenuCanChooseDifficulty; }
 	AShadowGodsNPCActor* GetShopVendor() const { return ShopVendor.Get(); }
+	AShadowGodsNPCActor* GetVoyageKeeper() const { return VoyageKeeper.Get(); }
 
 	/** Options shown on the current start-menu step / talent menu, in key order (1-9). */
 	static const TArray<FName>& GetStartClassOptions();
@@ -80,7 +91,8 @@ public:
 	void CloseMenu();
 
 	/**
-	 * What number key Index+1 does in the open menu (start menu steps, talent purchase, shop, pause).
+	 * What number key Index+1 does in the open menu (start menu steps, talent purchase, shop, pause,
+	 * voyage).
 	 * Public so the autoplay bot answers menus through the same path as a player's key press.
 	 */
 	void HandleMenuKey(int32 Index);
@@ -134,5 +146,6 @@ private:
 	bool bStartMenuCanChooseDifficulty = false;
 	FName ChosenClassID;
 	TWeakObjectPtr<AShadowGodsNPCActor> ShopVendor;
+	TWeakObjectPtr<AShadowGodsNPCActor> VoyageKeeper;
 	bool bGodMode = false;
 };

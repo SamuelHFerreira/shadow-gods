@@ -66,6 +66,9 @@ public:
 	/** The ferry's landings: at the mooring mast in the Vale, and on Galeport's Grand Pier. */
 	static const FName POI_FerryVale;
 	static const FName POI_GaleportFerry;
+	/** The landings at the Vale's two masts for ships of one's own (see UShadowGodsVoyageSubsystem). */
+	static const FName POI_DuskwatchMast;
+	static const FName POI_AshgraveMast;
 
 private:
 	void HandleActorsInitialized(const FActorsInitializedParams& Params);
@@ -80,9 +83,9 @@ private:
 	void BuildTown();
 	/** The mill on its hill, the farmsteads and their fields, the gallows. */
 	void BuildOutskirts();
-	/** Galeport on Greyspire's summit (ShadowGodsGaleportLayout): its rim, decks, buildings, yards, the crag stair; the Vale's ferry mast. */
+	/** Galeport on Greyspire's summit (ShadowGodsGaleportLayout): its rim, decks, buildings, yards, the crag stair; the Vale's mooring masts. */
 	void BuildGaleport();
-	/** Galeport's people, its ferry masters and its enemies. */
+	/** Galeport's people, the ferry masters and dockhands at the moorings, and Galeport's enemies. */
 	void SpawnGaleportActors();
 	/** Open country clear of the level ground, fields and buildings (for copses). */
 	bool IsOpenCountry(const FVector2D& Spot, float Margin) const;

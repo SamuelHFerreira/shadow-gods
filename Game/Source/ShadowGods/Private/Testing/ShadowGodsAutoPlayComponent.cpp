@@ -17,6 +17,7 @@
 #include "Quests/ShadowGodsQuestSubsystem.h"
 #include "World/ShadowGodsSliceWorldSubsystem.h"
 #include "World/ShadowGodsGaleportLayout.h"
+#include "World/ShadowGodsVoyageSubsystem.h"
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -517,6 +518,24 @@ void UShadowGodsAutoPlayComponent::TickPlanning(double Now)
 	}
 
 	SpendTalentPoints();
+
+	// A ship owner (a Captain, once given the Wren's Lantern) gets the voyage menu from a ferry
+	// master: the bot came for the ferry, so it takes the ferry, like a player picking [1].
+	if (Controller->GetOpenMenu() == EShadowGodsMenu::Voyage)
+	{
+		const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(GetOwner());
+		const TArray<FShadowGodsVoyageOption> Options = UShadowGodsVoyageSubsystem::GetOptions(PlayerState, Controller->GetVoyageKeeper(), Data ? Data->GetItems() : nullptr);
+		const int32 Ferry = Options.IndexOfByPredicate([](const FShadowGodsVoyageOption& Option) { return Option.bFerry; });
+		if (Ferry != INDEX_NONE)
+		{
+			LogEvent(FString::Printf(TEXT("Chose \"%s\" from the voyage menu."), *Options[Ferry].Label));
+			Controller->HandleMenuKey(Ferry);
+		}
+		else
+		{
+			Controller->CloseMenu();
+		}
+	}
 
 	if (AShadowGodsCharacterBase* Threat = FindThreat(Character))
 	{

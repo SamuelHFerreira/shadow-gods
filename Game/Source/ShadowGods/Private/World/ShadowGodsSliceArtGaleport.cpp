@@ -14,9 +14,9 @@
 
 // Greyspire and Galeport: the mountain's cliffs and crag, the sky-harbour on its summit - pale
 // limestone and whitewash under verdigris copper, brass and aether light - its piers and the
-// airships moored and circling, the players' ships at their berths, and the ferry's mooring mast
-// down in the Vale. Original designs: the reference boards only set the mood (warm stone, copper,
-// canvas envelopes, teal glow).
+// airships moored and circling, the players' ships at their berths, and the mooring masts down in
+// the Vale. Original designs: the reference boards only set the mood (warm stone, copper, canvas
+// envelopes, teal glow).
 
 using namespace ShadowGodsSliceLayout;
 using namespace ShadowGodsSliceArtPrivate;
@@ -1093,7 +1093,9 @@ void FShadowGodsSliceArt::BuildGaleport()
 	BuildGaleportDecks();
 	BuildGaleportRounds();
 	BuildAirships();
-	BuildFerryMast();
+	BuildMooringMast(GetFerryMast(), 4200, true);
+	BuildMooringMast(GetDuskwatchMast(), 4210, false);
+	BuildMooringMast(GetAshgraveMast(), 4220, false);
 
 	// Landmarks one by one, houses batched by block (each culls on its own).
 	const FPlan& Plan = GetPlan();
@@ -2180,15 +2182,15 @@ void FShadowGodsSliceArt::BuildAirships()
 	}
 }
 
-void FShadowGodsSliceArt::BuildFerryMast()
+void FShadowGodsSliceArt::BuildMooringMast(const FMooringMast& Mast, int32 Seed, bool bFerry)
 {
-	// The Vale's mooring mast: an iron lattice tower on stone footings, a stair up its town face, a
-	// platform at its head with the ferry moored alongside; Hob's booth at its foot.
-	FShadowGodsMeshBuilder Builder(4200);
-	const float Ground = GetGroundHeight(FerryMastCenter);
-	const FVector Base(FerryMastCenter, Ground);
-	const FVector2D Toward = (-FerryMastCenter).GetSafeNormal();
-	const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Toward.Y, Toward.X));
+	// A mooring mast in the Vale: an iron lattice tower on stone footings, a stair up its front, a
+	// platform at its head, the keeper's booth at its foot; at the ferry's, the ferry moored alongside.
+	FShadowGodsMeshBuilder Builder(Seed);
+	const float Ground = GetGroundHeight(Mast.Center);
+	const FVector Base(Mast.Center, Ground);
+	const FVector2D Toward = Mast.Front;
+	const float Yaw = Mast.FrontYaw();
 	Builder.SetTransform(FTransform(FRotator(0.f, Yaw, 0.f), Base));
 	const float Height = 2600.f;
 	constexpr int32 Levels = 8;
@@ -2241,32 +2243,31 @@ void FShadowGodsSliceArt::BuildFerryMast()
 	// A windsock and pennant at the very top.
 	Builder.AddCylinder(Iron, FVector(-200.f, -200.f, Height + 12.f), 6.f, 5.f, 600.f, 6, false, true);
 	Builder.AddCone(Crimson, FVector(-200.f, -170.f, Height + 590.f), FVector(-200.f, 60.f, Height + 550.f), 36.f, 10);
-	// The booth at the foot, toward the town, beside where Hob stands.
+	// The booth at the foot, on the front, beside where the keeper stands.
 	FBuilding Booth;
-	Booth.Location = FVector(FerryMastCenter + Toward * 600.f + FVector2D(-Toward.Y, Toward.X) * -420.f, Ground);
+	Booth.Location = FVector(Mast.Center + Toward * 600.f + FVector2D(-Toward.Y, Toward.X) * -420.f, Ground);
 	Booth.Yaw = Yaw - 90.f;
 	Booth.Width = 520.f;
 	Booth.Depth = 400.f;
 	Booth.Storeys = 1;
 	Booth.Style = EBuildingStyle::Harbor;
 	Booth.bRidgeAlongStreet = true;
-	Booth.Seed = 4242;
+	Booth.Seed = Seed + 42;
 	AddHarborHouse(Builder, Booth);
 	Builder.SetTransform(FTransform(FRotator(0.f, Yaw, 0.f), Base));
 	Builder.AddBox(DarkPlanks, FVector(560.f, 300.f, 45.f), FVector(80.f, 25.f, 4.f));
 	AddClutterPile(Builder, FVector(500.f, -260.f, 0.f), 30.f, 1);
-	Spawn(Builder, TEXT("FerryMast"));
+	Spawn(Builder, bFerry ? TEXT("FerryMast") : TEXT("MooringMast"));
 	SpawnLight(Base + FRotator(0.f, Yaw, 0.f).RotateVector(FVector(180.f, 180.f, Height + 290.f)), FLinearColor(0.35f, 1.f, 0.9f), 1500.f, 1500.f, false);
 
+	if (!bFerry)
+	{
+		return;
+	}
+
 	// The ferry moored at the head, alongside the boom.
-	FShadowGodsMeshBuilder Ship(4201);
-	FAirship Ferry;
-	Ferry.Length = 2400.f;
-	Ferry.Beam = 520.f;
-	Ferry.EnvelopeLength = 2700.f;
-	Ferry.EnvelopeRadius = 420.f;
-	Ferry.Envelope = Canvas;
-	Ferry.Bands = Navy;
+	FShadowGodsMeshBuilder Ship(Seed + 1);
+	FAirship Ferry = GetShipDesign(TEXT("Ferry"));
 	Ferry.Seed = 8;
 	const FTransform Frame = FTransform(FRotator(0.f, 0.f, 0.f), FVector(-300.f, -900.f - Ferry.Beam * 0.6f, Height - 40.f)) * FTransform(FRotator(0.f, Yaw, 0.f), Base);
 	Ship.SetTransform(Frame);

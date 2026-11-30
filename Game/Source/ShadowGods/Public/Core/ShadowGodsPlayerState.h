@@ -81,6 +81,13 @@ public:
 	FName RespawnPointID;
 
 	/**
+	 * The moorings (their landings' points of interest - see UShadowGodsVoyageSubsystem) this player
+	 * has found by talking to their keeper or arriving there: a ship of one's own sails to these.
+	 */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "ShadowGods|Progression")
+	TArray<FName> DiscoveredMoorings;
+
+	/**
 	 * Server-only: the EncounterID and EnemyID of every kill this player was credited with. Enemies
 	 * don't come back, so a kill quest that activates after its foes are already dead starts with
 	 * these counted (see UShadowGodsQuestSubsystem::RefreshActivation).

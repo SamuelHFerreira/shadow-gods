@@ -18,16 +18,19 @@ enum class EShadowGodsNpcRole : uint8
 	Vendor,
 	/** A checkpoint: resting refills health and potions and sets the respawn point. */
 	Shrine,
-	/** A ferry master: talking takes the player by airship to FerryDestinationID (Millhaven <-> Galeport). */
+	/** A ferry master: talking takes the player by airship to FerryDestinationID (Millhaven <-> Galeport); a ship owner gets the voyage menu. */
 	Ferry,
 	/** An object to use rather than a person (a valve, a lens): no figure; the level art shows it. */
-	Fixture
+	Fixture,
+	/** Keeps a mooring with no ferry: ship owners sail from here (see UShadowGodsVoyageSubsystem). */
+	Dockhand
 };
 
 /**
  * An interactable NPC placed (or spawned at runtime) in the world. Interacting with it:
  *  1. advances any TalkToNpc quest objective targeting QuestNpcID (authored lines, always offline-safe),
- *  2. opens the shop (Vendor) or rests the player (Shrine),
+ *  2. opens the shop (Vendor), rests the player (Shrine), or at a mooring (Ferry, Dockhand) takes
+ *     the ferry - or, for a ship owner, opens the voyage menu (UShadowGodsVoyageSubsystem),
  *  3. if NpcControlPlaneId is set and a dialogue provider exists (server builds with the Control
  *     Plane client), round-trips through UShadowGodsNpcDialogueProvider for an LLM-voiced line.
  * See GDD/data-dictionary.md for the seeded authored NPC "npc_eric_herald".
@@ -86,8 +89,15 @@ public:
 	FName ArtLook;
 
 	/** Ferry masters: the point of interest the ferry carries the player to. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|NPC")
+	UPROPERTY(EditAnywhere, Replicated, BlueprintReadOnly, Category = "ShadowGods|NPC")
 	FName FerryDestinationID;
+
+	/**
+	 * Ferry masters and dockhands: the mooring they keep (its landing's point of interest, see
+	 * UShadowGodsVoyageSubsystem). Talking to them charts it; a ship owner gets the voyage menu.
+	 */
+	UPROPERTY(EditAnywhere, Replicated, BlueprintReadOnly, Category = "ShadowGods|NPC")
+	FName MooringID;
 
 	/** Ferry masters: shown when the ferry sets off, e.g. "The ferry climbs to Galeport". */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShadowGods|NPC")

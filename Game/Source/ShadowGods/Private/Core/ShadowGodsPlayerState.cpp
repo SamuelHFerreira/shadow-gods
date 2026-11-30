@@ -61,4 +61,5 @@ void AShadowGodsPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty
 	DOREPLIFETIME(AShadowGodsPlayerState, CompletionTimeSeconds);
 	DOREPLIFETIME(AShadowGodsPlayerState, CharacterCreatedAtSeconds);
 	DOREPLIFETIME(AShadowGodsPlayerState, RespawnPointID);
+	DOREPLIFETIME(AShadowGodsPlayerState, DiscoveredMoorings);
 }

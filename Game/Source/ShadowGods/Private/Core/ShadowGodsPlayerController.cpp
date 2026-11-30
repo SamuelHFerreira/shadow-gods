@@ -9,6 +9,8 @@
 #include "Progression/ShadowGodsProgressionSubsystem.h"
 #include "Quests/ShadowGodsQuestSubsystem.h"
 #include "World/ShadowGodsSliceWorldSubsystem.h"
+#include "World/ShadowGodsVoyageSubsystem.h"
+#include "Data/ShadowGodsDataSubsystem.h"
 #include "Testing/ShadowGodsAutoPlayComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -180,6 +182,7 @@ void AShadowGodsPlayerController::CloseMenu()
 		}
 		SetMenu(EShadowGodsMenu::None);
 		ShopVendor.Reset();
+		VoyageKeeper.Reset();
 	}
 }
 
@@ -282,6 +285,19 @@ void AShadowGodsPlayerController::HandleMenuKey(int32 Index)
 		}
 		break;
 
+	case EShadowGodsMenu::Voyage:
+		if (AShadowGodsNPCActor* Keeper = VoyageKeeper.Get())
+		{
+			const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(this);
+			const TArray<FShadowGodsVoyageOption> Options = UShadowGodsVoyageSubsystem::GetOptions(GetPlayerState<AShadowGodsPlayerState>(), Keeper, Data ? Data->GetItems() : nullptr);
+			if (Options.IsValidIndex(Index))
+			{
+				ServerRequestVoyage(Keeper, Options[Index].DestinationID, Options[Index].bFerry);
+				CloseMenu();
+			}
+		}
+		break;
+
 	default:
 		break;
 	}
@@ -300,8 +316,20 @@ void AShadowGodsPlayerController::ClientOpenShop_Implementation(AShadowGodsNPCAc
 	{
 		return;
 	}
+	VoyageKeeper.Reset();
 	ShopVendor = VendorNpc;
 	SetMenu(EShadowGodsMenu::Shop);
+}
+
+void AShadowGodsPlayerController::ClientOpenVoyage_Implementation(AShadowGodsNPCActor* Keeper)
+{
+	if (CurrentMenu == EShadowGodsMenu::Start || !Keeper)
+	{
+		return;
+	}
+	ShopVendor.Reset();
+	VoyageKeeper = Keeper;
+	SetMenu(EShadowGodsMenu::Voyage);
 }
 
 void AShadowGodsPlayerController::ClientReceiveMessage_Implementation(EShadowGodsMessageKind Kind, const FString& Speaker, const FString& Text)
@@ -377,6 +405,16 @@ void AShadowGodsPlayerController::ServerBuyItem_Implementation(AShadowGodsNPCAct
 	else
 	{
 		ShadowGodsMessages::Send(Buyer, EShadowGodsMessageKind::Warning, VendorNpc->DisplayName, Blocker.IsEmpty() ? FString(TEXT("You can't buy that.")) : Blocker);
+	}
+}
+
+void AShadowGodsPlayerController::ServerRequestVoyage_Implementation(AShadowGodsNPCActor* Keeper, FName DestinationID, bool bFerry)
+{
+	UShadowGodsVoyageSubsystem* Voyages = UShadowGodsVoyageSubsystem::Get(this);
+	if (!Voyages || !Voyages->RequestVoyage(GetPawn(), Keeper, DestinationID, bFerry))
+	{
+		ShadowGodsMessages::Send(GetPlayerState<AShadowGodsPlayerState>(), EShadowGodsMessageKind::Warning, Keeper ? Keeper->DisplayName : FString(TEXT("Voyage")),
+			TEXT("Not from here: you need your ship, a mooring you have been to, and to stand by the mast's keeper."));
 	}
 }
 

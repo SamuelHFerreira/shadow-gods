@@ -14,7 +14,7 @@ class UFont;
  * Canvas-drawn HUD for the vertical slice (no UMG assets needed): vitals, level/gold/potions,
  * the tracked quest with a direction to its objective, a boss bar, enemy health bars and attack
  * telegraph warnings, the interaction prompt, the message feed, the death and completion screens,
- * and the start / talent / shop menus owned by AShadowGodsPlayerController.
+ * and the start / talent / shop / voyage menus owned by AShadowGodsPlayerController.
  */
 UCLASS()
 class SHADOWGODSUI_API AShadowGodsHUD : public AHUD
@@ -36,6 +36,7 @@ private:
 	void DrawStartMenu(const AShadowGodsPlayerController& Controller);
 	void DrawTalentMenu(const AShadowGodsPlayerController& Controller, const AShadowGodsPlayerState& PlayerState);
 	void DrawShopMenu(const AShadowGodsPlayerController& Controller, const AShadowGodsPlayerState& PlayerState);
+	void DrawVoyageMenu(const AShadowGodsPlayerController& Controller, const AShadowGodsPlayerState& PlayerState);
 
 	void DrawBar(float X, float Y, float Width, float Height, float Fraction, const FLinearColor& Color, const FString& Label);
 	void DrawPanel(float X, float Y, float Width, float Height, float Opacity = 0.6f);

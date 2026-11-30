@@ -9,7 +9,7 @@
 #include "Core/ShadowGodsPlayerState.h"
 #include "Items/ShadowGodsVendorComponent.h"
 #include "Quests/ShadowGodsQuestSubsystem.h"
-#include "World/ShadowGodsSliceWorldSubsystem.h"
+#include "World/ShadowGodsVoyageSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
@@ -73,6 +73,8 @@ void AShadowGodsNPCActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	DOREPLIFETIME(AShadowGodsNPCActor, DisplayName);
 	DOREPLIFETIME(AShadowGodsNPCActor, bAwaitingDialogue);
 	DOREPLIFETIME(AShadowGodsNPCActor, ArtLook);
+	DOREPLIFETIME(AShadowGodsNPCActor, FerryDestinationID);
+	DOREPLIFETIME(AShadowGodsNPCActor, MooringID);
 }
 
 void AShadowGodsNPCActor::BeginPlay()
@@ -181,26 +183,13 @@ void AShadowGodsNPCActor::OnInteract_Implementation(APawn* Interactor)
 		break;
 
 	case EShadowGodsNpcRole::Ferry:
-	{
-		// The airship ride: the screen goes dark, and comes back up at the other mooring.
-		const UShadowGodsSliceWorldSubsystem* Slice = World->GetSubsystem<UShadowGodsSliceWorldSubsystem>();
-		FVector Destination;
-		if (Slice && Slice->GetPointOfInterest(FerryDestinationID, Destination))
+	case EShadowGodsNpcRole::Dockhand:
+		// The ferry for everyone without a ship; the voyage menu for those with one.
+		if (UShadowGodsVoyageSubsystem* Voyages = UShadowGodsVoyageSubsystem::Get(this))
 		{
-			const FRotator Facing(0.f, FerryArrivalYaw, 0.f);
-			if (APlayerController* Controller = Cast<APlayerController>(Interactor->GetController()))
-			{
-				Controller->ClientSetCameraFade(true, FColor::Black, FVector2D(1.f, 0.f), 1.6f, false, false);
-				Controller->ClientSetRotation(Facing);
-			}
-			Interactor->TeleportTo(Destination + FVector(0.f, 0.f, 20.f), Facing, false, true);
-			if (!FerryVoyageLine.IsEmpty())
-			{
-				ShadowGodsMessages::Send(PlayerState, EShadowGodsMessageKind::System, TEXT("Ferry"), FerryVoyageLine);
-			}
+			Voyages->HandleKeeperTalk(*this, *Interactor, Lines);
 		}
 		break;
-	}
 
 	case EShadowGodsNpcRole::Storyteller:
 	case EShadowGodsNpcRole::Fixture:

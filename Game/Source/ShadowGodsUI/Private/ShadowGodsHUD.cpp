@@ -15,6 +15,7 @@
 #include "Quests/ShadowGodsQuestSubsystem.h"
 #include "Testing/ShadowGodsAutoPlayComponent.h"
 #include "World/ShadowGodsSliceWorldSubsystem.h"
+#include "World/ShadowGodsVoyageSubsystem.h"
 #include "Data/ShadowGodsDataSubsystem.h"
 #include "Engine/Canvas.h"
 #include "Engine/DataTable.h"
@@ -127,6 +128,9 @@ void AShadowGodsHUD::DrawHUD()
 		break;
 	case EShadowGodsMenu::Shop:
 		DrawShopMenu(*Controller, *PlayerState);
+		break;
+	case EShadowGodsMenu::Voyage:
+		DrawVoyageMenu(*Controller, *PlayerState);
 		break;
 	case EShadowGodsMenu::Pause:
 	{
@@ -672,4 +676,38 @@ void AShadowGodsHUD::DrawShopMenu(const AShadowGodsPlayerController& Controller,
 		}
 	}
 	DrawTextLine(TEXT("Number key: buy one.  Esc: close."), X + 20.f * S, Y + 6.f * S, ShadowGodsHUDStyle::Muted, 0.75f);
+}
+
+void AShadowGodsHUD::DrawVoyageMenu(const AShadowGodsPlayerController& Controller, const AShadowGodsPlayerState& PlayerState)
+{
+	const AShadowGodsNPCActor* Keeper = Controller.GetVoyageKeeper();
+	const UShadowGodsDataSubsystem* Data = UShadowGodsDataSubsystem::Get(this);
+	if (!Keeper)
+	{
+		return;
+	}
+
+	const TArray<FShadowGodsVoyageOption> Options = UShadowGodsVoyageSubsystem::GetOptions(&PlayerState, Keeper, Data ? Data->GetItems() : nullptr);
+	const int32 Shown = FMath::Min(Options.Num(), 9);
+	const float S = GetUIScale();
+	const float Width = 760.f * S;
+	const float X = (Canvas->ClipX - Width) * 0.5f;
+	float Y = Canvas->ClipY * 0.15f;
+	DrawPanel(X, Y, Width, (110.f + 34.f * FMath::Max(Shown, 1)) * S, 0.85f);
+	Y += 16.f * S;
+	const FShadowGodsMooring* Here = UShadowGodsVoyageSubsystem::FindMooring(Keeper->MooringID);
+	DrawTextLine(FString::Printf(TEXT("%s - %s"), *Keeper->DisplayName, Here ? *Here->Name : TEXT("a mooring")), X + 20.f * S, Y, ShadowGodsHUDStyle::Gold, 1.1f);
+	Y += 46.f * S;
+
+	if (Shown == 0)
+	{
+		DrawTextLine(TEXT("Nowhere you have charted yet: walk to a mooring, or talk to its keeper, to sail there."), X + 20.f * S, Y, ShadowGodsHUDStyle::Muted, 0.85f);
+		Y += 34.f * S;
+	}
+	for (int32 Index = 0; Index < Shown; ++Index)
+	{
+		DrawTextLine(FString::Printf(TEXT("[%d] %s"), Index + 1, *Options[Index].Label), X + 20.f * S, Y, ShadowGodsHUDStyle::Text, 0.85f);
+		Y += 34.f * S;
+	}
+	DrawTextLine(TEXT("Number key: go.  Esc: stay."), X + 20.f * S, Y + 6.f * S, ShadowGodsHUDStyle::Muted, 0.75f);
 }

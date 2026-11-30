@@ -141,11 +141,13 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 			{ TEXT("galeport_lighthouse"), ToWorld(Polar(-40.f, 4300.f), 200.f), ToWorld(Polar(-40.f, 6450.f), 1700.f), 72.f },
 			{ TEXT("galeport_overlook"), ToWorld(Plan.FindDeck(TEXT("OverlookNorth"))->At(150.f, 0.f), 180.f), ToWorld(Polar(-150.f, 30000.f), -7000.f), 72.f },
 			{ TEXT("galeport_ferrymast"), FVector(12500.f, -400.f, 500.f), FVector(FerryMastCenter, 1700.f), 70.f },
-			// The players' berths (fill them with -SGBerthPreview=<ItemID,...>).
+			// The players' berths (fill them with -SGBerthPreview=<ItemID,...>) and the Vale's other masts.
 			{ TEXT("galeport_berths_harbour"), ToWorld(Polar(-25.f, 17500.f), 5200.f), ToWorld(Polar(0.f, 7000.f), -600.f), 62.f },
 			{ TEXT("galeport_berths_grand"), ToWorld(Polar(-14.f, 6800.f), 700.f), ToWorld(FVector2D(10200.f, 1900.f), 400.f), 70.f },
 			{ TEXT("galeport_berths_east"), ToWorld(Polar(-60.f, 7300.f), 500.f), ToWorld(East.At(2600.f, 0.f), 300.f), 74.f },
 			{ TEXT("galeport_berths_west"), ToWorld(Polar(115.f, 6300.f), 900.f), ToWorld(FVector2D(-2200.f, 10200.f), 300.f), 70.f },
+			{ TEXT("galeport_masts_duskwatch"), FVector(DuskwatchMastCenter + FVector2D(-4200.f, 2600.f), 700.f), FVector(DuskwatchMastCenter, 1300.f), 70.f },
+			{ TEXT("galeport_masts_ashgrave"), FVector(AshgraveMastCenter + FVector2D(4200.f, 2800.f), 700.f), FVector(AshgraveMastCenter, 1300.f), 70.f },
 			{ TEXT("galeport_lineup"), GL - Front * 1300.f + Across * 230.f + FVector(0.f, 0.f, 140.f), GL + Across * 230.f, 66.f },
 			{ TEXT("galeport_lineup_heroes"), GL - Front * 450.f - Across * 305.f + FVector(0.f, 0.f, 50.f), GL - Across * 305.f, 55.f },
 			{ TEXT("galeport_lineup_foes"), GL - Front * 650.f + Across * 425.f + FVector(0.f, 0.f, 60.f), GL + Across * 425.f, 62.f },

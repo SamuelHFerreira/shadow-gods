@@ -152,8 +152,8 @@ private:
 	void BuildGaleportRounds();
 	/** Airships: moored at the piers, the pirates' flagship, the hull on the slip, those circling the mountain and the Vale; the players' berths. */
 	void BuildAirships();
-	/** The ferry's mooring mast in the Vale, the ferry moored at its head. */
-	void BuildFerryMast();
+	/** A mooring mast in the Vale; at the ferry's, the ferry moored at its head. */
+	void BuildMooringMast(const ShadowGodsSliceLayout::FMooringMast& Mast, int32 Seed, bool bFerry);
 	void AddHarborHouse(FShadowGodsMeshBuilder& Builder, const FShadowGodsSliceArtLayout::FBuilding& House);
 	void AddGaleportLandmark(FShadowGodsMeshBuilder& Builder, const FShadowGodsSliceArtLayout::FBuilding& Building);
 	/** A round window (a porthole) on a wall facing Out: a brass ring and the glass. */
