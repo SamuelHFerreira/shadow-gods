@@ -143,6 +143,7 @@ void AShadowGodsArtReviewDirector::BeginPlay()
 			{ TEXT("galeport_ferrymast"), FVector(12500.f, -400.f, 500.f), FVector(FerryMastCenter, 1700.f), 70.f },
 			// The players' berths (fill them with -SGBerthPreview=<ItemID,...>) and the Vale's other masts.
 			{ TEXT("galeport_berths_harbour"), ToWorld(Polar(-25.f, 17500.f), 5200.f), ToWorld(Polar(0.f, 7000.f), -600.f), 62.f },
+			{ TEXT("galeport_berths_plan"), ToWorld(Polar(-20.f, 4500.f), 36000.f), ToWorld(Polar(-20.f, 4500.f) + FVector2D(1.f, 0.f), 0.f), 62.f },
 			{ TEXT("galeport_berths_grand"), ToWorld(Polar(-14.f, 6800.f), 700.f), ToWorld(FVector2D(10200.f, 1900.f), 400.f), 70.f },
 			{ TEXT("galeport_berths_east"), ToWorld(Polar(-60.f, 7300.f), 500.f), ToWorld(East.At(2600.f, 0.f), 300.f), 74.f },
 			{ TEXT("galeport_berths_west"), ToWorld(Polar(115.f, 6300.f), 900.f), ToWorld(FVector2D(-2200.f, 10200.f), 300.f), 70.f },
