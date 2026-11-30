@@ -113,6 +113,7 @@ private:
 	TMap<FName, float> LastWorldParameters;
 	// The last values given to setters that rebuild render state, so they only run on a change.
 	float LastMie = -1.f;
+	float LastSkyGrey = -1.f;
 	float LastCloudBottom = -1.f;
 	float LastCloudHeight = -1.f;
 	float LastHaze = -1.f;

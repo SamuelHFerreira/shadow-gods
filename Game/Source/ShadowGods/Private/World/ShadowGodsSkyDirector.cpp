@@ -103,10 +103,10 @@ namespace ShadowGodsSky
 	// Neutral by day (materials are judged at noon); warm keys against cool shadows at dawn and dusk;
 	// cool and desaturated shadows at night, where lamps keep their colour; weather mutes and softens.
 	const FGrade DayGrade{ 1.02f, 1.04f, 1.f, FVector3f(0.98f, 0.99f, 1.03f), FVector3f(1.02f, 1.f, 0.97f), 0.35f, 0.25f, 0.04f };
-	const FGrade GoldenGrade{ 1.06f, 1.06f, 0.95f, FVector3f(0.93f, 0.97f, 1.1f), FVector3f(1.07f, 1.f, 0.9f), 0.55f, 0.3f, 0.04f };
+	const FGrade GoldenGrade{ 1.f, 1.05f, 0.95f, FVector3f(0.94f, 0.97f, 1.08f), FVector3f(1.04f, 1.f, 0.95f), 0.5f, 0.3f, 0.04f };
 	const FGrade NightGrade{ 0.85f, 1.06f, 0.6f, FVector3f(0.93f, 0.98f, 1.1f), FVector3f(1.f, 1.f, 1.f), 0.75f, 0.35f, 0.06f };
 	const FGrade OvercastGrade{ 0.92f, 0.96f, 0.9f, FVector3f(0.98f, 0.99f, 1.02f), FVector3f(1.f, 1.f, 1.f), 0.3f, 0.25f, 0.04f };
-	const FGrade RainGrade{ 0.85f, 1.02f, 0.85f, FVector3f(0.95f, 0.98f, 1.06f), FVector3f(0.99f, 1.f, 1.02f), 0.45f, 0.3f, 0.05f };
+	const FGrade RainGrade{ 0.78f, 1.02f, 0.8f, FVector3f(0.96f, 0.98f, 1.04f), FVector3f(0.99f, 1.f, 1.01f), 0.45f, 0.3f, 0.05f };
 	const FGrade StormGrade{ 0.8f, 1.15f, 0.8f, FVector3f(0.94f, 0.97f, 1.07f), FVector3f(1.f, 1.f, 1.02f), 0.45f, 0.38f, 0.05f };
 	const FGrade FogGrade{ 0.8f, 0.9f, 0.85f, FVector3f(1.f, 1.f, 1.f), FVector3f(1.f, 1.f, 1.f), 0.4f, 0.2f, 0.03f };
 
@@ -194,7 +194,8 @@ AShadowGodsSkyDirector::AShadowGodsSkyDirector()
 	SkyLight->bLowerHemisphereIsBlack = false;
 	// The Vale's average ground (#4E4A3E): what the sky light's lower half sees.
 	SkyLight->SetLowerHemisphereColor(FLinearColor(FColor(78, 74, 62)));
-	SkyLight->bCloudAmbientOcclusion = true;
+	// The real-time capture already sees the clouds: their ambient occlusion would count them twice.
+	SkyLight->bCloudAmbientOcclusion = false;
 	SkyLight->SetIntensity(1.f);
 
 	Fog = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("HeightFog"));
@@ -236,6 +237,8 @@ void AShadowGodsSkyDirector::SetupAssets()
 	{
 		CloudMaterial = UMaterialInstanceDynamic::Create(CloudBase, this);
 		Clouds->SetMaterial(CloudMaterial);
+		// Storm banks in a neutral slate grey (the engine's default leans blue).
+		CloudMaterial->SetVectorParameterValue(TEXT("Storm_AlbedoColor"), FLinearColor(0.33f, 0.34f, 0.36f, 0.333333f));
 	}
 	else
 	{
@@ -343,7 +346,7 @@ void AShadowGodsSkyDirector::StrikeNow()
 	const AShadowGodsGameState* GameState = World ? World->GetGameState<AShadowGodsGameState>() : nullptr;
 	StrikeStartSeconds = GameState ? GameState->GetServerWorldTimeSeconds() : (World ? World->GetTimeSeconds() : 0.0);
 	StrikeDirection = FRotator(55.f, 200.f, 0.f).Vector();
-	StrikePeak = 8.f * FMath::Pow(2.f, TargetEV100) * 2.2f;
+	StrikePeak = 4.f * FMath::Pow(2.f, TargetEV100) * 2.2f;
 	Flash->SetWorldRotation((-StrikeDirection).Rotation());
 }
 
@@ -432,7 +435,7 @@ void AShadowGodsSkyDirector::Apply(float DeltaSeconds, bool bForce)
 	}
 
 	// --- Exposure: per-mood limits, blended with the sun ------------------------------------------
-	const float WeatherShift = -(3.f * Overcast + 1.f * Weather.RainIntensity + 0.5f * Weather.Lightning + 1.2f * FogAmount * (1.f - Overcast)) * Day;
+	const float WeatherShift = -(3.5f * Overcast + 0.8f * Weather.RainIntensity + 0.5f * Weather.Lightning + 1.2f * FogAmount * (1.f - Overcast)) * Day;
 	TargetEV100 = ClearSkyEV100(SunElevation) + WeatherShift;
 	// The day turns slowly enough for the eye to follow; a jump in time or weather snaps the exposure.
 	const double RealSeconds = World ? World->GetRealTimeSeconds() : 0.0;
@@ -449,19 +452,24 @@ void AShadowGodsSkyDirector::Apply(float DeltaSeconds, bool bForce)
 
 	// --- Sky light -------------------------------------------------------------------------------
 	// A little lift at night keeps shadowed ground readable under the moon; a strike floods the sky.
-	SkyLight->SetIntensity(FMath::Lerp(1.f, 1.6f, DeepNight) * (1.f + 3.f * FlashLevel));
+	SkyLight->SetIntensity(FMath::Lerp(1.f, 1.6f, DeepNight) * (1.f + 0.4f * Overcast) * (1.f + 2.f * FlashLevel));
 
 	// --- Atmosphere and clouds -------------------------------------------------------------------
 	{
-		const float Mie = 0.003996f * (1.f + 2.f * FogAmount + 1.2f * Overcast + 0.6f * Golden);
+		const float Mie = 0.003996f * (1.f + 2.f * FogAmount + 1.2f * Overcast + 0.2f * Golden);
 		if (bForce || Changed(LastMie, Mie, 1.5e-4f))
 		{
 			Atmosphere->SetMieScatteringScale(Mie);
 		}
+		// Under a full cloud deck the air between the viewer and the clouds turns grey, not blue.
+		if (bForce || Changed(LastSkyGrey, Overcast, 0.01f))
+		{
+			Atmosphere->SetSkyAndAerialPerspectiveLuminanceFactor(FMath::Lerp(FLinearColor::White, FLinearColor(1.f, 0.96f, 0.8f), Overcast));
+		}
 	}
 	if (CloudMaterial)
 	{
-		CloudMaterial->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"), FMath::Lerp(-0.55f, 0.6f, Weather.CloudCoverage));
+		CloudMaterial->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"), FMath::Lerp(-0.55f, 0.9f, Weather.CloudCoverage));
 		CloudMaterial->SetScalarParameterValue(TEXT("Cloud_GlobalDensity"), FMath::Lerp(0.006f, 0.03f, Weather.CloudDensity));
 		CloudMaterial->SetScalarParameterValue(TEXT("StormClouds"), Smooth(0.6f, 1.f, Weather.CloudDensity));
 		const float Bottom = FMath::Lerp(1.5f, 0.9f, Weather.CloudDensity);
@@ -480,8 +488,8 @@ void AShadowGodsSkyDirector::Apply(float DeltaSeconds, bool bForce)
 	{
 		// A thin haze, thicker at dawn and dusk, murky in rain; the second layer is ground mist that
 		// gathers on clear nights and mornings and becomes the fog of foggy weather.
-		const float Haze = FMath::Lerp(0.002f, 0.007f, Weather.FogDensity) + 0.001f * Golden + 0.0008f * DeepNight + 0.003f * Weather.RainIntensity;
-		const float Mist = FMath::Max3(Smooth(0.55f, 1.f, Weather.FogDensity), (bMorning ? 0.35f : 0.12f) * Golden, 0.15f * DeepNight);
+		const float Haze = FMath::Lerp(0.002f, 0.007f, Weather.FogDensity) + 0.0004f * Golden + 0.0008f * DeepNight + 0.003f * Weather.RainIntensity;
+		const float Mist = FMath::Max3(Smooth(0.55f, 1.f, Weather.FogDensity), (bMorning ? 0.3f : 0.06f) * Golden, 0.15f * DeepNight);
 		if (bForce || Changed(LastHaze, Haze, 1e-5f))
 		{
 			Fog->SetFogDensity(Haze);
@@ -535,9 +543,9 @@ void AShadowGodsSkyDirector::Apply(float DeltaSeconds, bool bForce)
 		Settings.bOverride_AutoExposureSpeedDown = true;
 		Settings.AutoExposureSpeedDown = bFastExposure ? 40.f : 1.5f;
 		Settings.bOverride_LocalExposureHighlightContrastScale = true;
-		Settings.LocalExposureHighlightContrastScale = 0.8f;
+		Settings.LocalExposureHighlightContrastScale = 0.75f;
 		Settings.bOverride_LocalExposureShadowContrastScale = true;
-		Settings.LocalExposureShadowContrastScale = 0.88f;
+		Settings.LocalExposureShadowContrastScale = 0.65f;
 
 		Settings.bOverride_ColorSaturation = true;
 		Settings.ColorSaturation = FVector4(Grade.Saturation, Grade.Saturation, Grade.Saturation, 1.f);
@@ -560,7 +568,7 @@ void AShadowGodsSkyDirector::Apply(float DeltaSeconds, bool bForce)
 	// --- Sky dome, rain and the materials' world parameters ----------------------------------------
 	if (SkyMaterial)
 	{
-		SkyMaterial->SetScalarParameterValue(TEXT("StarBrightness"), 3.f * DeepNight * DeepNight);
+		SkyMaterial->SetScalarParameterValue(TEXT("StarBrightness"), 1.6f * DeepNight * DeepNight);
 		// The sky turns once a day about the celestial pole.
 		SkyMaterial->SetScalarParameterValue(TEXT("StarRotation"), FMath::DegreesToRadians(Hour * 15.f));
 		SkyMaterial->SetScalarParameterValue(TEXT("EclipseDarkness"), FMath::Lerp(0.7f, 0.97f, NightFactor));
@@ -578,7 +586,8 @@ void AShadowGodsSkyDirector::Apply(float DeltaSeconds, bool bForce)
 			const float Wind = 0.3f + 0.7f * Weather.Lightning;
 			RainMaterial->SetScalarParameterValue(TEXT("RainIntensity"), Weather.RainIntensity);
 			RainMaterial->SetVectorParameterValue(TEXT("Velocity"), FLinearColor(180.f * Wind, 70.f * Wind, -1100.f, 0.f));
-			RainMaterial->SetScalarParameterValue(TEXT("Brightness"), FMath::Lerp(0.32f, 0.1f, NightFactor) * (1.f + 4.f * FlashLevel));
+			RainMaterial->SetScalarParameterValue(TEXT("Brightness"), FMath::Lerp(0.75f, 0.22f, NightFactor) * (1.f + 3.f * FlashLevel));
+			RainMaterial->SetScalarParameterValue(TEXT("Opacity"), 0.5f);
 		}
 	}
 	SetWorldParameter(TEXT("NightFactor"), NightFactor);
@@ -607,8 +616,8 @@ void AShadowGodsSkyDirector::ApplyLightning(float DeltaSeconds, const FShadowGod
 			const float Elevation = 35.f + static_cast<float>((Hash / 3600u) % 35u);
 			StrikeDirection = FRotator(Elevation, Azimuth, 0.f).Vector();
 			StrikeStartSeconds = Candidate / 4.0;
-			// About ten times the scene's light, so a strike flares whatever the exposure.
-			StrikePeak = 8.f * FMath::Pow(2.f, TargetEV100) * 2.2f * (0.6f + 0.4f * static_cast<float>((Hash >> 11) % 100u) / 100.f);
+			// A few times the scene's light, so a strike flares whatever the exposure.
+			StrikePeak = 4.f * FMath::Pow(2.f, TargetEV100) * 2.2f * (0.6f + 0.4f * static_cast<float>((Hash >> 11) % 100u) / 100.f);
 			Flash->SetWorldRotation((-StrikeDirection).Rotation());
 		}
 	}
