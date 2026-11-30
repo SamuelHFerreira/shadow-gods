@@ -2162,7 +2162,7 @@ void FShadowGodsSliceArt::BuildAirships()
 		FAirship Ship;
 	};
 	const FCircler Circlers[] = {
-		{ FVector(GreyspireCenter, 0.f), 10500.f, GaleportHeight + 2800.f, 1.6f, GetShipDesign(TEXT("Patrol")) },
+		{ FVector(GreyspireCenter, 0.f), 10500.f, GaleportHeight + 3300.f, 1.6f, GetShipDesign(TEXT("Patrol")) },
 		{ FVector(GreyspireCenter, 0.f), 13200.f, 6800.f, -2.2f, GetShipDesign(TEXT("Courier")) },
 		{ FVector(2000.f, 4000.f, 0.f), 11000.f, 7200.f, 1.2f, GetShipDesign(TEXT("Trader")) },
 	};

@@ -119,9 +119,12 @@ namespace ShadowGodsGaleport
 		float DeckHeight = -60.f;
 	};
 
-	/** Berths hold the largest class at full size: the Albatross, 58 m long (64 m with her pennant) and 28 m across her outriggers. */
+	/**
+	 * Berths hold the largest class at full size: the Albatross, 58 m long (64 m with her pennant)
+	 * and 28 m across her outriggers (31 m across her stand-in's side fins).
+	 */
 	inline constexpr float BerthLength = 6400.f;
-	inline constexpr float BerthWidth = 2900.f;
+	inline constexpr float BerthWidth = 3200.f;
 
 	/** A round landmark: the lighthouse, the shrine's rotunda, the Wind Monument, the copper stills. */
 	struct FRound
