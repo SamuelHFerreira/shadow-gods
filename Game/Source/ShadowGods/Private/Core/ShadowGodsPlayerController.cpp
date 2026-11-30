@@ -19,6 +19,7 @@
 #include "Components/InputComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "GameFramework/HUD.h"
 #include "GameFramework/PlayerState.h"
 #include "InputCoreTypes.h"
 #include "ShadowGodsGameplayTags.h"
@@ -45,6 +46,24 @@ namespace ShadowGodsPlayerControllerTuning
 
 AShadowGodsPlayerController::AShadowGodsPlayerController()
 {
+}
+
+UClass* AShadowGodsPlayerController::LoadHUDClass()
+{
+	return LoadClass<AHUD>(nullptr, TEXT("/Script/ShadowGodsUI.ShadowGodsHUD"), nullptr, LOAD_Quiet | LOAD_NoWarn);
+}
+
+void AShadowGodsPlayerController::ClientSetHUD_Implementation(TSubclassOf<AHUD> NewHUDClass)
+{
+	if (!NewHUDClass || NewHUDClass == AHUD::StaticClass())
+	{
+		if (UClass* ModuleHUDClass = LoadHUDClass())
+		{
+			UE_LOG(LogShadowGods, Log, TEXT("The server named HUD class '%s'; using %s."), NewHUDClass ? *NewHUDClass->GetName() : TEXT("none"), *ModuleHUDClass->GetName());
+			NewHUDClass = ModuleHUDClass;
+		}
+	}
+	Super::ClientSetHUD_Implementation(NewHUDClass);
 }
 
 void AShadowGodsPlayerController::BeginPlay()

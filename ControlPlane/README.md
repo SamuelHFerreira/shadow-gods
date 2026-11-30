@@ -88,7 +88,7 @@ testing, not for anything beyond that; see `GDD` non-goals in the wider project 
 | PATCH | `/api/npcs/:id` | admin session | edit prompt/model/temperature/etc. |
 | DELETE | `/api/npcs/:id` | admin session | delete an NPC + its conversation history |
 | POST | `/api/npcs/register` | server secret | dedicated server registers a dynamically-spawned NPC |
-| POST | `/api/npcs/:id/dialogue` | server secret | `{ playerId, playerLine, worldContextTags? }` → `{ line }`, with a 5s timeout (no retries) and a graceful fallback line on any failure; rate-limited to 30/min per caller |
+| POST | `/api/npcs/:id/dialogue` | server secret | `{ playerId, playerLine, worldContextTags? }` (at most 20 tags of up to 120 characters, else a 400) → `{ line }`, with a 5s timeout (no retries) and a graceful fallback line on any failure; rate-limited to 30/min per caller |
 | | `/api/design/...` | admin session | the Design Engine tab, listed in [Design Engine tab](#design-engine-tab) |
 
 ## Seeded authored NPCs

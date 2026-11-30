@@ -71,8 +71,9 @@ void AShadowGodsGameMode::InitGame(const FString& MapName, const FString& Option
 		|| FParse::Param(FCommandLine::Get(), TEXT("skipmenu"))
 		|| !GetSessionOption(Options, TEXT("autoplay")).IsEmpty();
 
-	// The HUD lives in the client-only ShadowGodsUI module, which this module can't link against.
-	if (UClass* ShadowGodsHUDClass = LoadClass<AHUD>(nullptr, TEXT("/Script/ShadowGodsUI.ShadowGodsHUD"), nullptr, LOAD_Quiet | LOAD_NoWarn))
+	// A dedicated server has no HUD module, so this stays the stock AHUD there; each client then
+	// swaps in its own (AShadowGodsPlayerController::ClientSetHUD_Implementation).
+	if (UClass* ShadowGodsHUDClass = AShadowGodsPlayerController::LoadHUDClass())
 	{
 		HUDClass = ShadowGodsHUDClass;
 	}

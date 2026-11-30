@@ -43,6 +43,14 @@ which read them via `FPlatformMisc::GetEnvironmentVariable` and fall back to
    `http://<control-plane-host>:8787` (the admin panel is a normal web page, not something the
    game client needs).
 
+The `ShadowGodsServer` target leaves out the client-only `ShadowGodsUI` module, so a server
+can't name the game's HUD class and `AShadowGodsGameMode` keeps the stock `AHUD`. The server still
+tells each client which HUD to use, so the client swaps in its own:
+`AShadowGodsPlayerController::ClientSetHUD_Implementation` uses `ShadowGodsUI`'s HUD whenever the
+server names the stock one (test: `ShadowGods.UI.HudWhenTheServerNamesTheStockOne`). A server run
+from the editor binary, as in step 2, does load the module and names the HUD itself, so only a
+real `ShadowGodsServer` build takes this path.
+
 ## What "NPC via LLM" actually exercises end to end
 
 Pressing Interact (`E`) near an NPC calls `AShadowGodsNPCActor::OnInteract_Implementation` on the
@@ -58,6 +66,16 @@ server, which:
    `worldContextTags`, so the LLM-voiced line can react to the player's progress. The reply is
    multicast and shown in the message feed of every player within earshot (and passed to the
    `OnDialogueLineReceived` Blueprint event).
+
+   The Control Plane takes at most 20 tags of up to 120 characters each; a request over either
+   limit is a 400, which the player only sees as the NPC's fallback line. A player soon holds
+   more than 20 tags (the four kingdoms have 243 quest tags and 40 world events), so the server
+   sends the 20 most relevant: the newest completed quest and the newest world event, then the
+   next newest of each, and so on back (`ShadowGodsNpcDialogue::BuildWorldContextTags`, then
+   `FitWorldContextTags`, which also drops empty and over-long tags and logs when it trims). The
+   limits are `MaxWorldContextTags` and `MaxWorldContextTagLength` in
+   `ShadowGodsNpcDialogueProvider.h` and the schema in `ControlPlane/src/schemas/dialogue.ts`;
+   `ControlPlane/test/dialogue.test.ts` fails if the two disagree.
 
 There is still no chat-input UI, so the "player line" sent is always `"Hello."`. Without the
 shared secret (or with the Control Plane down) the provider answers with a fallback line and the

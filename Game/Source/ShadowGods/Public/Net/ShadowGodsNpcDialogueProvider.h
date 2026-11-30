@@ -1,10 +1,38 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "ShadowGodsNpcDialogueProvider.generated.h"
 
 DECLARE_DELEGATE_OneParam(FShadowGodsNpcDialogueDelegate, const FString& /*ResponseLine*/);
+
+/** The world-context tags of a dialogue request (what the player has done) and the limits the Control Plane puts on them. */
+namespace ShadowGodsNpcDialogue
+{
+	/**
+	 * What POST /api/npcs/:id/dialogue accepts (ControlPlane/src/schemas/dialogue.ts). A request over
+	 * either limit is rejected with a 400, which the player sees as the NPC's canned line. The
+	 * Control Plane's tests (test/dialogue.test.ts) read these two numbers from this file, so change
+	 * them together with the schema.
+	 */
+	constexpr int32 MaxWorldContextTags = 20;
+	constexpr int32 MaxWorldContextTagLength = 120;
+
+	/**
+	 * The tags that tell an NPC what the player has done, most relevant first: the newest completed
+	 * quest and the newest world event, then the next newest of each, and so on back through time,
+	 * so a long history of one kind never crowds out the other. (A tag container keeps its tags in
+	 * the order they were added, so the newest are at the back.)
+	 */
+	SHADOWGODS_API TArray<FString> BuildWorldContextTags(const FGameplayTagContainer& CompletedQuests, const FGameplayTagContainer& WorldEvents);
+
+	/**
+	 * Cuts Tags down to what the Control Plane accepts: drops any empty or over-long tag, then keeps
+	 * the first MaxWorldContextTags (callers list the most relevant first). Returns how many it dropped.
+	 */
+	SHADOWGODS_API int32 FitWorldContextTags(TArray<FString>& Tags);
+}
 
 /**
  * Abstract interface the dedicated server uses to reach the Control Plane's NPC/LLM endpoints,
@@ -22,7 +50,11 @@ class SHADOWGODS_API UShadowGodsNpcDialogueProvider : public UGameInstanceSubsys
 	GENERATED_BODY()
 
 public:
-	/** Fire-and-forget: OnComplete always fires with either a real line or a fallback line - dialogue latency/outages must never block gameplay. */
+	/**
+	 * Fire-and-forget: OnComplete always fires with either a real line or a fallback line - dialogue latency/outages must never block gameplay.
+	 * WorldContextTags lists what the player has done, most relevant first (ShadowGodsNpcDialogue::BuildWorldContextTags);
+	 * an implementation sends as many as its backend takes, from the front.
+	 */
 	virtual void RequestDialogue(const FString& NpcControlPlaneId, const FString& PlayerId, const FString& PlayerLine, const TArray<FString>& WorldContextTags, FShadowGodsNpcDialogueDelegate OnComplete) {}
 
 	/** Registers an NPC the server spawned dynamically at runtime so it appears in the admin panel's NPCs tab. OnComplete receives the new Control Plane id (empty string on failure). */

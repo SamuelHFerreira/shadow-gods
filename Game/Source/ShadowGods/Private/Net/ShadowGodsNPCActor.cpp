@@ -228,22 +228,13 @@ void AShadowGodsNPCActor::RequestLlmLine(APawn* Interactor)
 	const APlayerState* InteractorState = Interactor->GetPlayerState();
 	const FString PlayerId = InteractorState ? InteractorState->GetUniqueId().ToString() : Interactor->GetName();
 
-	// What the player has done so far, so the LLM-voiced NPC can react to it.
-	TArray<FString> WorldContextTags;
-	if (const AShadowGodsPlayerState* PlayerState = Cast<AShadowGodsPlayerState>(InteractorState))
-	{
-		for (const FGameplayTag& Tag : PlayerState->CompletedQuestTags)
-		{
-			WorldContextTags.Add(Tag.ToString());
-		}
-	}
-	if (const AShadowGodsGameState* GameState = GetWorld() ? GetWorld()->GetGameState<AShadowGodsGameState>() : nullptr)
-	{
-		for (const FGameplayTag& Tag : GameState->WorldStateTags)
-		{
-			WorldContextTags.Add(Tag.ToString());
-		}
-	}
+	// What the player has done so far, so the LLM-voiced NPC can react to it. Listed most relevant
+	// first: the provider sends only as many as the Control Plane accepts, from the front.
+	const AShadowGodsPlayerState* PlayerState = Cast<AShadowGodsPlayerState>(InteractorState);
+	const AShadowGodsGameState* GameState = GetWorld() ? GetWorld()->GetGameState<AShadowGodsGameState>() : nullptr;
+	const TArray<FString> WorldContextTags = ShadowGodsNpcDialogue::BuildWorldContextTags(
+		PlayerState ? PlayerState->CompletedQuestTags : FGameplayTagContainer::EmptyContainer,
+		GameState ? GameState->WorldStateTags : FGameplayTagContainer::EmptyContainer);
 
 	// No chat-input UI exists yet (see GDD non-goals) - a fixed opening line still proves the full
 	// interact -> server -> Control Plane -> LLM -> response pipeline end-to-end.

@@ -72,6 +72,12 @@ public:
 	UFUNCTION(Client, Reliable)
 	void ClientOpenVoyage(AShadowGodsNPCActor* Keeper);
 
+	/**
+	 * The HUD class from the client-only ShadowGodsUI module, which this module can't link against;
+	 * null where that module isn't loaded (a dedicated server).
+	 */
+	static UClass* LoadHUDClass();
+
 	/** Appends to the local message feed (client-side). */
 	void AddLocalMessage(EShadowGodsMessageKind Kind, const FString& Speaker, const FString& Text);
 	const TArray<FShadowGodsMessage>& GetMessages() const { return Messages; }
@@ -131,6 +137,13 @@ public:
 protected:
 	virtual void SetupInputComponent() override;
 	virtual void BeginPlay() override;
+
+	/**
+	 * The server picks the HUD class, but can only name a class from a module it has loaded. A dedicated
+	 * server leaves the client-only ShadowGodsUI module out, so it names the stock AHUD and the player
+	 * would get no bars or menus. This machine has the module, so use its HUD when the server's is the stock one.
+	 */
+	virtual void ClientSetHUD_Implementation(TSubclassOf<AHUD> NewHUDClass) override;
 
 private:
 	UFUNCTION(Server, Reliable)
